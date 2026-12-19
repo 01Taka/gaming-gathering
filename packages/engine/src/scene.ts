@@ -1,0 +1,553 @@
+import Phaser from "phaser";
+
+import { playMusic, playSound, stopMusic } from "./audio";
+import { toColorNumber, toCssColor } from "./color";
+import { GGObject, hit } from "./objects";
+import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
+import { runtime } from "./runtime";
+import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
+
+export const WIDTH = 1280;
+export const HEIGHT = 720;
+export const MAX_TIME_LIMIT = 90;
+export const DEFAULT_TIME_LIMIT = 30;
+
+const FONT =
+  'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+const UI_DEPTH = 10000;
+
+const KEY_MAP: Record<ButtonName, string[]> = {
+  up: ["UP", "W"],
+  down: ["DOWN", "S"],
+  left: ["LEFT", "A"],
+  right: ["RIGHT", "D"],
+  a: ["SPACE", "Z", "ENTER"],
+  b: ["X", "SHIFT"],
+};
+
+type Phase = "title" | "countdown" | "play" | "ending" | "result" | "error";
+
+interface Timer {
+  at: number;
+  every?: number;
+  fn: () => void;
+  stopped: boolean;
+}
+
+interface PointerState {
+  x: number;
+  y: number;
+  isDown: boolean;
+  pressed: boolean;
+}
+
+export class GGScene extends Phaser.Scene {
+  private def!: GameDefinition;
+  private phase: Phase = "title";
+  private phaseTime = 0;
+  private objects: GGObject[] = [];
+  private timers: Timer[] = [];
+  private elapsed = 0;
+  private timeLimit = DEFAULT_TIME_LIMIT;
+  private result: GameResult | null = null;
+  private keys = {} as Record<ButtonName, Phaser.Input.Keyboard.Key[]>;
+  private down = {} as Record<ButtonName, boolean>;
+  private pressedNow = {} as Record<ButtonName, boolean>;
+  private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
+  private pointerClicked = false;
+  private ui: Phaser.GameObjects.GameObject[] = [];
+  private timeBar?: Phaser.GameObjects.Rectangle;
+  private countdownShown = -1;
+  private api!: ReturnType<GGScene["buildApi"]>;
+
+  constructor() {
+    super("gg");
+  }
+
+  create() {
+    this.def = runtime.definition!;
+    this.timeLimit = clampTimeLimit(this.def.timeLimit);
+    this.objects = [];
+    this.timers = [];
+    this.elapsed = 0;
+    this.result = null;
+    this.ui = [];
+    this.timeBar = undefined;
+    this.countdownShown = -1;
+    this.cameras.main.setBackgroundColor(toCssColor(this.def.background, "#101820"));
+    for (const [name, img] of runtime.images) {
+      if (!this.textures.exists(name)) this.textures.addImage(name, img);
+    }
+
+    const kb = this.input.keyboard!;
+    for (const name of BUTTON_NAMES) {
+      this.keys[name] = KEY_MAP[name].map((k) => kb.addKey(k, true));
+      this.down[name] = false;
+      this.pressedNow[name] = false;
+    }
+    this.input.on("pointerdown", () => {
+      this.pointerClicked = true;
+    });
+
+    this.api = this.buildApi();
+
+    if (runtime.skipTitleOnce) {
+      runtime.skipTitleOnce = false;
+      this.startCountdown();
+    } else {
+      this.showTitle();
+    }
+  }
+
+  update(_time: number, deltaMs: number) {
+    const dt = Math.min(deltaMs / 1000, 1 / 20);
+    this.phaseTime += dt;
+    this.readInput();
+
+    switch (this.phase) {
+      case "title":
+        if (this.pressedNow.a || this.pointer.pressed) {
+          this.startCountdown();
+        } else if (runtime.mode === "festival" && this.phaseTime > 6) {
+          this.startCountdown();
+        }
+        break;
+      case "countdown":
+        this.updateCountdown();
+        break;
+      case "play":
+        this.updatePlay(dt);
+        break;
+      case "ending":
+        if (this.phaseTime > 0.8) this.showResult();
+        break;
+      case "result":
+        this.updateResult();
+        break;
+      case "error":
+        break;
+    }
+  }
+
+  // ---------- 入力 ----------
+  private readInput() {
+    for (const name of BUTTON_NAMES) {
+      const isDown = this.keys[name].some((k) => k.isDown);
+      this.pressedNow[name] = isDown && !this.down[name];
+      this.down[name] = isDown;
+    }
+    const p = this.input.activePointer;
+    this.pointer.x = p.worldX;
+    this.pointer.y = p.worldY;
+    this.pointer.isDown = p.isDown;
+    this.pointer.pressed = this.pointerClicked;
+    this.pointerClicked = false;
+  }
+
+  // ---------- 画面の流れ ----------
+  private setPhase(phase: Phase) {
+    this.phase = phase;
+    this.phaseTime = 0;
+  }
+
+  private clearUi() {
+    for (const o of this.ui) o.destroy();
+    this.ui = [];
+  }
+
+  private uiText(x: number, y: number, text: string, size: number, color = "#ffffff") {
+    const t = this.add
+      .text(x, y, text, {
+        fontFamily: FONT,
+        fontSize: `${size}px`,
+        color,
+        align: "center",
+        fontStyle: "bold",
+        stroke: "#000000",
+        strokeThickness: Math.max(2, Math.round(size / 10)),
+        wordWrap: { width: WIDTH - 160, useAdvancedWrap: true },
+      })
+      .setOrigin(0.5)
+      .setDepth(UI_DEPTH + 1)
+      .setResolution(2);
+    this.ui.push(t);
+    return t;
+  }
+
+  private uiDim(alpha = 0.7) {
+    const r = this.add
+      .rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x000000, alpha)
+      .setDepth(UI_DEPTH);
+    this.ui.push(r);
+    return r;
+  }
+
+  private showTitle() {
+    this.setPhase("title");
+    this.uiDim(1);
+    if (runtime.mode === "festival" && runtime.player) {
+      this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
+    }
+    this.uiText(WIDTH / 2, 220, this.def.title, 72);
+    this.uiText(WIDTH / 2, 310, `作: ${this.def.author}`, 30, "#b0bec5");
+    if (this.def.howToPlay) {
+      this.uiText(WIDTH / 2, 430, this.def.howToPlay, 34, "#e0f7fa");
+    }
+    this.uiText(WIDTH / 2, 540, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
+    this.uiText(WIDTH / 2, 630, "スペース / Z / クリック でスタート", 30, "#ffd54f");
+  }
+
+  private startCountdown() {
+    this.clearUi();
+    this.setPhase("countdown");
+    // setup を先に呼び、カウントダウン中もゲーム画面が見えるようにする
+    this.safely(() => this.def.setup?.call(this.def, this.api));
+  }
+
+  private updateCountdown() {
+    if (this.phase !== "countdown") return;
+    const n = 3 - Math.floor(this.phaseTime / 0.6);
+    if (n !== this.countdownShown) {
+      this.countdownShown = n;
+      this.clearUi();
+      if (n > 0) {
+        this.uiText(WIDTH / 2, HEIGHT / 2, String(n), 160, "#ffd54f");
+        playSound("countdown");
+      } else {
+        this.uiText(WIDTH / 2, HEIGHT / 2, "スタート！", 120, "#ffd54f");
+        playSound("start");
+        this.startPlay();
+      }
+    }
+  }
+
+  private startPlay() {
+    this.setPhase("play");
+    this.timeBar = this.add.rectangle(0, 0, WIDTH, 10, 0x4fc3f7).setOrigin(0, 0).setDepth(UI_DEPTH);
+    // 「スタート！」は少しだけ残して消す
+    const startText = this.ui[this.ui.length - 1];
+    this.time.delayedCall(500, () => startText?.destroy());
+  }
+
+  private updatePlay(dt: number) {
+    if (this.phase !== "play") return;
+    this.safely(() => this.def.update?.call(this.def, this.api, dt));
+    if (this.phase !== "play") return;
+
+    for (const o of this.objects) o._step(dt);
+    this.objects = this.objects.filter((o) => o.alive);
+
+    this.elapsed += dt;
+    this.runTimers();
+    if (this.phase !== "play") return;
+
+    const left = Math.max(0, this.timeLimit - this.elapsed);
+    if (this.timeBar) {
+      this.timeBar.width = (WIDTH * left) / this.timeLimit;
+      this.timeBar.fillColor = left < 5 ? 0xff5252 : 0x4fc3f7;
+    }
+    if (left <= 0) {
+      if (this.def.onTimeUp) {
+        this.safely(() => this.def.onTimeUp!.call(this.def, this.api));
+      }
+      // onTimeUp で end されなかった場合は失敗扱い
+      if (this.phase === "play") this.end({ cleared: false, stars: 0 });
+    }
+  }
+
+  private runTimers() {
+    for (const t of this.timers) {
+      if (t.stopped || this.elapsed < t.at) continue;
+      this.safely(t.fn);
+      if (this.phase !== "play") return;
+      if (t.every) {
+        t.at += t.every;
+      } else {
+        t.stopped = true;
+      }
+    }
+    this.timers = this.timers.filter((t) => !t.stopped);
+  }
+
+  private end(result: Partial<GameResult> | undefined) {
+    if (this.phase !== "play" && this.phase !== "countdown") return;
+    const cleared = Boolean(result?.cleared);
+    const rawStars = result?.stars ?? (cleared ? 1 : 0);
+    const stars = Math.max(0, Math.min(3, Math.round(Number(rawStars) || 0)));
+    this.result = { cleared, stars };
+    stopMusic();
+    this.setPhase("ending");
+  }
+
+  private showResult() {
+    const r = this.result!;
+    this.clearUi();
+    this.setPhase("result");
+    playSound(r.cleared ? "clear" : "fail");
+    this.uiDim(0.75);
+    this.uiText(
+      WIDTH / 2,
+      220,
+      r.cleared ? "クリア！" : "ざんねん…",
+      110,
+      r.cleared ? "#ffd54f" : "#90caf9",
+    );
+    for (let i = 0; i < 3; i++) {
+      this.uiText(WIDTH / 2 + (i - 1) * 120, 380, "★", 110, i < r.stars ? "#ffd54f" : "#455a64");
+    }
+    if (runtime.mode === "kit") {
+      this.uiText(WIDTH / 2, 560, "スペース / クリック でもう一度", 32, "#ffffff");
+    } else {
+      runtime.post({
+        source: "gg",
+        type: "result",
+        title: this.def.title,
+        author: this.def.author,
+        cleared: r.cleared,
+        stars: r.stars,
+      });
+    }
+  }
+
+  private updateResult() {
+    if (runtime.mode !== "kit" || this.phaseTime < 0.8) return;
+    if (this.pressedNow.a || this.pointer.pressed) {
+      runtime.skipTitleOnce = true;
+      this.scene.restart();
+    }
+  }
+
+  // ---------- エラー ----------
+  private safely(fn: () => void) {
+    if (this.phase === "error") return;
+    try {
+      fn();
+    } catch (err) {
+      this.fail(err);
+    }
+  }
+
+  private fail(err: unknown) {
+    this.setPhase("error");
+    stopMusic();
+    const message = errorMessageOf(err);
+    const { line, column } = findGameLine(err);
+    console.error(err);
+    if (runtime.mode === "festival") {
+      this.clearUi();
+      this.uiDim(0.85);
+      this.uiText(WIDTH / 2, HEIGHT / 2, "エラーが起きたので\nこのゲームはスキップします", 56);
+      runtime.post({
+        source: "gg",
+        type: "error",
+        title: this.def.title,
+        author: this.def.author,
+        message,
+      });
+    } else {
+      this.scene.pause();
+      showErrorOverlay({
+        title: "ゲームの実行中にエラーが起きました",
+        message,
+        line,
+        column,
+        hint: hintFor(message),
+      });
+    }
+  }
+
+  // ---------- 生徒に見せるAPI（g） ----------
+  private buildApi() {
+    // g の各関数から scene を参照するため（g は生徒のコードに渡す普通のオブジェクト）
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const scene = this;
+    const track = (o: GGObject) => {
+      scene.objects.push(o);
+      return o;
+    };
+    const num = (v: unknown, fallback: number) =>
+      typeof v === "number" && Number.isFinite(v) ? v : fallback;
+
+    const pointer = this.pointer;
+
+    const api = {
+      width: WIDTH,
+      height: HEIGHT,
+      get time() {
+        return scene.elapsed;
+      },
+      get timeLeft() {
+        return Math.max(0, scene.timeLimit - scene.elapsed);
+      },
+      add: {
+        box(o: { x?: number; y?: number; w?: number; h?: number; color?: string | number } = {}) {
+          const color = o.color ?? "white";
+          const shape = scene.add.rectangle(
+            num(o.x, WIDTH / 2),
+            num(o.y, HEIGHT / 2),
+            num(o.w, 50),
+            num(o.h, 50),
+            toColorNumber(color),
+          );
+          return track(new GGObject("box", shape, color));
+        },
+        circle(o: { x?: number; y?: number; r?: number; color?: string | number } = {}) {
+          const color = o.color ?? "white";
+          const shape = scene.add.circle(
+            num(o.x, WIDTH / 2),
+            num(o.y, HEIGHT / 2),
+            num(o.r, 25),
+            toColorNumber(color),
+          );
+          return track(new GGObject("circle", shape, color));
+        },
+        text(
+          o: { x?: number; y?: number; text?: string | number; size?: number; color?: string } = {},
+        ) {
+          const color = o.color ?? "white";
+          const size = num(o.size, 32);
+          const shape = scene.add
+            .text(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), String(o.text ?? ""), {
+              fontFamily: FONT,
+              fontSize: `${size}px`,
+              color: toCssColor(color),
+              fontStyle: "bold",
+              align: "center",
+              stroke: "#000000",
+              strokeThickness: Math.max(2, Math.round(size / 12)),
+            })
+            .setOrigin(0.5)
+            .setResolution(2);
+          return track(new GGObject("text", shape, color));
+        },
+        emoji(o: { x?: number; y?: number; emoji?: string; size?: number } = {}) {
+          const size = num(o.size, 64);
+          const shape = scene.add
+            .text(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), String(o.emoji ?? "😀"), {
+              fontFamily: EMOJI_FONT,
+              fontSize: `${size}px`,
+              padding: { x: 4, y: 4 },
+            })
+            .setOrigin(0.5)
+            .setResolution(2);
+          return track(new GGObject("emoji", shape, "white"));
+        },
+        image(o: { x?: number; y?: number; name?: string; w?: number; h?: number } = {}) {
+          const name = String(o.name ?? "");
+          if (!scene.textures.exists(name)) {
+            throw new Error(
+              `素材「${name}」が見つかりません。assets フォルダに ${name}.png があり、素材をまとめる.html で assets.js を作り直したか確認してください。`,
+            );
+          }
+          const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), name);
+          if (o.w !== undefined || o.h !== undefined) {
+            const ratio = shape.height / shape.width;
+            const w = num(o.w, num(o.h, shape.height) / ratio);
+            const h = num(o.h, w * ratio);
+            shape.setDisplaySize(w, h);
+          }
+          return track(new GGObject("image", shape, "white"));
+        },
+      },
+      input: {
+        isDown(name: ButtonName) {
+          checkButton(name);
+          return scene.down[name];
+        },
+        pressed(name: ButtonName) {
+          checkButton(name);
+          return scene.pressedNow[name];
+        },
+        get pointer() {
+          return pointer;
+        },
+      },
+      hit(a: GGObject, b: GGObject) {
+        return hit(a, b);
+      },
+      offscreen(o: GGObject, margin = 0) {
+        if (!o || !o.alive) return true;
+        return (
+          o.x + o.w / 2 < -margin ||
+          o.x - o.w / 2 > WIDTH + margin ||
+          o.y + o.h / 2 < -margin ||
+          o.y - o.h / 2 > HEIGHT + margin
+        );
+      },
+      distance(a: { x: number; y: number }, b: { x: number; y: number }) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      },
+      moveToward(o: GGObject, target: { x: number; y: number }, speed: number) {
+        const d = Math.hypot(target.x - o.x, target.y - o.y);
+        if (d < 1) {
+          o.vx = 0;
+          o.vy = 0;
+          return;
+        }
+        o.vx = ((target.x - o.x) / d) * speed;
+        o.vy = ((target.y - o.y) / d) * speed;
+      },
+      random(min = 0, max = 1) {
+        return min + Math.random() * (max - min);
+      },
+      randomInt(min: number, max: number) {
+        return Math.floor(min + Math.random() * (max - min + 1));
+      },
+      pick<T>(list: T[]): T {
+        return list[Math.floor(Math.random() * list.length)];
+      },
+      sound: {
+        play(name: string, volume = 1) {
+          playSound(name, volume);
+        },
+      },
+      music: {
+        play(name: string, volume = 0.6) {
+          playMusic(name, volume, true);
+        },
+        stop() {
+          stopMusic();
+        },
+      },
+      shake(strength = 1) {
+        scene.cameras.main.shake(200, 0.01 * strength);
+      },
+      flash(color: string | number = "white") {
+        const c = toColorNumber(color);
+        scene.cameras.main.flash(150, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+      },
+      setBackground(color: string | number) {
+        scene.cameras.main.setBackgroundColor(toCssColor(color));
+      },
+      wait(seconds: number, fn: () => void) {
+        const t: Timer = { at: scene.elapsed + num(seconds, 0), fn, stopped: false };
+        scene.timers.push(t);
+        return { stop: () => (t.stopped = true) };
+      },
+      every(seconds: number, fn: () => void) {
+        const interval = Math.max(0.05, num(seconds, 1));
+        const t: Timer = { at: scene.elapsed + interval, every: interval, fn, stopped: false };
+        scene.timers.push(t);
+        return { stop: () => (t.stopped = true) };
+      },
+      end(result?: Partial<GameResult>) {
+        scene.end(result);
+      },
+    };
+    return api;
+  }
+}
+
+function checkButton(name: string) {
+  if (!(BUTTON_NAMES as string[]).includes(name)) {
+    throw new Error(
+      `ボタン名「${name}」はありません。使えるのは up / down / left / right / a / b です。`,
+    );
+  }
+}
+
+export function clampTimeLimit(v: unknown): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? v : DEFAULT_TIME_LIMIT;
+  return Math.max(5, Math.min(MAX_TIME_LIMIT, Math.round(n)));
+}

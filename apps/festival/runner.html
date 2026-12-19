@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>GG runner</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+        color: #fff;
+        font-family: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+      }
+      #gg-root {
+        width: 100vw;
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 文化祭プレイヤーが1作品ごとに作り直す入れ物。作品どうしが影響しあわないようにする -->
+    <div id="gg-root"></div>
+    <script src="gg-engine.js"></script>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var game = params.get("game") || "";
+        var player = Number(params.get("player")) || 0;
+        GG.config({ mode: "festival", player: player });
+
+        // games/ の下のフォルダ名だけを受け付ける
+        if (!/^games\/[A-Za-z0-9_\-\/]+$/.test(game) || game.indexOf("..") !== -1) {
+          parent.postMessage(
+            { source: "gg", type: "error", title: game, author: "", message: "不正なパスです" },
+            "*",
+          );
+          return;
+        }
+
+        function load(src) {
+          return new Promise(function (resolve) {
+            var s = document.createElement("script");
+            s.src = src;
+            s.onload = function () {
+              resolve(true);
+            };
+            s.onerror = function () {
+              resolve(false);
+            };
+            document.body.appendChild(s);
+          });
+        }
+
+        load(game + "/assets.js")
+          .then(function () {
+            return load(game + "/game.js");
+          })
+          .then(function () {
+            GG.boot();
+          });
+      })();
+    </script>
+  </body>
+</html>

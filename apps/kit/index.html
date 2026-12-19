@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gaming Gathering キット</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      #gg-root {
+        width: 100vw;
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- このファイルは編集しなくてOK。game.js を書き換えて、このファイルをブラウザで開きます。 -->
+    <div id="gg-root"></div>
+    <script src="gg-engine.js"></script>
+    <!-- 自作の素材を使うときだけ、素材をまとめる.html で作った assets.js を置きます（なくても動きます） -->
+    <script src="assets.js"></script>
+    <script src="game.js"></script>
+    <script>
+      GG.boot();
+    </script>
+  </body>
+</html>
