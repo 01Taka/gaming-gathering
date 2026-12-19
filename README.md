@@ -13,7 +13,7 @@ apps/studio/          制作ページ（コード欄・ゲーム画面・素材�
 apps/site/            サイトのトップページとギャラリー
 apps/festival/        文化祭プレイヤー（待機画面・交代画面・最終結果）と、作品を1本ずつ動かす runner.html
 games/samples/        お手本ゲーム3本（りんごキャッチ・いん石よけ・ふうせんわり）
-games/<年>/<学籍番号>-<作品ID>/  提出された作品（game.js と assets/）
+games/<年>/<学籍番号>/<作品ID>/  提出された作品（game.js と assets/）。1人が何本でも出せる
 festival/2027.js      文化祭で流すセットと順番
 scripts/assemble-gg.mjs  公開サイトと文化祭用フォルダを組み立てるスクリプト
 scripts/submission.mjs   提出（Issue フォーム）をチェックして PR を作るスクリプト（GitHub Actions 用）
