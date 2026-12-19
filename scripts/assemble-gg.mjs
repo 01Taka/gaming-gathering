@@ -1,6 +1,6 @@
-// dist/engine/gg-engine.js をもとに、配布用の2つのフォルダを組み立てる
-//   dist/kit       … 生徒に配る制作キット（index.html をダブルクリックで動く）
-//   dist/festival  … 文化祭プレイヤー（全作品入り。ネットなしで動く）
+// dist/engine/gg-engine.js をもとに、公開用・配布用のフォルダを組み立てる
+//   dist/site      … GitHub Pages で公開するサイト（制作ページ・ギャラリー・文化祭プレイヤー）
+//   dist/festival  … 文化祭プレイヤーだけ（全作品入り。文化祭PCにコピーすればネットなしで動く）
 import {
   cpSync,
   existsSync,
@@ -8,16 +8,20 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { ASSET_NAME_RE, ASSET_TYPES, extOf, readMeta } from "../apps/studio/rules.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const engine = join(dist, "engine", "gg-engine.js");
-const sampleDir = join(root, "games", "samples");
-const kitStarter = "apple-catch";
+const gamesDir = join(root, "games");
+const guideSample = "games/samples/apple-catch";
+const repo = process.env.GITHUB_REPOSITORY || "01Taka/gaming-gathering";
 
 if (!existsSync(engine)) {
   console.error(
@@ -26,42 +30,68 @@ if (!existsSync(engine)) {
   process.exit(1);
 }
 
-// ---------- 制作キット ----------
-const kit = join(dist, "kit");
-rmSync(kit, { recursive: true, force: true });
-mkdirSync(kit, { recursive: true });
-for (const name of ["index.html", "はじめに.txt", "素材をまとめる.html"]) {
-  cpSync(join(root, "apps", "kit", name), join(kit, name));
+/** games/ の下の、game.js がある作品フォルダを全部探す */
+function findGames(dir = gamesDir) {
+  const found = [];
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name);
+    if (!statSync(full).isDirectory() || name === "assets") continue;
+    if (existsSync(join(full, "game.js"))) found.push(full);
+    found.push(...findGames(full));
+  }
+  return found;
 }
-cpSync(engine, join(kit, "gg-engine.js"));
 
-const starter = readFileSync(join(sampleDir, kitStarter, "game.js"), "utf8");
-writeFileSync(join(kit, "game.js"), starter);
+const games = findGames().map((full) => {
+  const path = relative(root, full).split("\\").join("/");
+  const meta = readMeta(readFileSync(join(full, "game.js"), "utf8"));
+  return { path, group: path.split("/")[1], title: meta.title || path, author: meta.author };
+});
 
-const guide = readFileSync(join(root, "apps", "kit", "AIへの説明書.md"), "utf8");
-const marker = /<!-- SAMPLE_GAME:.*?-->/;
-if (!marker.test(guide)) {
-  console.error("AIへの説明書.md に <!-- SAMPLE_GAME: ... --> の目印がありません。");
-  process.exit(1);
+/** 作品の assets/ にある画像・音を、1つの assets.js（data URL）にまとめる */
+function assetsScript(gameFull) {
+  const dir = join(gameFull, "assets");
+  if (!existsSync(dir)) return null;
+  const entries = {};
+  for (const file of readdirSync(dir).sort()) {
+    const ext = extOf(file);
+    const type = ASSET_TYPES[ext];
+    const name = file.slice(0, file.length - ext.length - 1);
+    if (!type || !ASSET_NAME_RE.test(name)) {
+      console.warn(`  素材をとばしました: ${relative(root, join(dir, file))}`);
+      continue;
+    }
+    entries[name] = `data:${type.mime};base64,${readFileSync(join(dir, file)).toString("base64")}`;
+  }
+  return (
+    "// ビルド時に assets/ から自動で作られるファイルです\n" +
+    `GG.addAssets(${JSON.stringify(entries)});\n`
+  );
 }
-writeFileSync(
-  join(kit, "AIへの説明書.md"),
-  guide.replace(marker, () => "```js\n" + starter.trimEnd() + "\n```"),
-);
 
-for (const name of readdirSync(sampleDir)) {
-  cpSync(join(sampleDir, name), join(kit, "samples", name), { recursive: true });
+/** games/ をコピーし、作品ごとに assets.js を作る */
+function copyGames(dest) {
+  cpSync(gamesDir, dest, { recursive: true });
+  for (const game of games) {
+    const script = assetsScript(join(root, game.path));
+    if (script)
+      writeFileSync(join(dest, relative(gamesDir, join(root, game.path)), "assets.js"), script);
+  }
+}
+
+function fresh(dir) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
 }
 
 // ---------- 文化祭プレイヤー ----------
 const festival = join(dist, "festival");
-rmSync(festival, { recursive: true, force: true });
-mkdirSync(festival, { recursive: true });
+fresh(festival);
 for (const name of ["index.html", "festival.js", "runner.html"]) {
   cpSync(join(root, "apps", "festival", name), join(festival, name));
 }
 cpSync(engine, join(festival, "gg-engine.js"));
-cpSync(join(root, "games"), join(festival, "games"), { recursive: true });
+copyGames(join(festival, "games"));
 
 const year = process.argv[2];
 const playlists = readdirSync(join(root, "festival"))
@@ -74,6 +104,48 @@ if (!playlist || !playlists.includes(playlist)) {
 }
 cpSync(join(root, "festival", playlist), join(festival, "playlist.js"));
 
+// ---------- 公開サイト ----------
+const site = join(dist, "site");
+fresh(site);
+for (const name of readdirSync(join(root, "apps", "site"))) {
+  cpSync(join(root, "apps", "site", name), join(site, name));
+}
+cpSync(engine, join(site, "gg-engine.js"));
+copyGames(join(site, "games"));
+cpSync(festival, join(site, "festival"), { recursive: true });
+
+const studio = join(site, "studio");
+mkdirSync(studio);
+for (const name of readdirSync(join(root, "apps", "studio"))) {
+  if (name !== "guide.md") cpSync(join(root, "apps", "studio", name), join(studio, name));
+}
+
+// AIへの説明書: 目印のところにお手本の game.js を入れる
+const sampleCode = readFileSync(join(root, guideSample, "game.js"), "utf8");
+const guide = readFileSync(join(root, "apps", "studio", "guide.md"), "utf8");
+const marker = /<!-- SAMPLE_GAME:.*?-->/;
+if (!marker.test(guide)) {
+  console.error("apps/studio/guide.md に <!-- SAMPLE_GAME: ... --> の目印がありません。");
+  process.exit(1);
+}
+writeFileSync(
+  join(studio, "guide.md"),
+  guide.replace(marker, () => "```js\n" + sampleCode.trimEnd() + "\n```"),
+);
+
+const config = {
+  repo,
+  samples: games.filter((g) => g.group === "samples"),
+  games: games.filter((g) => g.group !== "samples"),
+};
+writeFileSync(
+  join(site, "config.js"),
+  "// ビルド時に自動で作られるファイルです\n" +
+    `window.GG_SITE = ${JSON.stringify(config, null, 2)};\n`,
+);
+
 console.log("組み立て完了:");
-console.log("  dist/kit/index.html       … 制作キット");
-console.log(`  dist/festival/index.html  … 文化祭プレイヤー（festival/${playlist}）`);
+console.log(
+  `  dist/site/      … 公開サイト（作品 ${config.games.length} 本、サンプル ${config.samples.length} 本）`,
+);
+console.log(`  dist/festival/  … 文化祭プレイヤー（festival/${playlist}）`);

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ギャラリー | Gaming Gathering</title>
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="logo" href="./">Gaming Gathering</a><span>ギャラリー</span>
+    </header>
+    <main>
+      <h1>ギャラリー</h1>
+      <div class="stage" id="stage"><p>作品を選ぶと、ここで遊べます</p></div>
+      <div id="groups"></div>
+    </main>
+    <script src="config.js"></script>
+    <script>
+      (function () {
+        var site = window.GG_SITE || { games: [], samples: [] };
+        var stage = document.getElementById("stage");
+        var groupsEl = document.getElementById("groups");
+        var current = null;
+
+        function play(game, card) {
+          stage.textContent = "";
+          var frame = document.createElement("iframe");
+          // 作品のコードがこのサイトの下書きなどに触れないよう、sandbox の中で動かす
+          frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
+          frame.setAttribute("allow", "autoplay; gamepad");
+          frame.title = game.title;
+          frame.src = "studio/play.html?game=" + encodeURIComponent(game.path);
+          stage.appendChild(frame);
+          frame.addEventListener("load", function () {
+            frame.focus();
+          });
+          if (current) current.removeAttribute("aria-current");
+          card.setAttribute("aria-current", "true");
+          current = card;
+          stage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        function section(title, games) {
+          var h = document.createElement("h2");
+          h.textContent = title;
+          var cards = document.createElement("div");
+          cards.className = "cards";
+          games.forEach(function (game) {
+            var card = document.createElement("button");
+            card.type = "button";
+            card.className = "card";
+            var strong = document.createElement("strong");
+            strong.textContent = game.title;
+            var span = document.createElement("span");
+            span.textContent = game.author ? "作: " + game.author : "";
+            card.append(strong, span);
+            card.addEventListener("click", function () {
+              play(game, card);
+            });
+            cards.appendChild(card);
+          });
+          groupsEl.append(h, cards);
+        }
+
+        var byYear = {};
+        site.games.forEach(function (g) {
+          (byYear[g.group] = byYear[g.group] || []).push(g);
+        });
+        var years = Object.keys(byYear).sort().reverse();
+        years.forEach(function (y) {
+          section(y + "年", byYear[y]);
+        });
+        if (years.length === 0) {
+          var p = document.createElement("p");
+          p.className = "empty";
+          p.textContent = "まだ提出された作品はありません。";
+          groupsEl.appendChild(p);
+        }
+        section("サンプル", site.samples);
+      })();
+    </script>
+  </body>
+</html>

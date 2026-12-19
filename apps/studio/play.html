@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>GG play</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+        color: #fff;
+        font-family: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+      }
+      #gg-root {
+        width: 100vw;
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      制作ページとギャラリーが、sandbox 付きの iframe の中で開くページ。
+      生徒のコードはここでだけ動くので、制作ページの下書きなどには触れられない。
+      ・制作ページから: postMessage で { type: "run", code, assets } が届く
+      ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
+    -->
+    <div id="gg-root"></div>
+    <script src="../gg-engine.js"></script>
+    <script>
+      (function () {
+        GG.config({ mode: "studio" });
+        var params = new URLSearchParams(location.search);
+        var game = params.get("game");
+
+        function load(src) {
+          return new Promise(function (resolve) {
+            var s = document.createElement("script");
+            s.src = src;
+            s.onload = function () {
+              resolve(true);
+            };
+            s.onerror = function () {
+              resolve(false);
+            };
+            document.body.appendChild(s);
+          });
+        }
+
+        if (game !== null) {
+          if (!/^games\/[A-Za-z0-9_\-\/]+$/.test(game) || game.indexOf("..") !== -1) {
+            document.body.textContent = "作品の場所が正しくありません";
+            return;
+          }
+          load("../" + game + "/assets.js")
+            .then(function () {
+              return load("../" + game + "/game.js");
+            })
+            .then(function () {
+              GG.boot();
+            });
+          return;
+        }
+
+        var started = false;
+        window.addEventListener("message", function (e) {
+          if (e.source !== parent || started) return;
+          var msg = e.data;
+          if (!msg || msg.source !== "gg-studio" || msg.type !== "run") return;
+          started = true;
+          GG.addAssets(msg.assets || {});
+          // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる
+          var s = document.createElement("script");
+          s.textContent = String(msg.code || "") + "\n//# sourceURL=game.js";
+          document.body.appendChild(s);
+          GG.boot();
+        });
+        parent.postMessage({ source: "gg-play", type: "hello" }, "*");
+      })();
+    </script>
+  </body>
+</html>

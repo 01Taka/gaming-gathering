@@ -3,47 +3,60 @@
 サークルのメンバーが「AIに書かせた game.js 1枚」でゲームを作り、文化祭でそれらをつなげて遊べるようにする仕組みです。
 Phaser はエンジンの中に隠し、生徒は `GG.defineGame()` と、その中で受け取る `g` だけを使います。
 
+生徒は GitHub Pages の **制作ページ** をブラウザで開くだけで、コードの貼り付け・実行・素材の追加・提出までを行います。インストールは要りません。
+
 ## フォルダ構成
 
 ```text
 packages/engine/      共通エンジン（TypeScript）。ビルドすると gg-engine.js 1ファイルになる
-apps/kit/             生徒用キットの元ファイル（index.html・AIへの説明書.md・素材をまとめる.html など）
+apps/studio/          制作ページ（コード欄・ゲーム画面・素材・下書き保存・提出用ZIP）と AIへの説明書（guide.md）
+apps/site/            サイトのトップページとギャラリー
 apps/festival/        文化祭プレイヤー（待機画面・交代画面・最終結果）と、作品を1本ずつ動かす runner.html
 games/samples/        お手本ゲーム3本（りんごキャッチ・いん石よけ・ふうせんわり）
+games/<年>/<学籍番号>-<作品ID>/  提出された作品（game.js と assets/）
 festival/2027.js      文化祭で流すセットと順番
-scripts/assemble-gg.mjs  配布用フォルダを組み立てるスクリプト
+scripts/assemble-gg.mjs  公開サイトと文化祭用フォルダを組み立てるスクリプト
+scripts/submission.mjs   提出（Issue フォーム）をチェックして PR を作るスクリプト（GitHub Actions 用）
+.github/              提出フォーム（Issue テンプレート）と、提出・公開の GitHub Actions
 docs/know-how/        Phaser とブラウザの音まわりのノウハウ（エンジン開発者向け）
 ```
 
-## ビルド
+## ビルドと確認
 
 ```bash
 npm install
-npm run gg:build
+npm run dev      # ビルドして http://localhost:4173/studio/ （制作ページ）を開く
 ```
 
-次の2つのフォルダができます。どちらもサーバーなしで、`index.html` をダブルクリックすれば動きます。
+| コマンド                          | 内容                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`                     | ビルドして制作ページを開く（`/gallery.html`、`/festival/` も見られる） |
+| `npm run build`                   | 型チェックのあと `gg:build`                                            |
+| `npm run gg:build`                | エンジンをビルドし、`dist/site` と `dist/festival` を作る              |
+| `npm run lint` / `npm run format` | ESLint / Prettier                                                      |
 
-| フォルダ         | 中身                                                                       |
-| ---------------- | -------------------------------------------------------------------------- |
-| `dist/kit/`      | 生徒に配る制作キット。このフォルダをZIPにして配る                          |
-| `dist/festival/` | 文化祭プレイヤー。`games/` の全作品と `festival/` の最新のセット設定が入る |
+| フォルダ         | 中身                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `dist/site/`     | GitHub Pages で公開するサイト（トップ・制作ページ・ギャラリー・文化祭プレイヤー）            |
+| `dist/festival/` | 文化祭プレイヤーだけ。全作品入りで、文化祭PCにコピーすればネットなしで `index.html` から動く |
 
-エンジンだけを作り直すときは `npm run gg:engine` です。
+作品の `assets/` にある画像・音は、ビルド時に作品ごとの `assets.js` にまとめられます。
 
-| コマンド                          | 内容                                                                                           |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `npm run dev`                     | ビルドして、ブラウザで制作キットを開く（`http://localhost:4173/festival/` で文化祭プレイヤー） |
-| `npm run build`                   | 型チェックのあと `gg:build`                                                                    |
-| `npm run lint` / `npm run format` | ESLint / Prettier                                                                              |
+## 生徒の流れ（制作ページ）
 
-## 生徒の作り方（キット）
+1. 「① AIに頼む」で AIへの説明書をコピーし、無料版の ChatGPT に貼って、作りたいゲームを伝える。
+2. 「② コード」に返ってきたコードを貼って「▶ 実行」。エラーが出たら「AIに貼る文章をコピー」で ChatGPT に伝える。
+3. 「③ 素材」に画像・音をドラッグすると、コードから名前で使える。
+4. 「④ 保存・提出」で提出用ZIPをダウンロードし、GitHub の提出フォーム（Issue）にZIPを貼って送る。
+   GitHub Actions がチェックして PR を作り、管理者がマージするとギャラリーに載る。
 
-1. `AIへの説明書.md` の中身を無料版の ChatGPT に貼り、作りたいゲームを伝える。
-2. 返ってきたコードで `game.js` を上書きし、`index.html` を開く。
-3. エラーが出たら、画面の「AIに貼る文章をコピー」で ChatGPT に伝える。
+下書きはブラウザ（IndexedDB）に自動保存されます。別のPCで続けるときは「ZIPで保存」「ZIPから読み込む」を使います。
+生徒のコードは `sandbox` 付きの iframe（`studio/play.html`）の中で動くので、制作ページの下書きには触れられません。
 
-自作の画像・音は `assets/` に入れて `素材をまとめる.html` で `assets.js` にまとめます（詳しくはキットの `はじめに.txt`）。
+## 最初に一度だけ必要な GitHub の設定
+
+1. Settings → Pages → Source を「GitHub Actions」にする（`main` に入るたびにサイトが公開される）。
+2. Settings → Actions → General → Workflow permissions で「Allow GitHub Actions to create and approve pull requests」をオンにする（提出から PR を作るため）。
 
 ## 文化祭プレイヤー
 
@@ -55,7 +68,7 @@ npm run gg:build
 
 ## GG API の範囲（api: 1）
 
-`apps/kit/AIへの説明書.md` が正式な一覧です。主なもの:
+`apps/studio/guide.md`（AIへの説明書）が正式な一覧です。主なもの:
 
 - 作る: `g.add.box` `g.add.circle` `g.add.text` `g.add.emoji` `g.add.image`
 - 入力: `g.input.isDown(名前)` `g.input.pressed(名前)` `g.input.pointer`（名前は up/down/left/right/a/b）
@@ -66,14 +79,14 @@ npm run gg:build
 
 画面は 1280×720 固定、制限時間は最大90秒（推奨30秒）。タイトル・カウントダウン・残り時間バー・結果画面はエンジンが出します。
 
-## 第1試作で入っていないもの（次の段階）
+## まだ入っていないもの（次の段階）
 
-- 提出フォームと自動チェック（禁止APIの検出、ブラウザでの起動テスト）
-- ギャラリー（過去作品の一覧ページ）
+- Google フォームでの提出（GitHub アカウントがない生徒向け）と、ボタン1つで PR まで作る中継（Cloudflare Workers など）
+- 提出時のブラウザでの起動テスト（今は文法チェックとファイルの形のチェックだけ）
 - サークル素材ライブラリ（`library/` と `club/` で始まる素材名）
-- キットのZIPを GitHub Actions で自動作成して配布する仕組み
+- 制作ページの複数の下書き（今は1つだけ）
 
 ## 分かっている制限
 
-- ファイルを直接開いた状態（file://）では、game.js の**文法エラー**の行番号をブラウザが教えてくれません。画面には原因の候補を出し、詳しい場所は F12 の Console で見るよう案内しています。実行中のエラーは行番号つきで表示されます。
-- `assets.js` がないときもブラウザの Console に「読み込めなかった」というログが1行出ますが、動作に影響はありません。
+- 素材の大きさの上限（画像 2MB・音 5MB・合計 15MB）は仮の値です。文化祭PCでの読み込み時間を見て調整します。
+- 提出フォームの ZIP は GitHub のファイル添付を使います。添付をダウンロードできない設定だと、自動チェックが「ダウンロードできませんでした」とコメントします。

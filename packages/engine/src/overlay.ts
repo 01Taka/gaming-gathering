@@ -1,4 +1,4 @@
-// game.js でエラーが起きたときに、日本語で大きく表示する画面（キット用）
+// game.js でエラーが起きたときに、日本語で大きく表示する画面（制作ページ用）
 
 export interface ErrorReport {
   title: string;
@@ -91,7 +91,7 @@ export function showErrorOverlay(report: ErrorReport): void {
 
   const howto = document.createElement("p");
   howto.textContent =
-    "下のボタンでエラー内容をコピーして、そのまま ChatGPT に貼り付けてください。直った game.js を貼り替えたら、F5 で再読み込みします。";
+    "下のボタンでエラー内容をコピーして、そのまま ChatGPT に貼り付けてください。直ったコードを貼り替えたら「実行」を押します。";
   howto.style.cssText = "font-size:16px;margin:0 0 16px;line-height:1.6";
 
   const btn = document.createElement("button");

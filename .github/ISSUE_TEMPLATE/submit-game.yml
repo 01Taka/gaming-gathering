@@ -1,0 +1,36 @@
+name: 作品の提出
+description: 制作ページで作った「提出用ZIP」を送ります
+title: "[提出] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        制作ページの「④ 保存・提出」でダウンロードした **提出用ZIP** を送るフォームです。
+        送ると自動でチェックが動き、数分でこの下に結果がコメントされます。
+  - type: input
+    id: student-id
+    attributes:
+      label: 学籍番号
+      placeholder: s1234567
+    validations:
+      required: true
+  - type: input
+    id: game-id
+    attributes:
+      label: 作品ID
+      description: 半角の小文字・数字・- で2〜30文字。同じIDで出し直すと上書きになります。
+      placeholder: cat-fish
+    validations:
+      required: true
+  - type: textarea
+    id: zip
+    attributes:
+      label: ZIPファイル
+      description: ダウンロードしたZIPを、この欄にドラッグしてください（アップロードが終わるまで待ってから送信）。
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: ひとこと（任意）
+      description: 遊び方のコツや、見てほしいところなど
