@@ -5,8 +5,8 @@
       "type": "npm",
       "script": "dev",
       "problemMatcher": [],
-      "label": "Start Dev Server",
-      "detail": "Viteの開発サーバーを起動します"
+      "label": "キットと文化祭プレイヤーをビルドして開く",
+      "detail": "dist/ を作り、ブラウザで制作キットを開きます"
     }
   ]
 }
