@@ -117,7 +117,7 @@ async function main() {
 
   // 年は提出した日の日本時間の年
   const year = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
-  const folder = `games/${year}/${studentId}-${gameId}`;
+  const folder = `games/${year}/${studentId}/${gameId}`;
   const dir = join(root, folder);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "assets"), { recursive: true });
@@ -125,7 +125,7 @@ async function main() {
   for (const a of result.assets) writeFileSync(join(dir, "assets", `${a.name}.${a.ext}`), a.data);
   if (result.assets.length === 0) rmSync(join(dir, "assets"), { recursive: true });
 
-  const branch = `submission/${studentId}-${gameId}`;
+  const branch = `submission/${studentId}/${gameId}`;
   git("config", "user.name", "github-actions[bot]");
   git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
   git("checkout", "-B", branch);
