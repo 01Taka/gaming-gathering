@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>素材をまとめる</title>
+    <style>
+      body {
+        font-family: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+        max-width: 860px;
+        margin: 32px auto;
+        padding: 0 16px;
+        line-height: 1.7;
+        color: #222;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      .step {
+        background: #f5f5f5;
+        border-radius: 8px;
+        padding: 16px;
+        margin: 16px 0;
+      }
+      label.button {
+        display: inline-block;
+        background: #1976d2;
+        color: #fff;
+        padding: 10px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-right: 8px;
+        font-weight: bold;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td,
+      th {
+        border-bottom: 1px solid #ddd;
+        padding: 6px 8px;
+        text-align: left;
+      }
+      .warn {
+        color: #c62828;
+        font-weight: bold;
+      }
+      textarea {
+        width: 100%;
+        height: 140px;
+        font-size: 14px;
+      }
+      button {
+        font-size: 16px;
+        padding: 8px 16px;
+        border-radius: 8px;
+        border: 1px solid #999;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>素材をまとめる</h1>
+    <p>
+      自作の画像（png / jpg / gif / webp）や音（mp3 / ogg / wav）を
+      <b>assets.js</b> という1つのファイルにまとめます。
+      ファイル名（拡張子なし）がそのまま素材の名前になります。例: <code>player.png</code> →
+      <code>"player"</code>
+    </p>
+
+    <div class="step">
+      <b>1. 素材を選ぶ</b><br />
+      <label class="button"
+        >assets フォルダを選ぶ<input id="dir" type="file" webkitdirectory multiple
+      /></label>
+      <label class="button"
+        >ファイルを選ぶ<input id="files" type="file" multiple accept="image/*,audio/*"
+      /></label>
+    </div>
+
+    <div id="result" hidden>
+      <div class="step">
+        <b>2. 素材の一覧</b>
+        <table>
+          <thead>
+            <tr>
+              <th>名前</th>
+              <th>種類</th>
+              <th>情報</th>
+              <th>大きさ</th>
+            </tr>
+          </thead>
+          <tbody id="list"></tbody>
+        </table>
+        <p id="total"></p>
+        <p id="warnings" class="warn"></p>
+      </div>
+
+      <div class="step">
+        <b>3. assets.js を保存する</b><br />
+        <button id="download" type="button">assets.js をダウンロード</button>
+        <p>
+          ダウンロードした assets.js を、index.html
+          と同じフォルダに置いてください（前のものは上書き）。
+        </p>
+      </div>
+
+      <div class="step">
+        <b>4. AIに伝える素材一覧</b>（ChatGPT に貼り付けてください）<br />
+        <textarea id="forAi" readonly></textarea>
+        <button id="copy" type="button">コピー</button>
+      </div>
+    </div>
+
+    <script>
+      const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp"];
+      const AUDIO_EXT = ["mp3", "ogg", "wav", "m4a"];
+      const LIMIT_TOTAL = 10 * 1024 * 1024;
+      let output = "";
+
+      function readAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(file);
+        });
+      }
+
+      function imageSize(url) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+          img.onerror = () => resolve(null);
+          img.src = url;
+        });
+      }
+
+      function audioDuration(url) {
+        return new Promise((resolve) => {
+          const a = new Audio();
+          a.preload = "metadata";
+          a.onloadedmetadata = () => resolve(a.duration);
+          a.onerror = () => resolve(null);
+          a.src = url;
+        });
+      }
+
+      function kb(bytes) {
+        return bytes >= 1024 * 1024
+          ? (bytes / 1024 / 1024).toFixed(1) + " MB"
+          : Math.ceil(bytes / 1024) + " KB";
+      }
+
+      async function handle(fileList) {
+        const files = Array.from(fileList);
+        const entries = [];
+        const warnings = [];
+        let total = 0;
+        const seen = new Set();
+
+        for (const file of files) {
+          const dot = file.name.lastIndexOf(".");
+          const ext = file.name.slice(dot + 1).toLowerCase();
+          const name = file.name.slice(0, dot);
+          const isImage = IMAGE_EXT.includes(ext);
+          const isAudio = AUDIO_EXT.includes(ext);
+          if (!isImage && !isAudio) continue;
+          if (seen.has(name)) {
+            warnings.push(
+              `「${name}」という名前が重複しています。どちらかの名前を変えてください。`,
+            );
+            continue;
+          }
+          seen.add(name);
+          if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+            warnings.push(
+              `「${name}」は半角英数字以外を含みます。動きますが、半角英数字の名前がおすすめです。`,
+            );
+          }
+          const url = await readAsDataUrl(file);
+          total += file.size;
+          if (isImage) {
+            const size = await imageSize(url);
+            entries.push({
+              name,
+              kind: "画像",
+              info: size ? `${size.w}×${size.h}` : "?",
+              url,
+              bytes: file.size,
+            });
+          } else {
+            const sec = await audioDuration(url);
+            const kind = sec !== null && sec > 5 ? "BGM" : "効果音";
+            entries.push({
+              name,
+              kind,
+              info: sec !== null ? `${sec.toFixed(1)}秒` : "?",
+              url,
+              bytes: file.size,
+            });
+          }
+        }
+
+        if (entries.length === 0) {
+          alert("画像（png / jpg / gif / webp）か音（mp3 / ogg / wav）が見つかりませんでした。");
+          return;
+        }
+        if (total > LIMIT_TOTAL) {
+          warnings.push(
+            `合計 ${kb(total)} です。目安の 10 MB を超えています。画像を小さくするか、BGM を短くしてください。`,
+          );
+        }
+
+        const list = document.getElementById("list");
+        list.textContent = "";
+        for (const e of entries) {
+          const tr = document.createElement("tr");
+          for (const v of [e.name, e.kind, e.info, kb(e.bytes)]) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            tr.append(td);
+          }
+          list.append(tr);
+        }
+        document.getElementById("total").textContent = `合計 ${entries.length} 個 / ${kb(total)}`;
+        document.getElementById("warnings").textContent = warnings.join("\n");
+
+        const body = entries
+          .map((e) => `  ${JSON.stringify(e.name)}: ${JSON.stringify(e.url)},`)
+          .join("\n");
+        output =
+          "// 素材をまとめる.html で作ったファイルです。直接編集しないでください。\n" +
+          "GG.addAssets({\n" +
+          body +
+          "\n});\n";
+
+        const lines = entries.map((e) => {
+          if (e.kind === "画像")
+            return `- "${e.name}": 画像（${e.info}ピクセル）→ g.add.image({ name: "${e.name}", ... })`;
+          if (e.kind === "BGM") return `- "${e.name}": BGM（${e.info}）→ g.music.play("${e.name}")`;
+          return `- "${e.name}": 効果音（${e.info}）→ g.sound.play("${e.name}")`;
+        });
+        document.getElementById("forAi").value =
+          "次の自作素材が使えます。ゲームの中で使ってください。\n" + lines.join("\n");
+        document.getElementById("result").hidden = false;
+      }
+
+      document.getElementById("dir").addEventListener("change", (e) => handle(e.target.files));
+      document.getElementById("files").addEventListener("change", (e) => handle(e.target.files));
+      document.getElementById("download").addEventListener("click", () => {
+        const blob = new Blob([output], { type: "text/javascript" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "assets.js";
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+      document.getElementById("copy").addEventListener("click", () => {
+        const ta = document.getElementById("forAi");
+        ta.select();
+        document.execCommand("copy");
+      });
+    </script>
+  </body>
+</html>

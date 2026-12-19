@@ -1,0 +1,192 @@
+/**
+ * GG エンジン（Gaming Gathering）
+ *
+ * Phaser を中に隠し、生徒には GG.defineGame() と、その中で受け取る g だけを見せる。
+ * このファイルを IIFE としてビルドした gg-engine.js を <script> で読み込むと、
+ * グローバル変数 GG が使えるようになる。
+ */
+import Phaser from "phaser";
+
+import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
+import { showErrorOverlay } from "./overlay";
+import { runtime } from "./runtime";
+import { GGScene, HEIGHT, WIDTH } from "./scene";
+import type { EngineMode, GameDefinition } from "./types";
+
+const API_VERSION = 1;
+const ENGINE_VERSION = "0.1.0";
+
+// game.js の文法エラーなど、読み込み時のエラーを覚えておく
+window.addEventListener("error", (e) => {
+  runtime.loadErrors.push({
+    message: e.message,
+    line: e.lineno,
+    filename: e.filename,
+  });
+});
+
+function defineGame(def: GameDefinition) {
+  runtime.defineCount += 1;
+  runtime.definition = def;
+}
+
+function config(opts: { mode?: EngineMode; player?: number }) {
+  if (opts.mode) runtime.mode = opts.mode;
+  if (typeof opts.player === "number") runtime.player = opts.player;
+}
+
+/** assets.js から呼ばれる。{ 名前: "data:..." } の形で素材を登録する */
+function addAssets(assets: Record<string, string>) {
+  for (const [name, dataUrl] of Object.entries(assets)) {
+    if (dataUrl.startsWith("data:image/")) {
+      runtime.pendingAssets.push(
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            runtime.images.set(name, img);
+            resolve();
+          };
+          img.onerror = () => {
+            console.warn(`画像「${name}」を読み込めませんでした`);
+            resolve();
+          };
+          img.src = dataUrl;
+        }),
+      );
+    } else if (dataUrl.startsWith("data:audio/") || dataUrl.startsWith("data:video/ogg")) {
+      runtime.pendingAssets.push(
+        decodeAudioAsset(name, dataUrl).catch(() => {
+          console.warn(`音「${name}」を読み込めませんでした`);
+        }),
+      );
+    }
+  }
+}
+
+function validate(def: GameDefinition | null): string[] {
+  if (!def) return [];
+  const problems: string[] = [];
+  if (def.api !== API_VERSION) {
+    problems.push(`api: ${API_VERSION} を書いてください（今は ${String(def.api)}）`);
+  }
+  if (!def.title || typeof def.title !== "string") problems.push("title（タイトル）がありません");
+  if (!def.author || typeof def.author !== "string") {
+    problems.push("author（作者の学籍番号）がありません");
+  }
+  if (def.setup !== undefined && typeof def.setup !== "function") {
+    problems.push("setup は関数にしてください");
+  }
+  if (def.update !== undefined && typeof def.update !== "function") {
+    problems.push("update は関数にしてください");
+  }
+  return problems;
+}
+
+function reportBootError(title: string, message: string, line?: number) {
+  if (runtime.mode === "festival") {
+    runtime.post({
+      source: "gg",
+      type: "error",
+      title: runtime.definition?.title ?? "(不明)",
+      author: runtime.definition?.author ?? "(不明)",
+      message,
+    });
+    document.body.textContent = "エラーのためスキップします";
+    return;
+  }
+  showErrorOverlay({ title, message, line });
+}
+
+let booted = false;
+
+async function boot() {
+  if (booted) return;
+  booted = true;
+
+  const def = runtime.definition;
+  if (!def) {
+    const gameError = runtime.loadErrors.find((e) => !e.filename || /game\.js/.test(e.filename));
+    if (gameError && gameError.message && gameError.message !== "Script error.") {
+      reportBootError(
+        "game.js を読み込めませんでした",
+        gameError.message,
+        gameError.line || undefined,
+      );
+    } else {
+      reportBootError(
+        "game.js を読み込めませんでした",
+        "GG.defineGame(...) を読み込めませんでした。\n" +
+          "多くの場合、次のどれかが原因です。\n" +
+          "・game.js に文法エラーがある（カッコ・カンマ・引用符の抜けなど）\n" +
+          "・AIの出力を最後（}); の行）までコピーできていない\n" +
+          "・game.js が index.html と同じフォルダにない\n" +
+          "文法エラーの詳しい場所は、F12 キーで開く「Console」に赤字で出ます。",
+      );
+    }
+    return;
+  }
+  if (runtime.defineCount > 1) {
+    console.warn("GG.defineGame が2回以上呼ばれています。最後のものを使います。");
+  }
+
+  const problems = validate(def);
+  if (problems.length > 0) {
+    reportBootError("game.js の書き方に足りないところがあります", problems.join("\n"));
+    return;
+  }
+
+  getAudioContext();
+  unlockAudioOnFirstInput();
+  await Promise.all(runtime.pendingAssets);
+
+  if (runtime.mode === "festival") {
+    // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）
+    window.addEventListener("keydown", (e) => {
+      if (!e.ctrlKey || !e.shiftKey) return;
+      if (e.code === "KeyS") runtime.post({ source: "gg", type: "admin", action: "skip" });
+      if (e.code === "KeyL") runtime.post({ source: "gg", type: "admin", action: "lobby" });
+    });
+  }
+
+  let root = document.getElementById("gg-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "gg-root";
+    document.body.append(root);
+  }
+
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: root,
+    width: WIDTH,
+    height: HEIGHT,
+    backgroundColor: "#000000",
+    banner: false,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    scene: [GGScene],
+  });
+
+  if (runtime.mode === "festival") {
+    runtime.post({
+      source: "gg",
+      type: "ready",
+      title: def.title,
+      author: def.author,
+      timeLimit: Math.min(90, Math.max(5, Number(def.timeLimit) || 30)),
+    });
+  }
+}
+
+const GG = {
+  version: ENGINE_VERSION,
+  api: API_VERSION,
+  defineGame,
+  addAssets,
+  config,
+  boot,
+};
+
+(window as unknown as { GG: typeof GG }).GG = GG;

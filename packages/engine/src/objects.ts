@@ -1,0 +1,199 @@
+import type Phaser from "phaser";
+
+import { toColorNumber, toCssColor } from "./color";
+
+export type ObjectKind = "box" | "circle" | "text" | "emoji" | "image";
+
+type Shape =
+  | Phaser.GameObjects.Rectangle
+  | Phaser.GameObjects.Arc
+  | Phaser.GameObjects.Text
+  | Phaser.GameObjects.Image;
+
+/**
+ * 生徒が触るゲームオブジェクト。Phaserのオブジェクトを包み、
+ * x / y / vx / vy / w / h / color などの単純なプロパティだけを見せる。
+ */
+export class GGObject {
+  readonly kind: ObjectKind;
+  vx = 0;
+  vy = 0;
+  /** 自由に使えるメモ欄（例: obj.data.hp = 3） */
+  data: Record<string, unknown> = {};
+  private shape: Shape;
+  private _alive = true;
+  private _color: string | number;
+
+  constructor(kind: ObjectKind, shape: Shape, color: string | number) {
+    this.kind = kind;
+    this.shape = shape;
+    this._color = color;
+  }
+
+  get alive(): boolean {
+    return this._alive;
+  }
+
+  get x(): number {
+    return this.shape.x;
+  }
+  set x(v: number) {
+    this.shape.x = v;
+  }
+  get y(): number {
+    return this.shape.y;
+  }
+  set y(v: number) {
+    this.shape.y = v;
+  }
+
+  get w(): number {
+    if (this.kind === "box") {
+      const r = this.shape as Phaser.GameObjects.Rectangle;
+      return r.width * Math.abs(r.scaleX);
+    }
+    if (this.kind === "circle") {
+      const c = this.shape as Phaser.GameObjects.Arc;
+      return c.radius * 2 * Math.abs(c.scaleX);
+    }
+    return (this.shape as Phaser.GameObjects.Image).displayWidth;
+  }
+  set w(v: number) {
+    if (this.kind === "box") {
+      const r = this.shape as Phaser.GameObjects.Rectangle;
+      r.setSize(v, r.height);
+    } else if (this.kind === "circle") {
+      (this.shape as Phaser.GameObjects.Arc).setRadius(v / 2);
+    } else if (this.kind === "image") {
+      const img = this.shape as Phaser.GameObjects.Image;
+      img.setDisplaySize(v, img.displayHeight);
+    }
+  }
+
+  get h(): number {
+    if (this.kind === "box") {
+      const r = this.shape as Phaser.GameObjects.Rectangle;
+      return r.height * Math.abs(r.scaleY);
+    }
+    if (this.kind === "circle") return this.w;
+    return (this.shape as Phaser.GameObjects.Image).displayHeight;
+  }
+  set h(v: number) {
+    if (this.kind === "box") {
+      const r = this.shape as Phaser.GameObjects.Rectangle;
+      r.setSize(r.width, v);
+    } else if (this.kind === "circle") {
+      (this.shape as Phaser.GameObjects.Arc).setRadius(v / 2);
+    } else if (this.kind === "image") {
+      const img = this.shape as Phaser.GameObjects.Image;
+      img.setDisplaySize(img.displayWidth, v);
+    }
+  }
+
+  /** 円の半径（circle 以外では w の半分） */
+  get r(): number {
+    return this.w / 2;
+  }
+  set r(v: number) {
+    this.w = v * 2;
+  }
+
+  get color(): string | number {
+    return this._color;
+  }
+  set color(v: string | number) {
+    this._color = v;
+    if (this.kind === "box" || this.kind === "circle") {
+      (this.shape as Phaser.GameObjects.Rectangle).setFillStyle(toColorNumber(v));
+    } else if (this.kind === "text") {
+      (this.shape as Phaser.GameObjects.Text).setColor(toCssColor(v));
+    } else if (this.kind === "image") {
+      (this.shape as Phaser.GameObjects.Image).setTint(toColorNumber(v));
+    }
+  }
+
+  get text(): string {
+    if (this.kind === "text" || this.kind === "emoji") {
+      return (this.shape as Phaser.GameObjects.Text).text;
+    }
+    return "";
+  }
+  set text(v: string | number) {
+    if (this.kind === "text" || this.kind === "emoji") {
+      (this.shape as Phaser.GameObjects.Text).setText(String(v));
+    }
+  }
+
+  /** 回転（度） */
+  get angle(): number {
+    return this.shape.angle;
+  }
+  set angle(v: number) {
+    this.shape.angle = v;
+  }
+
+  get scale(): number {
+    return this.shape.scaleX;
+  }
+  set scale(v: number) {
+    this.shape.setScale(v);
+  }
+
+  get alpha(): number {
+    return this.shape.alpha;
+  }
+  set alpha(v: number) {
+    this.shape.alpha = v;
+  }
+
+  get visible(): boolean {
+    return this.shape.visible;
+  }
+  set visible(v: boolean) {
+    this.shape.visible = v;
+  }
+
+  /** 重なり順（大きいほど手前） */
+  get layer(): number {
+    return this.shape.depth;
+  }
+  set layer(v: number) {
+    this.shape.setDepth(v);
+  }
+
+  /** 左右反転（画像・絵文字向け） */
+  get flip(): boolean {
+    return this.kind === "image" || this.kind === "emoji" || this.kind === "text"
+      ? (this.shape as Phaser.GameObjects.Image).flipX
+      : false;
+  }
+  set flip(v: boolean) {
+    if (this.kind === "image" || this.kind === "emoji" || this.kind === "text") {
+      (this.shape as Phaser.GameObjects.Image).setFlipX(v);
+    }
+  }
+
+  destroy(): void {
+    if (!this._alive) return;
+    this._alive = false;
+    this.shape.destroy();
+  }
+
+  /** エンジン内部用: 速度を位置に反映する */
+  _step(dt: number): void {
+    if (!this._alive) return;
+    if (this.vx !== 0) this.shape.x += this.vx * dt;
+    if (this.vy !== 0) this.shape.y += this.vy * dt;
+  }
+}
+
+export function hit(a: GGObject, b: GGObject): boolean {
+  if (!a || !b || !a.alive || !b.alive || a === b) return false;
+  if (a.kind === "circle" && b.kind === "circle") {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const rr = a.r + b.r;
+    return dx * dx + dy * dy < rr * rr;
+  }
+  return Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+}

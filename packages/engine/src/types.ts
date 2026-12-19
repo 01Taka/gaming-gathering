@@ -1,0 +1,38 @@
+// 生徒の game.js が GG.defineGame() に渡すオブジェクトの型
+export interface GameDefinition {
+  api: number;
+  title: string;
+  author: string;
+  howToPlay?: string;
+  timeLimit?: number;
+  background?: string;
+  setup?: (this: GameDefinition, g: unknown) => void;
+  update?: (this: GameDefinition, g: unknown, dt: number) => void;
+  onTimeUp?: (this: GameDefinition, g: unknown) => void;
+  [key: string]: unknown;
+}
+
+export interface GameResult {
+  cleared: boolean;
+  stars: number;
+}
+
+export type EngineMode = "kit" | "festival";
+
+export type ButtonName = "up" | "down" | "left" | "right" | "a" | "b";
+
+export const BUTTON_NAMES: ButtonName[] = ["up", "down", "left", "right", "a", "b"];
+
+// 文化祭プレイヤー（親ページ）へ送るメッセージ
+export type FestivalMessage =
+  | { source: "gg"; type: "ready"; title: string; author: string; timeLimit: number }
+  | {
+      source: "gg";
+      type: "result";
+      title: string;
+      author: string;
+      cleared: boolean;
+      stars: number;
+    }
+  | { source: "gg"; type: "error"; title: string; author: string; message: string }
+  | { source: "gg"; type: "admin"; action: "skip" | "lobby" };
