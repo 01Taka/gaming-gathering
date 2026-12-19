@@ -5,8 +5,8 @@
       "type": "npm",
       "script": "dev",
       "problemMatcher": [],
-      "label": "キットと文化祭プレイヤーをビルドして開く",
-      "detail": "dist/ を作り、ブラウザで制作キットを開きます"
+      "label": "サイトをビルドして制作ページを開く",
+      "detail": "dist/ を作り、ブラウザで制作ページを開きます"
     }
   ]
 }

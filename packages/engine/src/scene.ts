@@ -296,7 +296,7 @@ export class GGScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) {
       this.uiText(WIDTH / 2 + (i - 1) * 120, 380, "★", 110, i < r.stars ? "#ffd54f" : "#455a64");
     }
-    if (runtime.mode === "kit") {
+    if (runtime.mode === "studio") {
       this.uiText(WIDTH / 2, 560, "スペース / クリック でもう一度", 32, "#ffffff");
     } else {
       runtime.post({
@@ -311,7 +311,7 @@ export class GGScene extends Phaser.Scene {
   }
 
   private updateResult() {
-    if (runtime.mode !== "kit" || this.phaseTime < 0.8) return;
+    if (runtime.mode !== "studio" || this.phaseTime < 0.8) return;
     if (this.pressedNow.a || this.pointer.pressed) {
       runtime.skipTitleOnce = true;
       this.scene.restart();
@@ -347,6 +347,14 @@ export class GGScene extends Phaser.Scene {
       });
     } else {
       this.scene.pause();
+      runtime.post({
+        source: "gg",
+        type: "error",
+        title: this.def.title,
+        author: this.def.author,
+        message,
+        line,
+      });
       showErrorOverlay({
         title: "ゲームの実行中にエラーが起きました",
         message,
@@ -437,7 +445,7 @@ export class GGScene extends Phaser.Scene {
           const name = String(o.name ?? "");
           if (!scene.textures.exists(name)) {
             throw new Error(
-              `素材「${name}」が見つかりません。assets フォルダに ${name}.png があり、素材をまとめる.html で assets.js を作り直したか確認してください。`,
+              `画像「${name}」が見つかりません。制作ページの「素材」に ${name} という名前の画像があるか確認してください。`,
             );
           }
           const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), name);

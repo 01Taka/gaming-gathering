@@ -83,14 +83,15 @@ function validate(def: GameDefinition | null): string[] {
 }
 
 function reportBootError(title: string, message: string, line?: number) {
+  runtime.post({
+    source: "gg",
+    type: "error",
+    title: runtime.definition?.title ?? "(不明)",
+    author: runtime.definition?.author ?? "(不明)",
+    message,
+    line,
+  });
   if (runtime.mode === "festival") {
-    runtime.post({
-      source: "gg",
-      type: "error",
-      title: runtime.definition?.title ?? "(不明)",
-      author: runtime.definition?.author ?? "(不明)",
-      message,
-    });
     document.body.textContent = "エラーのためスキップします";
     return;
   }
@@ -105,7 +106,10 @@ async function boot() {
 
   const def = runtime.definition;
   if (!def) {
-    const gameError = runtime.loadErrors.find((e) => !e.filename || /game\.js/.test(e.filename));
+    // エンジン自身と assets.js のエラーは除く（制作ページでは game.js を埋め込みで実行する）
+    const gameError = runtime.loadErrors.find(
+      (e) => !e.filename || !/gg-engine\.js|assets\.js/.test(e.filename),
+    );
     if (gameError && gameError.message && gameError.message !== "Script error.") {
       reportBootError(
         "game.js を読み込めませんでした",
@@ -119,8 +123,7 @@ async function boot() {
           "多くの場合、次のどれかが原因です。\n" +
           "・game.js に文法エラーがある（カッコ・カンマ・引用符の抜けなど）\n" +
           "・AIの出力を最後（}); の行）までコピーできていない\n" +
-          "・game.js が index.html と同じフォルダにない\n" +
-          "文法エラーの詳しい場所は、F12 キーで開く「Console」に赤字で出ます。",
+          "・GG.defineGame({ ... }); の形になっていない",
       );
     }
     return;
@@ -169,15 +172,14 @@ async function boot() {
     scene: [GGScene],
   });
 
-  if (runtime.mode === "festival") {
-    runtime.post({
-      source: "gg",
-      type: "ready",
-      title: def.title,
-      author: def.author,
-      timeLimit: Math.min(90, Math.max(5, Number(def.timeLimit) || 30)),
-    });
-  }
+  // 親ページ（制作ページ・文化祭プレイヤー）へ準備完了を知らせる
+  runtime.post({
+    source: "gg",
+    type: "ready",
+    title: def.title,
+    author: def.author,
+    timeLimit: Math.min(90, Math.max(5, Number(def.timeLimit) || 30)),
+  });
 }
 
 const GG = {

@@ -17,7 +17,7 @@ export interface GameResult {
   stars: number;
 }
 
-export type EngineMode = "kit" | "festival";
+export type EngineMode = "studio" | "festival";
 
 export type ButtonName = "up" | "down" | "left" | "right" | "a" | "b";
 
@@ -34,5 +34,12 @@ export type FestivalMessage =
       cleared: boolean;
       stars: number;
     }
-  | { source: "gg"; type: "error"; title: string; author: string; message: string }
+  | {
+      source: "gg";
+      type: "error";
+      title: string;
+      author: string;
+      message: string;
+      line?: number;
+    }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

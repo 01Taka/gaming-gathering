@@ -2,7 +2,7 @@ import type { EngineMode, FestivalMessage, GameDefinition } from "./types";
 
 /** エンジン全体で共有する状態 */
 export const runtime = {
-  mode: "kit" as EngineMode,
+  mode: "studio" as EngineMode,
   player: 0,
   definition: null as GameDefinition | null,
   defineCount: 0,

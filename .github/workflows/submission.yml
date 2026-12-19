@@ -1,0 +1,33 @@
+# 作品の提出（Issue フォーム）を受け取り、チェックして PR を作る
+name: 作品の提出
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: startsWith(github.event.issue.title, '[提出]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Issue の本文は生徒が書いたものなので、コマンドには埋め込まずスクリプトがファイルから読む。
+      # ZIP の中の game.js も実行はしない（文法のチェックだけ）。
+      - name: ZIPをチェックしてPRを作る
+        run: node scripts/submission.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
