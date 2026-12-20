@@ -76,6 +76,22 @@ failsWith({ ...good, genre: "music" }, /genre/);
 assert.ok(ok([good, { ...good }]).some((e) => /同じ id/.test(e)));
 assert.ok(validateCatalog({ assets: [good] }, () => false).some((e) => /がありません/.test(e)));
 assert.deepEqual(validateCatalog({}), ['catalog.json に "assets" の配列がありません']);
+// 小ジャンル
+const grouped = { groups: { se: ["UI"] }, assets: [{ ...good, group: "UI" }] };
+assert.deepEqual(
+  validateCatalog(grouped, () => true),
+  [],
+);
+assert.ok(
+  validateCatalog({ ...grouped, assets: [{ ...good, group: "ないもの" }] }, () => true).some((e) =>
+    /groups\.se にありません/.test(e),
+  ),
+);
+assert.ok(
+  validateCatalog({ groups: { music: ["x"] }, assets: [] }).some((e) =>
+    /ジャンルではありません/.test(e),
+  ),
+);
 
 // コードの中のライブラリの素材ID
 const code = `g.sound.play("se-coin"); g.add.image('icon-heart', {}); const s = "se-unknown"; // se-coin`;

@@ -25,6 +25,17 @@ export function validateCatalog(catalog, fileExists) {
   if (!catalog || !Array.isArray(catalog.assets)) {
     return ['catalog.json に "assets" の配列がありません'];
   }
+  // 小ジャンル（groups）: { ジャンル: [小ジャンルの名前, …] }。並べる順番にもなる
+  const groups = catalog.groups ?? {};
+  if (typeof groups !== "object" || Array.isArray(groups)) {
+    errors.push('"groups" は { ジャンル: [小ジャンルの名前] } の形にしてください');
+  } else {
+    for (const [genre, list] of Object.entries(groups)) {
+      if (!GENRES[genre]) errors.push(`groups の ${genre} はジャンルではありません`);
+      if (!Array.isArray(list) || !list.every((g) => typeof g === "string" && g.trim()))
+        errors.push(`groups.${genre} は小ジャンルの名前の配列にしてください`);
+    }
+  }
   const ids = new Set();
   const files = new Set();
   catalog.assets.forEach((a, i) => {
@@ -49,6 +60,13 @@ export function validateCatalog(catalog, fileExists) {
       !(Array.isArray(a.tags) && a.tags.every((t) => typeof t === "string"))
     )
       bad("tags は文字の配列にしてください");
+    if (a.group !== undefined) {
+      const list = Array.isArray(groups[a.genre]) ? groups[a.genre] : null;
+      if (typeof a.group !== "string" || !a.group.trim())
+        bad("group は小ジャンルの名前にしてください");
+      else if (list && !list.includes(a.group))
+        bad(`group「${a.group}」が groups.${a.genre} にありません`);
+    }
     if (a.builtin !== undefined && typeof a.builtin !== "boolean")
       bad("builtin は true か false です");
     const file = a.file || "";

@@ -972,3 +972,38 @@ button.link:hover {
 #own-view .asset-list {
   margin-bottom: 6px;
 }
+
+/* パネルの中身は縮めない（長い一覧があっても、上の切り替えがつぶれないように） */
+.panel > * {
+  flex-shrink: 0;
+}
+
+/* 素材エディタの小ジャンル */
+.lib-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lib-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.lib-group > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 4px 0;
+}
+.lib-group[data-group="random"] {
+  background: #fffbea;
+}
+.lib-group .asset-list {
+  margin: 6px 0;
+}
+.lib-group .row {
+  margin-top: 4px;
+}
+.asset.playing {
+  border-color: var(--accent);
+  background: #eef4ff;
+}
