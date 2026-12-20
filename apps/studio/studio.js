@@ -10,6 +10,7 @@ import {
   STUDENT_ID_RE,
   suggestAssetName,
   checkPackage,
+  parseRequest,
 } from "./rules.js";
 import { loadDraft, saveDraft } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
@@ -159,6 +160,62 @@ function gotoLine(line) {
   codeEl.scrollTop = Math.max(0, (line - 5) * 20);
 }
 
+// ---------------- AIが「できない」と答えたとき ----------------
+
+let lastRequest = null;
+
+function showRequest(req) {
+  lastRequest = req;
+  stopGame();
+  hideError();
+  $("request-student").textContent = req.student || req.raw;
+  $("request-box").hidden = false;
+  showTab("code");
+}
+
+function hideRequest() {
+  $("request-box").hidden = true;
+}
+
+function requestText(req) {
+  const meta = readMeta(draft.code);
+  return [
+    "【機能の相談】",
+    `学籍番号: ${draft.studentId || "(未入力)"}`,
+    `作品: ${meta.title || "(なし)"}（${gameIdOf() || "作品IDなし"}）`,
+    "",
+    req.raw,
+  ].join("\n");
+}
+
+function openRequestForm(req) {
+  if (!site.repo) {
+    copyText(requestText(req));
+    return;
+  }
+  const params = new URLSearchParams({
+    template: "request-feature.yml",
+    title: `[相談] ${req.summary || "できないこと"}`,
+    "student-id": draft.studentId,
+    "game-id": gameIdOf(),
+    student: req.student.slice(0, 2000),
+    developer: req.developer.slice(0, 4000),
+  });
+  window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
+}
+
+/** 貼り付けた文章を処理する。AIの「できない」答えならコードは変えずに相談欄を出す */
+function handlePasted(text) {
+  const req = parseRequest(text);
+  if (req) {
+    showRequest(req);
+    return false;
+  }
+  hideRequest();
+  setCode(extractCode(text));
+  return true;
+}
+
 // ---------------- 実行 ----------------
 
 function stopGame() {
@@ -169,6 +226,12 @@ function stopGame() {
 }
 
 function runGame() {
+  const req = parseRequest(draft.code);
+  if (req) {
+    showRequest(req);
+    return;
+  }
+  hideRequest();
   stopGame();
   hideError();
   runState.ok = null;
@@ -628,6 +691,12 @@ async function init() {
   });
   codeEl.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text") ?? "";
+    // AIの「できない」答えを貼ったときは、コードを変えずに相談欄を出す
+    if (parseRequest(text)) {
+      e.preventDefault();
+      showRequest(parseRequest(text));
+      return;
+    }
     // 答えを丸ごと貼ったときだけ、コードの部分を取り出す
     if (
       text.includes("```") &&
@@ -656,8 +725,7 @@ async function init() {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) throw new Error("empty");
-      setCode(extractCode(text));
-      runGame();
+      if (handlePasted(text)) runGame();
     } catch {
       codeEl.focus();
       codeEl.select();
@@ -680,6 +748,12 @@ async function init() {
       .requestFullscreen?.()
       .then(() => runState.frame?.focus());
   });
+  $("request-open").addEventListener("click", () => lastRequest && openRequestForm(lastRequest));
+  $("request-copy").addEventListener(
+    "click",
+    () => lastRequest && copyText(requestText(lastRequest)),
+  );
+  $("request-close").addEventListener("click", hideRequest);
   $("copy-error").addEventListener("click", () => copyText(errorTextForAi()));
   $("goto-line").addEventListener(
     "click",

@@ -285,6 +285,34 @@ small {
   font-size: 13px;
 }
 
+.request-box {
+  border: 2px solid var(--accent);
+  background: #f1f6ff;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.request-box[hidden] {
+  display: none;
+}
+.request-title {
+  margin: 0;
+  font-weight: 700;
+  color: var(--accent);
+}
+.request-box pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px;
+}
+
 /* 素材 */
 .drop {
   display: flex;

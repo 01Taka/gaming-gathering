@@ -82,6 +82,23 @@
               placeholder="ここに ChatGPT が出したコードを貼り付けます"
             ></textarea>
           </div>
+          <div id="request-box" class="request-box" hidden>
+            <p class="request-title">AIの答え: 今のエンジンではできないことがあります</p>
+            <pre id="request-student"></pre>
+            <p class="note">
+              「かわりにできること」の番号を ChatGPT
+              に伝えると、そのまま作り続けられます。どうしても今の形で作りたいときは、部員に相談してください（エンジンに機能を足すか、別のやり方を一緒に考えます）。
+            </p>
+            <div class="row">
+              <button type="button" class="primary" id="request-open">部員に修正を依頼する</button>
+              <button type="button" id="request-copy">相談の文章をコピー</button>
+              <span class="spacer"></span>
+              <button type="button" id="request-close">閉じる</button>
+            </div>
+            <small
+              >GitHub アカウントがない人は「相談の文章をコピー」して部員に送ってください。</small
+            >
+          </div>
           <div id="error-box" class="error-box" hidden>
             <p class="error-title" id="error-title"></p>
             <pre id="error-message"></pre>

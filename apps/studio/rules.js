@@ -139,3 +139,24 @@ function commonFolder(names) {
   const first = real[0].split("/")[0] + "/";
   return real.every((n) => n.startsWith(first)) ? first : "";
 }
+
+/**
+ * AI が「できない」と答えたとき（#GG-REQUEST で始まるブロック）を読み取る
+ * @returns {{ student: string, developer: string, summary: string, raw: string } | null}
+ */
+export function parseRequest(text) {
+  const start = String(text).indexOf("#GG-REQUEST");
+  if (start < 0) return null;
+  let raw = text.slice(start);
+  const fence = raw.indexOf("```");
+  if (fence >= 0) raw = raw.slice(0, fence);
+  raw = raw.trim();
+  const body = raw.replace(/^#GG-REQUEST\s*/, "");
+  const devAt = body.indexOf("【開発者向け】");
+  const studentPart = devAt >= 0 ? body.slice(0, devAt) : body;
+  const student = studentPart.replace(/^【生徒向け】\s*/, "").trim();
+  const developer = devAt >= 0 ? body.slice(devAt + "【開発者向け】".length).trim() : "";
+  const m = /できないこと[:：]\s*(.+)/.exec(student);
+  const summary = (m ? m[1] : student.split("\n")[0] || "").trim().slice(0, 60);
+  return { student, developer, summary, raw };
+}
