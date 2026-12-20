@@ -34,7 +34,7 @@ let draft = {
   code: "",
   assets: [], // { name, ext, size, dataUrl }
   gameId: "", // コードに id がないときだけ使う作品ID
-  requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, at }
+  requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
   studentId: "",
@@ -233,6 +233,7 @@ async function recordRequest(req) {
       text,
       summary: req.summary,
       ver: readMeta(draft.code).ver,
+      engine: site.engineVersion || "", // このときのエンジンのバージョン
       at: Date.now(),
     });
     scheduleSave();
@@ -559,6 +560,7 @@ async function rememberVersion() {
       title: meta.title,
       code: draft.code,
       notes: parseNotes(draft.code),
+      engine: site.engineVersion || "", // このときのエンジンのバージョン
     });
     if (added) refreshHistory();
     const ideas = parseNotes(draft.code)?.ideas ?? [];
@@ -758,6 +760,7 @@ function promptResult() {
     nextVer: nextVer(),
     history: [...historyItems].reverse(),
     requests: draft.requests ?? [],
+    engineVersion: site.engineVersion || "",
     revertTo: revert ? { ver: revert.ver, code: revert.code } : undefined,
   });
 }

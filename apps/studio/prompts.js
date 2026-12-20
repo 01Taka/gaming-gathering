@@ -127,12 +127,31 @@ function codeBlock(code) {
 }
 
 /** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
-export function timelineText(history) {
+/** 今と違うエンジンのときのものか（記録がないものも古い扱い） */
+function fromOldEngine(entry, engineVersion) {
+  return !engineVersion || entry.engine !== engineVersion;
+}
+
+function engineTag(entry, engineVersion) {
+  return fromOldEngine(entry, engineVersion) ? `［エンジン ${entry.engine || "不明"} のとき］` : "";
+}
+
+/** 古いエンジンのときの記録が混ざっているときに付ける注意 */
+function oldEngineNote(engineVersion, what) {
+  return `※ ［エンジン ○○ のとき］が付いた${what}は、今のエンジン（${engineVersion || "不明"}）より前、API のアップデート前の情報にもとづいている可能性があります。今はできるようになっていたり、やり方が変わっていたりするかもしれません。「# ゲーム制作の説明書（AI向け）」の内容が、いつも最新で正しい情報です。食い違うときは説明書に従ってください。`;
+}
+
+/** これまでの流れに、古いエンジンのときの版が入っているか */
+export function timelineHasOld(history, engineVersion) {
+  return history.some((h) => h.notes && fromOldEngine(h, engineVersion));
+}
+
+export function timelineText(history, engineVersion) {
   const lines = [];
   for (const h of history) {
     const n = h.notes;
     if (!n) continue;
-    const head = `- ver ${h.ver ?? "?"}${n.prev !== null && n.prev !== undefined ? `（ver ${n.prev} から）` : ""}`;
+    const head = `- ${engineTag(h, engineVersion)}ver ${h.ver ?? "?"}${n.prev !== null && n.prev !== undefined ? `（ver ${n.prev} から）` : ""}`;
     const parts = [];
     if (n.changes.length) parts.push(`変更: ${n.changes.join(" / ")}`);
     if (n.bugfixes?.length) parts.push(`バグ修正: ${n.bugfixes.join(" / ")}`);
@@ -153,7 +172,8 @@ export function timelineText(history) {
  *   ver: number | null,     // 最新のコードの ver
  *   nextVer: number,        // 次に AI が付ける ver（いちばん大きい ver + 1）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
- *   requests: { text: string, summary?: string, ver?: number | null }[],
+ *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
+ *   engineVersion?: string, // 今のエンジンのバージョン
  *   revertTo?: { ver: number | null, code: string },
  * }} ctx
  * @returns {{ text: string, missing: string[], problems: string[] }}
@@ -212,10 +232,17 @@ export function buildPrompt(purposeId, ctx) {
       // 不安定のときは「この文章を正とする」を足す（前の会話の思い込みや抜け落ちを上書きさせる）
       if (!ctx.code.trim())
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
-      const timeline = timelineText(ctx.history);
+      const timeline = timelineText(ctx.history, ctx.engineVersion);
+      const timelineOld = timelineHasOld(ctx.history, ctx.engineVersion);
+      // 今と違うエンジンのときに分かった「できない」には、先頭にそのときのバージョンを付ける
+      // （開発者が機能を足して、今はできるようになっているかもしれないので）
       const cannot = (ctx.requests ?? [])
-        .map((r) => `- ${r.summary || String(r.text).split("\n")[0]}`.slice(0, 200))
+        .map((r) => {
+          const what = r.summary || String(r.text).split("\n")[0];
+          return `- ${engineTag(r, ctx.engineVersion)}${what}`.slice(0, 200);
+        })
         .filter((t, i, a) => a.indexOf(t) === i);
+      const hasOld = (ctx.requests ?? []).some((r) => fromOldEngine(r, ctx.engineVersion));
       if (purpose.id === "unstable") {
         out.push(
           "これまでの会話の内容と食い違うところがあれば、**この文章の内容を正しいもの**として扱ってください。",
@@ -239,14 +266,22 @@ export function buildPrompt(purposeId, ctx) {
           "",
           timeline,
           "",
+          ...(timelineOld ? [oldEngineNote(ctx.engineVersion, "版の変更やバグ修正"), ""] : []),
         );
       }
       if (cannot.length) {
         out.push(
-          "## 今のエンジンではできないと分かっていること（作ろうとしないでください）",
+          "## これまでに「今のエンジンではできない」と分かったこと（作ろうとしないでください）",
           "",
           ...cannot,
           "",
+          ...(hasOld
+            ? [
+                oldEngineNote(ctx.engineVersion, "もの") +
+                  "説明書でできると書いてあることは作ってかまいません。",
+                "",
+              ]
+            : []),
         );
       }
       out.push(`## 今の game.js（最新の ver ${ver}）`, "", codeBlock(ctx.code), "");
