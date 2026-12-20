@@ -816,3 +816,13 @@ small {
   margin: 4px 0 0;
   padding-left: 1.4em;
 }
+
+.prompt-problem {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.prompt-problem[hidden] {
+  display: none;
+}

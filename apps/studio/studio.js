@@ -409,6 +409,7 @@ async function refreshHistory() {
   renderPlayBanner();
   renderIdeas();
   if (draft.purpose === "revert") renderPurposeForm();
+  else updatePromptPreview(); // コードが入ると「まだコードがありません」が消える
 }
 
 /** バージョン一覧に出す名前（⚠ バグあり・🔧 バグを直した版の印つき） */
@@ -766,8 +767,12 @@ const PROMPT_WARN_CHARS = 30000;
 
 function updatePromptPreview() {
   if (!$("prompt-preview")) return;
-  const { text } = promptResult();
+  const { text, problems } = promptResult();
   $("prompt-preview").textContent = text;
+  // 素材がない・コードがないなど、送っても意味がないときはコピーできなくする
+  $("copy-prompt").disabled = problems.length > 0;
+  $("prompt-problem").textContent = problems.join("\n");
+  $("prompt-problem").hidden = problems.length === 0;
   const len = text.length;
   $("prompt-length").textContent =
     len > PROMPT_WARN_CHARS

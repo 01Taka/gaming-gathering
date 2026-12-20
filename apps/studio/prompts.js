@@ -290,7 +290,9 @@ export function buildPrompt(purposeId, ctx) {
 
     case "assets":
       if (!ctx.assetsText)
-        problems.push("まだ素材がありません。上の欄に画像や音を追加してください。");
+        problems.push(
+          "素材が1つもありません。上の欄に画像・効果音・BGM を1つ以上追加してください。",
+        );
       if (assetMode(v) === "tell") {
         out.push(
           ctx.assetsText || "## 素材一覧\n（まだありません）",
