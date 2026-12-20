@@ -36,20 +36,21 @@
 
 ## 3. フォルダ
 
-| 場所                                | 中身                                                                  |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| `packages/engine/src/`              | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE） |
-| `apps/studio/`                      | 制作ページと AI への説明書 `guide.md`                                 |
-| `apps/site/`                        | トップページとギャラリー                                              |
-| `apps/festival/`                    | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html` |
-| `games/samples/`                    | お手本3本（りんごキャッチ・いん石よけ・ふうせんわり）                 |
-| `games/<年>/<メンバーID>/<作品ID>/` | 提出作品（`game.js` と `assets/`）                                    |
-| `festival/2027.js`                  | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）       |
-| `scripts/assemble-gg.mjs`           | `dist/site` と `dist/festival` を組み立てる                           |
-| `scripts/submission.mjs`            | 提出 Issue をチェックして PR を作る（Actions 用）                     |
-| `tools/feedback-sheet/`             | スプレッドシートに貼る Apps Script（`Code.gs`）と手順                 |
-| `tests/member-id.test.mjs`          | メンバーIDの計算が変わっていないことの確認（`npm test`）              |
-| `.github/ISSUE_TEMPLATE/`           | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`    |
+| 場所                                | 中身                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `packages/engine/src/`              | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE）       |
+| `apps/studio/`                      | 制作ページと AI への説明書 `guide.md`                                       |
+| `apps/site/`                        | トップページとギャラリー                                                    |
+| `apps/festival/`                    | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html`       |
+| `games/samples/`                    | お手本3本（りんごキャッチ・いん石よけ・ふうせんわり）                       |
+| `games/<年>/<メンバーID>/<作品ID>/` | 提出作品（`game.js` と `assets/`）                                          |
+| `festival/2027.js`                  | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）             |
+| `scripts/assemble-gg.mjs`           | `dist/site` と `dist/festival` を組み立てる                                 |
+| `scripts/submission.mjs`            | 提出 Issue をチェックして PR を作る（Actions 用）                           |
+| `library/`                          | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`） |
+| `tools/feedback-sheet/`             | スプレッドシートに貼る Apps Script（`Code.gs`）と手順                       |
+| `tests/member-id.test.mjs`          | メンバーIDの計算が変わっていないことの確認（`npm test`）                    |
+| `.github/ISSUE_TEMPLATE/`           | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`          |
 
 ## 4. エンジン（`packages/engine`）
 
@@ -94,7 +95,7 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
   - `バグ修正:`（前の版の不具合を直したときだけ）
   - `改善案:`（やりたいこと / 妥協した点 / ほしい機能。エンジン開発者向け）
 - **できないこと（#GG-REQUEST）**: API で作れないことを頼まれたら、機能をでっち上げず、生徒向け（できないこと・かわりにできること）と開発者向け（やりたいこと・作れない理由・ほしい機能・使い方の例）のブロックだけを返す。
-- 素材: コードでは **素材ID**（`img001` `sound001`）を使う。ユーザーは **素材名**（日本語）で頼むので、素材リスト（`- 素材ID: 素材名`）で置きかえる。
+- 素材: コードでは **素材ID**（`icon-heart` `se-coin` など、ライブラリの ID）を使う。ユーザーは **素材名**（日本語）で頼むので、素材リスト（`- 素材ID: 素材名`）で置きかえる。
 - API の一覧、よくある書き方、お手本（りんごキャッチ）。
 
 ## 6. 制作ページ（`apps/studio`）
@@ -105,6 +106,7 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - 左のタブ:
   - **📁 作品一覧**: ブラウザに保存された作品（タイトル・作品ID・ver・素材数・更新日時）。開く・削除・新しい作品・ZIP から読み込む。
   - **🛠 開発エディタ**（プロンプトエディタ）: エラー欄、状況の選択、状況ごとの入力欄、「AIに送る文章をコピー」、「ChatGPT を開く」（新しく作る・新しいAIで のときだけ）、文字数。
+  - **🎨 素材エディタ**: ライブラリと自分だけの素材（6.5）。
   - **📦 保存・提出**: メンバーID・作品ID・チェック・提出の手順。メンバーIDが未入力なら、ここが学籍番号の入力欄になり提出できない。バックアップ（ZIP）と開発者向けの欄（自動送信のスイッチ、改善案の一覧）は常に使える。
 - 右: 「📋 貼り付けて実行」「↻ 最初から（Ctrl+Enter）」「遊ぶ版」、当たり判定の表示の選択（表示中だけ凡例が出る）、「ゲーム｜コード｜メッセージ」。
 
@@ -142,13 +144,16 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - メモから、🔧（バグを直した版）と ⚠ バグあり（後の版で直された版）を付ける。
 - 「前のバージョンに戻して作る」で選んだ版と遊んでいる版が違うと警告。
 
-### 6.5 素材
+### 6.5 素材（🎨 素材エディタ）
 
-- ドラッグかクリックで追加。画像は2MB、音は5MB、全体15MB、40個まで（仮の値、`rules.js` の `LIMITS`）。
-- 素材IDは自動（`img001`、`sound001`）。消した番号は使い回さない（`draft.assetSeq`）。画面には出さない。
-- 素材名は日本語で自由（最初はファイル名）。同じ名前は赤枠、空にして離れると元に戻る。
-- 1行ずつ: 画像（押すと名前をコピー）、名前、大きさ、▶（音）、赤い 🗑。
-- ZIP では `gg.json` の `assetLabels` に名前を残す。前からある英字の名前の素材は、その名前が ID のまま使える。
+作品で使えるのは素材ライブラリ（`library/`、CC0 だけ）の素材だけ。設計と理由は [plans/asset-library.md](./plans/asset-library.md)。
+
+- **ライブラリ**: 効果音 / BGM / アイコン / 背景 のタブ、名前やタグでさがす、▶ で試聴、名前を押すと素材IDをコピー、「この作品に取り込む」。`builtin` の素材は「はじめから使える」で、取り込まなくても使える。作品には取り込んだ ID だけを残す（`draft.library`）。
+- **送る文章の素材リスト**: はじめから使える素材と取り込んだ素材だけ（`- 素材ID: 素材名`、画像・効果音・BGM に分ける）。
+- **自分だけの素材を追加**: ドラッグかクリックで追加（画像2MB、音5MB、40個まで。`rules.js` の `LIMITS`）。ジャンルは大きさ・長さから先に選ぶ（`guessGenre`）。**代わりのライブラリ素材**を選ぶと、ゲーム画面ではその素材IDの中身が自分の素材に差し替わる。AI と提出には代わりの素材として伝わる。ファイルはブラウザの中だけ。
+- **スプライトシート**: 透明なすき間から分け方の見当を付け（`detectGrid`）、幅・高さ・余白・すき間を直して、使うコマを選ぶ。切り出した画像を使い、元のシートと分け方は `a.sheet` に残す。
+- 内部の ID（`img001`、`sound001`）は自分だけの素材の見分けに使うだけ。前からの作品で代わりの素材がないものは、ゲーム画面ではこの名前のまま使える。
+- 提出用 ZIP には自分だけの素材を入れない（`gg.json` の `library` に取り込んだ ID）。バックアップ ZIP には入れて、`assetLabels` と `assetMeta`（ジャンル・代わりの素材）で戻す。コードが代わりのない自分だけの素材を使っていると、提出のチェックで止める。
 
 ### 6.6 保存
 
@@ -209,6 +214,6 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 | `npm test`      | `node tests/member-id.test.mjs`                                                              |
 | `npm run dev`   | ビルドして制作ページを開く                                                                   |
 
-- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `assets/` から `assets.js` を作る。
+- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材と作品の `assets/` から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - 画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。

@@ -1,0 +1,43 @@
+# 素材ライブラリ
+
+作品で使える素材は、ここにある **CC0** の素材だけです（設計と理由: [docs/plans/asset-library.md](../docs/plans/asset-library.md)）。
+
+## 素材の足し方（開発側）
+
+1. 元のページで、その素材が **CC0** であることを確かめる（おすすめのサイトは [sites.json](./sites.json)）。
+2. ファイルは元のサイトから取ってきて、ジャンルのフォルダに英語の名前で置く。
+
+   | フォルダ | ジャンル | 拡張子                 |
+   | -------- | -------- | ---------------------- |
+   | `se/`    | 効果音   | mp3 / ogg / wav / m4a  |
+   | `bgm/`   | BGM      | mp3 / ogg / wav / m4a  |
+   | `icon/`  | アイコン | png / jpg / gif / webp |
+   | `bg/`    | 背景     | png / jpg / gif / webp |
+
+3. `catalog.json` の `assets` に1件足す。
+
+   ```json
+   {
+     "id": "se-coin",
+     "name": "コイン",
+     "genre": "se",
+     "kind": "sound",
+     "file": "se/coin.ogg",
+     "tags": ["アイテム", "取る"],
+     "source": "https://opengameart.org/content/...",
+     "author": "作者の名前",
+     "license": "CC0",
+     "builtin": false
+   }
+   ```
+
+   - `id`: `<ジャンル>-<英小文字>`。一度公開したら変えない（作品のコードが使っているため）。
+   - `kind`: 効果音・BGM は `sound`、アイコン・背景は `image`。
+   - `source`: 元のページの URL。部員の自作ならメンバーID。
+   - `builtin`: `true` にすると「はじめから使える素材」になり、すべてのプロンプトに載る。合計40個ほどに抑える。
+
+4. `npm test` で `catalog.json` のチェックが通ることを確かめて、PR を出す。
+
+## ビルドでの使われ方
+
+作品の `game.js` の中の文字列に出てくるライブラリの素材ID（`"se-coin"` など）を見つけて、そのファイルだけを作品の `assets.js` に入れます。作品の `assets/` に置く必要はありません。

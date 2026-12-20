@@ -1,0 +1,38 @@
+{
+  "icon": [
+    {
+      "name": "OpenGameArt（2D Art・CC0）",
+      "url": "https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=9&field_art_licenses_tid%5B%5D=4"
+    },
+    { "name": "Kenney（2D）", "url": "https://kenney.nl/assets/category:2D" },
+    { "name": "Kenney（pixel）", "url": "https://kenney.nl/assets/tag:pixel" }
+  ],
+  "bg": [
+    {
+      "name": "OpenGameArt（Texture・CC0）",
+      "url": "https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=14&field_art_licenses_tid%5B%5D=4"
+    },
+    { "name": "Kenney（Textures）", "url": "https://kenney.nl/assets/category:Textures" }
+  ],
+  "se": [
+    {
+      "name": "OpenGameArt（Sound Effect・CC0）",
+      "url": "https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=13&field_art_licenses_tid%5B%5D=4"
+    },
+    {
+      "name": "Freesound（Sound effects・CC0）",
+      "url": "https://freesound.org/search/?f=license%3A%22Creative+Commons+0%22+category%3A%22Sound+effects%22"
+    },
+    { "name": "Kenney（Audio）", "url": "https://kenney.nl/assets/category:Audio" }
+  ],
+  "bgm": [
+    {
+      "name": "OpenGameArt（Music・CC0）",
+      "url": "https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=12&field_art_licenses_tid%5B%5D=4"
+    },
+    {
+      "name": "Freesound（Music・CC0）",
+      "url": "https://freesound.org/search/?f=license%3A%22Creative+Commons+0%22+category%3A%22Music%22"
+    }
+  ]
+}

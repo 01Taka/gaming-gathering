@@ -1,0 +1,160 @@
+// 素材ライブラリ（library/catalog.json）の決まりごと。制作ページ・ビルド・テストで共通に使う
+// 設計: docs/plans/asset-library.md
+import { ASSET_TYPES, extOf } from "./rules.js";
+
+/** ジャンル: フォルダ名・ID の頭・素材の種類 */
+export const GENRES = {
+  se: { label: "効果音", kind: "sound" },
+  bgm: { label: "BGM", kind: "sound" },
+  icon: { label: "アイコン", kind: "image" },
+  bg: { label: "背景", kind: "image" },
+};
+
+/** ライブラリの素材ID: <ジャンル>-<半角の小文字・数字・-> */
+export const LIBRARY_ID_RE = /^(se|bgm|icon|bg)-[a-z0-9][a-z0-9-]{0,40}$/;
+
+/** 今ライブラリに入れてよいライセンス */
+export const LICENSES = ["CC0"];
+
+/**
+ * catalog.json の中身を確かめ、問題の一覧を返す（空なら OK）。
+ * fileExists(path) は library/ からの相対パスのファイルがあるかを返す関数（ブラウザでは省略可）
+ */
+export function validateCatalog(catalog, fileExists) {
+  const errors = [];
+  if (!catalog || !Array.isArray(catalog.assets)) {
+    return ['catalog.json に "assets" の配列がありません'];
+  }
+  const ids = new Set();
+  const files = new Set();
+  catalog.assets.forEach((a, i) => {
+    const where = `assets[${i}]${a && a.id ? `（${a.id}）` : ""}`;
+    const bad = (msg) => errors.push(`${where}: ${msg}`);
+    if (!a || typeof a !== "object") return bad("中身がありません");
+    if (!LIBRARY_ID_RE.test(a.id || ""))
+      bad("id は「ジャンル-英小文字」の形にしてください（例 se-coin）");
+    if (ids.has(a.id)) bad("同じ id がほかにもあります");
+    ids.add(a.id);
+    const genre = GENRES[a.genre];
+    if (!genre) bad(`genre は ${Object.keys(GENRES).join(" / ")} のどれかにしてください`);
+    else if (a.id && !a.id.startsWith(`${a.genre}-`)) bad(`id は「${a.genre}-」で始めてください`);
+    if (!a.name || typeof a.name !== "string") bad("name（日本語の名前）がありません");
+    if (genre && a.kind !== genre.kind) bad(`kind は "${genre.kind}" にしてください`);
+    if (!LICENSES.includes(a.license)) bad(`license は ${LICENSES.join(" / ")} だけです`);
+    if (!a.source || typeof a.source !== "string")
+      bad("source（出どころの URL かメンバーID）がありません");
+    if (!a.author || typeof a.author !== "string") bad("author（作者）がありません");
+    if (
+      a.tags !== undefined &&
+      !(Array.isArray(a.tags) && a.tags.every((t) => typeof t === "string"))
+    )
+      bad("tags は文字の配列にしてください");
+    if (a.builtin !== undefined && typeof a.builtin !== "boolean")
+      bad("builtin は true か false です");
+    const file = a.file || "";
+    const type = ASSET_TYPES[extOf(file)];
+    if (!genre || !file.startsWith(`${a.genre}/`) || file.includes("..")) {
+      bad(`file は「${a.genre || "ジャンル"}/ファイル名」にしてください`);
+    } else if (!type || type.kind !== genre.kind) {
+      bad("file の拡張子がジャンルに合っていません");
+    } else if (fileExists && !fileExists(file)) {
+      bad(`library/${file} がありません`);
+    }
+    if (files.has(file)) bad("同じ file をほかの素材も使っています");
+    files.add(file);
+  });
+  return errors;
+}
+
+/** コードの中の文字列（"…" '…' `…`）に出てくるライブラリの素材IDを、catalog にあるものだけ返す */
+export function libraryIdsIn(code, catalog) {
+  const known = new Map(catalog.assets.map((a) => [a.id, a]));
+  const used = new Set();
+  for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
+    if (known.has(m[1])) used.add(m[1]);
+  }
+  return [...used].sort();
+}
+
+/** ライブラリの素材を、ジャンルの順・名前の順に並べる */
+export function sortLibrary(assets) {
+  const order = Object.keys(GENRES);
+  return [...assets].sort(
+    (a, b) => order.indexOf(a.genre) - order.indexOf(b.genre) || a.name.localeCompare(b.name, "ja"),
+  );
+}
+
+/**
+ * アップロードした素材のジャンルを決める（本人があとで直せる）。
+ * 音は長さ（10秒以上なら BGM）、画像は大きさ（画面に近い横長なら背景）で決める
+ */
+export function guessGenre(kind, { width = 0, height = 0, duration = 0 } = {}) {
+  if (kind === "sound") return duration >= 10 ? "bgm" : "se";
+  const ratio = height ? width / height : 0;
+  return width >= 960 && height >= 480 && ratio >= 1.4 && ratio <= 2.1 ? "bg" : "icon";
+}
+
+/** スプライトシートの分け方から、コマの数を出す */
+export function gridSize(width, height, { w, h, margin = 0, spacing = 0 }) {
+  if (!(w > 0 && h > 0)) return { cols: 0, rows: 0 };
+  const cols = Math.max(0, Math.floor((width - 2 * margin + spacing) / (w + spacing)));
+  const rows = Math.max(0, Math.floor((height - 2 * margin + spacing) / (h + spacing)));
+  return { cols, rows };
+}
+
+/** index 番目（左上から右へ数える）のコマの位置 */
+export function cellRect(index, cols, { w, h, margin = 0, spacing = 0 }) {
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+  return { x: margin + col * (w + spacing), y: margin + row * (h + spacing), w, h };
+}
+
+/** 1方向（横か縦）について、コマの大きさ・余白・すき間の見当を付ける */
+function guessAxis(empty, size) {
+  // 中身がある列（行）のかたまりの始まり
+  const starts = [];
+  for (let i = 0; i < size; i++) if (!empty[i] && (i === 0 || empty[i - 1])) starts.push(i);
+  if (starts.length < 2) return { w: size, margin: 0, spacing: 0 };
+  const diffs = starts
+    .slice(1)
+    .map((s, i) => s - starts[i])
+    .sort((a, b) => a - b);
+  const pitch = diffs[Math.floor(diffs.length / 2)]; // 真ん中の値（ずれに強い）
+  if (size % pitch === 0) return { w: pitch, margin: 0, spacing: 0 };
+  for (let spacing = 0; spacing <= 4; spacing++) {
+    for (let margin = 0; margin <= 4; margin++) {
+      const w = pitch - spacing;
+      const n = Math.round((size - 2 * margin + spacing) / pitch);
+      if (w > 0 && 2 * margin + n * w + (n - 1) * spacing === size) return { w, margin, spacing };
+    }
+  }
+  return { w: pitch, margin: 0, spacing: 0 };
+}
+
+/**
+ * 透明なすき間から、スプライトシートの分け方の見当を付ける。
+ * alphaAt(x, y) は 0〜255 の不透明さを返す関数。見当が付かなければ全体を1コマにする
+ */
+export function detectGrid(alphaAt, width, height) {
+  const colEmpty = [];
+  for (let x = 0; x < width; x++) {
+    let empty = true;
+    for (let y = 0; y < height && empty; y++) if (alphaAt(x, y) > 0) empty = false;
+    colEmpty.push(empty);
+  }
+  const rowEmpty = [];
+  for (let y = 0; y < height; y++) {
+    let empty = true;
+    for (let x = 0; x < width && empty; x++) if (alphaAt(x, y) > 0) empty = false;
+    rowEmpty.push(empty);
+  }
+  const x = guessAxis(colEmpty, width);
+  const y = guessAxis(rowEmpty, height);
+  // 余白とすき間は縦横で同じことが多いので、小さいほうにそろえない（それぞれの見当を使う）
+  return {
+    w: x.w,
+    h: y.w,
+    margin: Math.min(x.margin, y.margin),
+    spacing: Math.max(x.spacing, y.spacing),
+  };
+}

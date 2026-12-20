@@ -22,6 +22,7 @@
         <nav class="tabs" role="tablist">
           <button type="button" role="tab" data-tab="projects">📁 作品一覧</button>
           <button type="button" role="tab" data-tab="prompt">🛠 開発エディタ</button>
+          <button type="button" role="tab" data-tab="library">🎨 素材エディタ</button>
           <button type="button" role="tab" data-tab="submit">📦 保存・提出</button>
         </nav>
 
@@ -57,19 +58,14 @@
           <div class="purposes" id="purpose-list" role="radiogroup"></div>
           <!-- 「素材を追加」を選んだときだけ出す -->
           <div class="assets-area" id="assets-area" hidden>
-            <label class="drop" id="drop">
-              <input
-                type="file"
-                id="asset-input"
-                multiple
-                accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
-              />
-              <span>画像・効果音・BGM をここにドラッグ、またはクリックして追加</span>
-              <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
-            </label>
-            <p class="note">名前は自由に変えられます。画像や🔊を押すと名前をコピーできます。</p>
-            <ul class="asset-list" id="asset-list"></ul>
-            <p class="meta" id="asset-total"></p>
+            <p class="note">
+              この作品で使える素材です（はじめから使える素材と、取り込んだ素材）。画像や🔊を押すと名前をコピーできます。
+            </p>
+            <ul class="asset-list" id="usable-list"></ul>
+            <p class="meta" id="usable-total"></p>
+            <div class="row">
+              <button type="button" id="goto-library">🎨 素材エディタで素材を選ぶ</button>
+            </div>
             <!-- この切り替えで、下の入力欄と送る文章が変わる -->
             <div class="seg" id="asset-mode" role="radiogroup" aria-label="素材に関する依頼"></div>
           </div>
@@ -94,7 +90,49 @@
           </details>
         </div>
 
-        <!-- 素材 -->
+        <!-- 素材エディタ -->
+        <div class="panel" id="tab-library" role="tabpanel">
+          <h2>素材エディタ</h2>
+          <div class="seg" id="lib-mode" role="radiogroup" aria-label="素材エディタ">
+            <button type="button" role="radio" data-libmode="library">ライブラリ</button>
+            <button type="button" role="radio" data-libmode="own">自分だけの素材を追加</button>
+          </div>
+          <div class="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル"></div>
+
+          <!-- ライブラリ: 作品で使える素材（CC0） -->
+          <div id="lib-view">
+            <input
+              type="search"
+              id="lib-search"
+              placeholder="名前やタグでさがす"
+              aria-label="素材をさがす"
+            />
+            <ul class="asset-list" id="lib-list"></ul>
+            <p class="note" id="lib-empty" hidden></p>
+          </div>
+
+          <!-- 自分だけの素材: このブラウザの中で試すだけ。提出には入らない -->
+          <div id="own-view" hidden>
+            <p class="note">
+              自分の素材を、ライブラリの素材の代わりに表示して試せます。コードには「代わりの素材」の名前を使い、提出のときはその素材になります。ファイルはこのブラウザの中だけに残ります。
+            </p>
+            <label class="drop" id="drop">
+              <input
+                type="file"
+                id="asset-input"
+                multiple
+                accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
+              />
+              <span>画像・効果音・BGM をここにドラッグ、またはクリックして追加</span>
+              <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
+            </label>
+            <ul class="asset-list" id="asset-list"></ul>
+            <p class="meta" id="asset-total"></p>
+            <h3>おすすめのサイト（CC0 の素材）</h3>
+            <ul class="sites" id="lib-sites"></ul>
+          </div>
+        </div>
+
         <!-- 保存・提出 -->
         <div class="panel" id="tab-submit" role="tabpanel">
           <h2>提出する</h2>
@@ -311,6 +349,27 @@
     <dialog id="choice-dialog">
       <p id="choice-message"></p>
       <div class="choices" id="choice-buttons"></div>
+    </dialog>
+
+    <!-- スプライトシートを分けて、使うコマを選ぶ -->
+    <dialog id="sheet-dialog">
+      <h2>スプライトシートを分ける</h2>
+      <p class="note">
+        1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
+      </p>
+      <div class="sheet-fields">
+        <label>幅 <input type="number" id="sheet-w" min="1" /></label>
+        <label>高さ <input type="number" id="sheet-h" min="1" /></label>
+        <label>外側の余白 <input type="number" id="sheet-margin" min="0" /></label>
+        <label>コマのすき間 <input type="number" id="sheet-spacing" min="0" /></label>
+        <button type="button" id="sheet-auto">自動で合わせる</button>
+      </div>
+      <div class="sheet-canvas-wrap"><canvas id="sheet-canvas"></canvas></div>
+      <p class="meta" id="sheet-info"></p>
+      <div class="row">
+        <button type="button" class="primary" id="sheet-ok">このコマを使う</button>
+        <button type="button" id="sheet-cancel">やめる</button>
+      </div>
     </dialog>
 
     <script src="../config.js"></script>
