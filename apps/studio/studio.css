@@ -584,3 +584,46 @@ small {
   white-space: pre-wrap;
   font-family: inherit;
 }
+
+/* 学籍番号 */
+.student-badge {
+  font-size: 13px;
+  padding: 3px 10px;
+  background: transparent;
+  color: #fff;
+  border-color: rgb(255 255 255 / 35%);
+}
+.student-badge.missing {
+  background: var(--warn);
+  border-color: var(--warn);
+  font-weight: 700;
+}
+#student-dialog {
+  max-width: 440px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px 24px;
+}
+#student-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+#student-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+#student-dialog p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+#student-dialog input {
+  width: 100%;
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+#student-dialog .error {
+  color: var(--danger);
+  font-size: 14px;
+}
+#student-dialog .row {
+  margin: 8px 0;
+}
