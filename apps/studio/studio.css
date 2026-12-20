@@ -823,3 +823,13 @@ small {
 .prompt-problem[hidden] {
   display: none;
 }
+
+.member-preview {
+  margin: 6px 0 0;
+  font-weight: 700;
+  min-height: 1.4em;
+}
+#member-id {
+  font-family: var(--mono);
+  margin-right: 8px;
+}

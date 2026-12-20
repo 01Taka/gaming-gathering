@@ -99,8 +99,14 @@
         <div class="panel" id="tab-submit" role="tabpanel">
           <h2>提出する</h2>
           <div class="form-grid">
-            <label for="student-id">学籍番号</label>
-            <input id="student-id" autocomplete="off" placeholder="例: s1234567" />
+            <span>メンバーID</span>
+            <div>
+              <code id="member-id"></code>
+              <button type="button" id="change-member">学籍番号を入れ直す</button>
+              <small
+                >作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。</small
+              >
+            </div>
             <label for="game-id">作品ID</label>
             <div>
               <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
@@ -146,7 +152,7 @@
               ><input type="checkbox" id="send-feedback" checked />
               AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る</label
             >
-            （送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです）
+            （送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです。送り先はサークルの非公開のスプレッドシートです）
           </p>
           <details class="ideas" id="ideas-box">
             <summary id="ideas-summary">AIからの改善案・相談（開発者向け）</summary>
@@ -262,20 +268,24 @@
       <form method="dialog" id="student-form">
         <h2>学籍番号を入れてください</h2>
         <p>
-          作品の作者として使います。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
+          学籍番号から、作者として公開される「メンバーID」（例:
+          2026-maple-otter）が自動で決まります。学籍番号そのものは公開されません。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
         </p>
         <input
           id="student-dialog-input"
           autocomplete="off"
-          placeholder="例: s1234567"
+          placeholder="例: A26123"
           aria-label="学籍番号"
         />
+        <p class="member-preview" id="student-dialog-preview" aria-live="polite"></p>
         <p class="error" id="student-dialog-error" hidden></p>
         <div class="row">
           <button type="submit" class="primary" id="student-dialog-ok">はじめる</button>
           <button type="button" id="student-dialog-later">あとで入力する</button>
         </div>
-        <small>「📦 保存・提出」や右上からいつでも変えられます。</small>
+        <small
+          >右上の表示からいつでも変えられます。部員からメンバーIDを受け取った人は、学籍番号の代わりにそのメンバーIDを入れてください。</small
+        >
       </form>
     </dialog>
 

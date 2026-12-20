@@ -166,7 +166,7 @@ export function timelineText(history, engineVersion) {
  * @param {string} purposeId
  * @param {{
  *   values: Record<string, string>,
- *   guide: string,          // 学籍番号入りの説明書
+ *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // 素材一覧（なければ ""）
  *   code: string,           // 最新のコード
  *   ver: number | null,     // 最新のコードの ver

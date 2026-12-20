@@ -8,9 +8,10 @@ body:
         制作ページの「部員に修正を依頼する」から開くと、AIの答えが自動で入ります。
         部員がエンジンに機能を足すか、別のやり方を考えて、ここで返事をします。
   - type: input
-    id: student-id
+    id: member-id
     attributes:
-      label: 学籍番号
+      label: メンバーID
+      description: このページは誰でも見られるので、学籍番号は書かないでください。
   - type: input
     id: game-id
     attributes:

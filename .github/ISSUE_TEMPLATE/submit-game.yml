@@ -5,13 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        制作ページの「④ 保存・提出」でダウンロードした **提出用ZIP** を送るフォームです。
+        制作ページの「📦 保存・提出」でダウンロードした **提出用ZIP** を送るフォームです。
         送ると自動でチェックが動き、数分でこの下に結果がコメントされます。
   - type: input
-    id: student-id
+    id: member-id
     attributes:
-      label: 学籍番号
-      placeholder: s1234567
+      label: メンバーID
+      description: 制作ページの「📦 保存・提出」にあるメンバーID。このページは誰でも見られるので、学籍番号は書かないでください。
+      placeholder: 2026-maple-otter
     validations:
       required: true
   - type: input

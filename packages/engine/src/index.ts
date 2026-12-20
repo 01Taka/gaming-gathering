@@ -72,7 +72,7 @@ function validate(def: GameDefinition | null): string[] {
   }
   if (!def.title || typeof def.title !== "string") problems.push("title（タイトル）がありません");
   if (!def.author || typeof def.author !== "string") {
-    problems.push("author（作者の学籍番号）がありません");
+    problems.push("author（作者のメンバーID）がありません");
   }
   if (def.setup !== undefined && typeof def.setup !== "function") {
     problems.push("setup は関数にしてください");

@@ -25,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test # メンバーIDの計算が変わっていないか
       - run: npm run build
         env:
           # 改善案を送るスプレッドシートの受け口（Settings → Secrets and variables → Actions → Variables）
