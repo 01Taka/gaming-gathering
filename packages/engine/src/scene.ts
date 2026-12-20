@@ -9,6 +9,10 @@ import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overl
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
+/** 自分の素材の枠の ID（ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
+const OWN_SLOT_RE = /^(icon|bg)-mine-\d+$/;
+const BLANK = "__gg-blank";
+
 export const WIDTH = 1280;
 export const HEIGHT = 720;
 export const MAX_TIME_LIMIT = 90;
@@ -515,6 +519,18 @@ export class GGScene extends Phaser.Scene {
           } = {},
         ) {
           const name = String(o.name ?? "");
+          // 自分の素材の枠（icon-mine-1 など）は、ファイルがなければ透明な四角にする（提出した作品では見えない）
+          const slot = OWN_SLOT_RE.exec(name);
+          if (slot && !scene.textures.exists(name)) {
+            if (!scene.textures.exists(BLANK)) scene.textures.createCanvas(BLANK, 2, 2)?.refresh();
+            const full = slot[1] === "bg";
+            const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), BLANK);
+            shape.setDisplaySize(
+              num(o.w, full ? WIDTH : 64),
+              num(o.h, full ? HEIGHT : num(o.w, 64)),
+            );
+            return track(new GGObject("image", shape, "white"), o);
+          }
           if (!scene.textures.exists(name)) {
             throw new Error(
               `素材ID「${name}」の画像が見つかりません。開発エディタの「素材に関する依頼」に、素材ID ${name} の画像があるか確認してください。`,

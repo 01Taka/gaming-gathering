@@ -10,8 +10,8 @@ import {
   detectGrid,
   GENRES,
   gridSize,
-  guessGenre,
   libraryIdsIn,
+  nextOwnSlot,
   unknownLibraryIdsIn,
   validateCatalog,
 } from "../apps/studio/library.js";
@@ -100,6 +100,18 @@ const cat = { assets: [good, { ...good, id: "icon-heart" }] };
 assert.deepEqual(libraryIdsIn(code, cat), ["icon-heart", "se-coin"]);
 assert.deepEqual(unknownLibraryIdsIn(code, cat), ["se-unknown"]);
 
+// 自分の素材の枠（se-mine-1 など）は、ライブラリになくても警告しない。カタログには使えない
+assert.deepEqual(
+  unknownLibraryIdsIn(`g.sound.play("se-mine-2"); g.add.image({ name: "icon-mine-1" })`, cat),
+  [],
+);
+assert.ok(ok([{ ...good, id: "se-mine-1" }]).some((e) => /自分の素材の枠/.test(e)));
+assert.equal(nextOwnSlot("se", []), "se-mine-1");
+assert.equal(
+  nextOwnSlot("se", ["se-mine-1", "se-mine-3", "icon-mine-7", "se-coin", ""]),
+  "se-mine-4",
+);
+
 // builtin はなくなった
 assert.ok(ok([{ ...good, builtin: true }]).some((e) => /builtin/.test(e)));
 
@@ -122,13 +134,6 @@ assert.deepEqual(
 );
 
 console.log(`library: OK（素材 ${catalog.assets.length} 件）`);
-
-// ---- ジャンルの見当 ----
-assert.equal(guessGenre("sound", { duration: 1.2 }), "se");
-assert.equal(guessGenre("sound", { duration: 30 }), "bgm");
-assert.equal(guessGenre("image", { width: 1280, height: 720 }), "bg");
-assert.equal(guessGenre("image", { width: 64, height: 64 }), "icon");
-assert.equal(guessGenre("image", { width: 2048, height: 256 }), "icon"); // 横に長いシート
 
 // ---- スプライトシート ----
 // 32×32 のコマが 4×2、すき間 2px、余白 1px のシート（中身はコマの真ん中 20×20）
