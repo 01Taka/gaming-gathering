@@ -36,20 +36,21 @@
 
 ## 3. フォルダ
 
-| 場所                                | 中身                                                                  |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| `packages/engine/src/`              | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE） |
-| `apps/studio/`                      | 制作ページと AI への説明書 `guide.md`                                 |
-| `apps/site/`                        | トップページとギャラリー                                              |
-| `apps/festival/`                    | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html` |
-| `games/samples/`                    | お手本3本（りんごキャッチ・いん石よけ・ふうせんわり）                 |
-| `games/<年>/<メンバーID>/<作品ID>/` | 提出作品（`game.js` と `assets/`）                                    |
-| `festival/2027.js`                  | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）       |
-| `scripts/assemble-gg.mjs`           | `dist/site` と `dist/festival` を組み立てる                           |
-| `scripts/submission.mjs`            | 提出 Issue をチェックして PR を作る（Actions 用）                     |
-| `tools/feedback-sheet/`             | スプレッドシートに貼る Apps Script（`Code.gs`）と手順                 |
-| `tests/member-id.test.mjs`          | メンバーIDの計算が変わっていないことの確認（`npm test`）              |
-| `.github/ISSUE_TEMPLATE/`           | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`    |
+| 場所                                | 中身                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `packages/engine/src/`              | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE）       |
+| `apps/studio/`                      | 制作ページと AI への説明書 `guide.md`                                       |
+| `apps/site/`                        | トップページとギャラリー                                                    |
+| `apps/festival/`                    | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html`       |
+| `games/samples/`                    | お手本3本（りんごキャッチ・いん石よけ・ふうせんわり）                       |
+| `games/<年>/<メンバーID>/<作品ID>/` | 提出作品（`game.js` と `assets/`）                                          |
+| `festival/2027.js`                  | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）             |
+| `scripts/assemble-gg.mjs`           | `dist/site` と `dist/festival` を組み立てる                                 |
+| `scripts/submission.mjs`            | 提出 Issue をチェックして PR を作る（Actions 用）                           |
+| `library/`                          | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`） |
+| `tools/feedback-sheet/`             | スプレッドシートに貼る Apps Script（`Code.gs`）と手順                       |
+| `tests/member-id.test.mjs`          | メンバーIDの計算が変わっていないことの確認（`npm test`）                    |
+| `.github/ISSUE_TEMPLATE/`           | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`          |
 
 ## 4. エンジン（`packages/engine`）
 
@@ -209,6 +210,6 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 | `npm test`      | `node tests/member-id.test.mjs`                                                              |
 | `npm run dev`   | ビルドして制作ページを開く                                                                   |
 
-- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `assets/` から `assets.js` を作る。
+- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材と作品の `assets/` から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - 画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。

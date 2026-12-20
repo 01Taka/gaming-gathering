@@ -14,6 +14,7 @@ apps/site/            サイトのトップページとギャラリー
 apps/festival/        文化祭プレイヤー（待機画面・交代画面・最終結果）と、作品を1本ずつ動かす runner.html
 games/samples/        お手本ゲーム3本（りんごキャッチ・いん石よけ・ふうせんわり）
 games/<年>/<メンバーID>/<作品ID>/  提出された作品（game.js と assets/）。1人が何本でも出せる
+library/              素材ライブラリ（CC0 の素材と catalog.json）。足し方は library/README.md
 festival/2027.js      文化祭で流すセットと順番
 scripts/assemble-gg.mjs  公開サイトと文化祭用フォルダを組み立てるスクリプト
 scripts/submission.mjs   提出（Issue フォーム）をチェックして PR を作るスクリプト（GitHub Actions 用）
@@ -41,7 +42,7 @@ npm run dev      # ビルドして http://localhost:4173/studio/ （制作ペー
 | `dist/site/`     | GitHub Pages で公開するサイト（トップ・制作ページ・ギャラリー・文化祭プレイヤー）            |
 | `dist/festival/` | 文化祭プレイヤーだけ。全作品入りで、文化祭PCにコピーすればネットなしで `index.html` から動く |
 
-作品の `assets/` にある画像・音は、ビルド時に作品ごとの `assets.js` にまとめられます。
+作品の `game.js` が使っているライブラリの素材（`"se-coin"` のような素材ID）と、作品の `assets/` にある画像・音は、ビルド時に作品ごとの `assets.js` にまとめられます。
 
 ## 生徒の流れ（制作ページ）
 
