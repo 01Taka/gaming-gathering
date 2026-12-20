@@ -1259,6 +1259,7 @@ async function addFiles(files) {
 function renderAssets() {
   const list = $("asset-list");
   list.textContent = "";
+  const dupChecks = []; // 名前が重なっていないか、全部の行で見直す
   for (const a of draft.assets) {
     const kind = ASSET_TYPES[a.ext]?.kind;
     const li = document.createElement("li");
@@ -1279,27 +1280,35 @@ function renderAssets() {
     }
     thumb.addEventListener("click", () => copyText(assetLabel(a), "asset"));
 
-    const id = document.createElement("code");
-    id.className = "asset-id";
-    id.textContent = a.name;
-
     const input = document.createElement("input");
     input.className = "asset-label";
-    input.value = a.label ?? "";
-    input.placeholder = a.name;
+    input.value = assetLabel(a);
     input.maxLength = 30;
-    input.setAttribute("aria-label", `${a.name} の名前`);
+    input.setAttribute("aria-label", "素材の名前");
+    const markDuplicate = () => {
+      const dup = draft.assets.some((o) => o !== a && assetLabel(o) === assetLabel(a));
+      input.classList.toggle("bad", dup);
+      input.title = dup
+        ? "ほかの素材と同じ名前です。AIが取り違えないように、違う名前にしてください"
+        : "";
+    };
     input.addEventListener("input", () => {
-      a.label = input.value;
+      if (input.value.trim()) a.label = input.value.trim();
+      for (const check of dupChecks) check();
       scheduleSave();
       updatePromptPreview();
     });
+    // 空のまま離れたら、元の名前に戻す
+    input.addEventListener("blur", () => {
+      if (!input.value.trim()) input.value = assetLabel(a);
+    });
+    dupChecks.push(markDuplicate);
 
     const size = document.createElement("span");
     size.className = "meta";
     size.textContent = formatSize(a.size);
 
-    li.append(thumb, id, input, size);
+    li.append(thumb, input, size);
     if (kind === "sound") {
       const play = document.createElement("button");
       play.type = "button";
@@ -1312,12 +1321,12 @@ function renderAssets() {
     }
     const del = document.createElement("button");
     del.type = "button";
-    del.className = "icon";
+    del.className = "icon danger";
     del.textContent = "🗑";
     del.title = "削除";
     del.setAttribute("aria-label", `${assetLabel(a)} を削除`);
     del.addEventListener("click", () => {
-      if (!confirm(`素材「${assetLabel(a)}」（${a.name}）を削除しますか？`)) return;
+      if (!confirm(`素材「${assetLabel(a)}」を削除しますか？`)) return;
       draft.assets = draft.assets.filter((o) => o !== a);
       runState.changedSinceRun = true;
       renderAssets();
@@ -1326,6 +1335,7 @@ function renderAssets() {
     li.append(del);
     list.append(li);
   }
+  for (const check of dupChecks) check();
   const total = draft.assets.reduce((n, a) => n + a.size, 0);
   $("asset-total").textContent = draft.assets.length
     ? `${draft.assets.length} 個・合計 ${formatSize(total)}（上限 ${formatSize(LIMITS.total)}）`
@@ -1340,15 +1350,21 @@ function assetNamesText() {
   const lines = [
     "## 素材一覧（このゲームで使える自作の素材）",
     "",
-    "コードでは素材ID（img001・sound001 など）を使ってください。名前は、私が素材を呼ぶときの名前です。私が名前で頼んだときは、この一覧で素材IDに置きかえてください。",
+    "コードでは素材ID（img001・sound001 など）を使ってください。素材名は、私が素材を呼ぶときの名前です。私が素材名で頼んだときは、この素材リストをもとに素材IDに置きかえてください。",
+    "",
+    "素材リストは次の形で書いています。",
+    "- 素材ID: 素材名",
   ];
   if (images.length) {
-    lines.push("", '画像（g.add.image({ x, y, name: "素材ID", w, h }) で使う）:');
-    for (const a of images) lines.push(`- 素材ID ${a.name}: ${assetLabel(a)}`);
+    lines.push("", '### 素材リスト（画像。g.add.image({ x, y, name: "素材ID" }) で使う）');
+    for (const a of images) lines.push(`- ${a.name}: ${assetLabel(a)}`);
   }
   if (sounds.length) {
-    lines.push("", '音（効果音は g.sound.play("素材ID")、BGM は g.music.play("素材ID")）:');
-    for (const a of sounds) lines.push(`- 素材ID ${a.name}: ${assetLabel(a)}`);
+    lines.push(
+      "",
+      '### 素材リスト（音。効果音は g.sound.play("素材ID")、BGM は g.music.play("素材ID") で使う）',
+    );
+    for (const a of sounds) lines.push(`- ${a.name}: ${assetLabel(a)}`);
   }
   lines.push("", "ここにない素材IDの画像や音は使わないでください。");
   return lines.join("\n");
