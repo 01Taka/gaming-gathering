@@ -474,3 +474,66 @@ small {
   border-radius: 8px;
   z-index: 10;
 }
+
+/* 作品一覧 */
+.projects {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.project {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.project.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.project .info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.project .info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project .meta {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.project .actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* 選択肢つきの確認画面 */
+#choice-dialog {
+  max-width: 520px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+}
+#choice-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+#choice-dialog p {
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+#choice-dialog .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

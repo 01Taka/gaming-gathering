@@ -19,6 +19,7 @@
     <main class="layout">
       <section class="work">
         <nav class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="projects">📁 作品一覧</button>
           <button type="button" role="tab" data-tab="ai">① AIに頼む</button>
           <button type="button" role="tab" data-tab="code">② コード</button>
           <button type="button" role="tab" data-tab="assets">③ 素材</button>
@@ -26,6 +27,18 @@
         </nav>
 
         <!-- ① AIに頼む -->
+        <!-- 作品一覧 -->
+        <div class="panel" id="tab-projects" role="tabpanel">
+          <h2>作品一覧</h2>
+          <p class="note">
+            このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョンが残ります。
+          </p>
+          <div class="row">
+            <button type="button" class="primary" id="new-project">＋ 新しい作品を作る</button>
+          </div>
+          <ul class="projects" id="project-list"></ul>
+        </div>
+
         <div class="panel" id="tab-ai" role="tabpanel">
           <h2>ChatGPT にゲームを作ってもらう</h2>
           <ol class="howto">
@@ -179,15 +192,13 @@
 
           <h2>バックアップ</h2>
           <p class="note">
-            下書きはこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（提出用ZIPと同じものです）。
+            作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（提出用ZIPと同じものです）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
           </p>
           <div class="row">
             <button type="button" id="backup-zip">ZIPで保存</button>
             <label class="button"
               >ZIPから読み込む<input type="file" id="import-zip" accept=".zip" hidden
             /></label>
-            <span class="spacer"></span>
-            <button type="button" class="danger-quiet" id="reset">はじめから作る</button>
           </div>
         </div>
       </section>
@@ -220,6 +231,11 @@
         </p>
       </section>
     </main>
+
+    <dialog id="choice-dialog">
+      <p id="choice-message"></p>
+      <div class="choices" id="choice-buttons"></div>
+    </dialog>
 
     <script src="../config.js"></script>
     <script type="module" src="studio.js"></script>
