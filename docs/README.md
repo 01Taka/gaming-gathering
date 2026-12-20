@@ -11,6 +11,7 @@
 | 2   | [decisions.md](./decisions.md)     | 設計の意図。なぜそうしたか、採らなかった案と理由                          |
 | 3   | [pr-history.md](./pr-history.md)   | PR #1〜#19 の一覧。どんな問題があり、どう解決し、どの改善案を取り入れたか |
 | 4   | [open-issues.md](./open-issues.md) | 残っている課題、未実装の機能、運用の注意                                  |
+| -   | [plans/](./plans/)                 | これから作るものの設計（未実装）。今は素材ライブラリ                      |
 | -   | [know-how/](./know-how/README.md)  | Phaser とブラウザの音まわりの技術メモ（エンジン開発者向け）               |
 
 ルートの [README.md](../README.md) は部員向けの使い方と、フォルダ構成・コマンドの一覧です。
