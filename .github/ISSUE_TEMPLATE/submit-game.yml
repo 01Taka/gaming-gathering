@@ -18,10 +18,8 @@ body:
     id: game-id
     attributes:
       label: 作品ID
-      description: 半角の小文字・数字・- で2〜30文字。同じIDで出し直すと上書きになります。
+      description: 制作ページから開くと自動で入ります（game.js の id と同じ）。同じIDで出し直すと上書きになります。
       placeholder: cat-fish
-    validations:
-      required: true
   - type: textarea
     id: zip
     attributes:

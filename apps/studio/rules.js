@@ -49,13 +49,13 @@ export function suggestAssetName(fileName) {
   return cleaned;
 }
 
-/** game.js から title と author を読み取る（実行はしない） */
+/** game.js から title・author・id を読み取る（実行はしない） */
 export function readMeta(code) {
   const pick = (key) => {
     const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
     return m ? m[2] : "";
   };
-  return { title: pick("title"), author: pick("author") };
+  return { title: pick("title"), author: pick("author"), id: pick("id") };
 }
 
 /**

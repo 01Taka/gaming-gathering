@@ -429,6 +429,24 @@ async function loadGuide() {
 
 // ---------------- 提出・バックアップ ----------------
 
+/** 作品ID。コードの id（AIが決める）を優先し、なければ手で入れたもの */
+function gameIdOf() {
+  const id = readMeta(draft.code).id;
+  return GAME_ID_RE.test(id) ? id : draft.gameId;
+}
+
+/** 作品IDの欄: コードに id があれば自動で入れて、書き換えられないようにする */
+function syncGameIdField() {
+  const id = readMeta(draft.code).id;
+  const input = $("game-id");
+  const fromCode = GAME_ID_RE.test(id);
+  input.readOnly = fromCode;
+  input.value = fromCode ? id : draft.gameId;
+  $("game-id-note").textContent = fromCode
+    ? "コードの id から自動で入ります（AIが決めた名前）。"
+    : "コードに id がないので、半角の小文字・数字・- で2〜30文字で入れてください。";
+}
+
 function packageFiles() {
   const meta = readMeta(draft.code);
   const files = [{ name: "game.js", data: draft.code }];
@@ -438,7 +456,7 @@ function packageFiles() {
   files.push({
     name: "gg.json",
     data: JSON.stringify(
-      { format: 1, title: meta.title, author: draft.studentId, id: draft.gameId },
+      { format: 1, title: meta.title, author: draft.studentId, id: gameIdOf() },
       null,
       2,
     ),
@@ -465,9 +483,11 @@ function renderChecks() {
     add("warn", `コードの author（${meta.author}）が学籍番号と違います`);
   } else add("ok", "学籍番号");
 
-  if (!GAME_ID_RE.test(draft.gameId))
+  syncGameIdField();
+  const gameId = gameIdOf();
+  if (!GAME_ID_RE.test(gameId))
     add("ng", "作品IDを入れてください（半角の小文字・数字・- で2〜30文字）");
-  else add("ok", `作品ID: ${draft.gameId}`);
+  else add("ok", `作品ID: ${gameId}`);
 
   const total = draft.assets.reduce((n, a) => n + a.size, 0) + draft.code.length;
   if (total > LIMITS.total) add("ng", `全体が大きすぎます（${formatSize(total)}）`);
@@ -490,7 +510,7 @@ function downloadSubmission() {
     alert("提出の前に直すところがあります:\n" + blocking.map((i) => "・" + i.text).join("\n"));
     return;
   }
-  download(`${draft.studentId}-${draft.gameId}.zip`, makeZip(packageFiles()), "application/zip");
+  download(`${draft.studentId}-${gameIdOf()}.zip`, makeZip(packageFiles()), "application/zip");
 }
 
 function openForm() {
@@ -501,9 +521,9 @@ function openForm() {
   const meta = readMeta(draft.code);
   const params = new URLSearchParams({
     template: "submit-game.yml",
-    title: `[提出] ${meta.title || draft.gameId || "作品"}`,
+    title: `[提出] ${meta.title || gameIdOf() || "作品"}`,
     "student-id": draft.studentId,
-    "game-id": draft.gameId,
+    "game-id": gameIdOf(),
   });
   window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
 }
@@ -511,7 +531,7 @@ function openForm() {
 function downloadBackup() {
   const date = new Date().toISOString().slice(0, 10);
   download(
-    `backup-${draft.gameId || "game"}-${date}.zip`,
+    `backup-${gameIdOf() || "game"}-${date}.zip`,
     makeZip(packageFiles()),
     "application/zip",
   );
@@ -554,8 +574,8 @@ async function importZip(file) {
     }
   }
   $("student-id").value = draft.studentId;
-  $("game-id").value = draft.gameId;
   setCode(result.code);
+  syncGameIdField();
   renderAssets();
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
@@ -591,7 +611,7 @@ async function init() {
   }
   codeEl.value = draft.code;
   $("student-id").value = draft.studentId;
-  $("game-id").value = draft.gameId;
+  syncGameIdField();
   updateGutter();
   renderAssets();
   showTab("code");
@@ -698,6 +718,7 @@ async function init() {
     scheduleSave();
   });
   $("game-id").addEventListener("input", (e) => {
+    if (e.target.readOnly) return;
     draft.gameId = e.target.value.trim();
     renderChecks();
     scheduleSave();
