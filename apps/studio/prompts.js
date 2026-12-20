@@ -19,7 +19,6 @@ export const PURPOSES = [
           "例: ねこが空から落ちてくる魚を集めるゲーム。爆弾にさわったら失敗。だんだん速くなる。",
       },
     ],
-    next: "ChatGPT で「新しいチャット」を開いて貼り、送ります。返ってきたコードの右上の「コピー」を押してから、右の「📋 貼り付けて実行」を押します。",
   },
   {
     id: "bug",
@@ -39,7 +38,6 @@ export const PURPOSES = [
       },
       { key: "snapshot", type: "snapshot", label: "おかしな場面の画面の状態（なくてもよい）" },
     ],
-    next: "今の ChatGPT のチャットに貼って送ります。直ったコードが返ってきたら「📋 貼り付けて実行」です。",
   },
   {
     id: "unstable",
@@ -52,7 +50,6 @@ export const PURPOSES = [
         placeholder: "例: さっき直した当たり判定が、また元に戻ってしまう",
       },
     ],
-    next: "新しいチャットに貼るのがおすすめです（今のチャットでも使えます）。説明書・最新のコード・これまでの流れをまとめて送り直します。",
   },
   {
     id: "revert",
@@ -67,7 +64,6 @@ export const PURPOSES = [
         placeholder: "例: この版のまま、敵の数だけ増やしたい",
       },
     ],
-    next: "今の ChatGPT のチャットに貼って送ります。返ってきたコードを「📋 貼り付けて実行」します。",
   },
   {
     id: "assets",
@@ -81,7 +77,6 @@ export const PURPOSES = [
         placeholder: "例: player を主人公の絵に、coin を星を取ったときの音に、bgm をずっと流す",
       },
     ],
-    next: "今の ChatGPT のチャットに貼って送ります。返ってきたコードを「📋 貼り付けて実行」します。",
   },
   {
     id: "newai",
@@ -94,7 +89,6 @@ export const PURPOSES = [
         placeholder: "例: ボスを追加したい",
       },
     ],
-    next: "新しいチャット（または別のAI）に貼って送ります。",
   },
 ];
 

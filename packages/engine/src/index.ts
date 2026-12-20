@@ -91,12 +91,13 @@ function reportBootError(title: string, message: string, line?: number) {
     author: runtime.definition?.author ?? "(不明)",
     message,
     line,
+    code: 400,
   });
   if (runtime.mode === "festival") {
     document.body.textContent = "エラーのためスキップします";
     return;
   }
-  showErrorOverlay({ title, message, line });
+  showErrorOverlay({ title, message, line }, 400);
 }
 
 let booted = false;

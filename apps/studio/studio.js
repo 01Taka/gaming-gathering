@@ -67,7 +67,12 @@ function toast(text) {
   setTimeout(() => el.remove(), 2600);
 }
 
-async function copyText(text) {
+/** 制作ページでコピーした文章（「貼り付けて実行」で取り違えに気づくため） */
+const copiedByStudio = [];
+
+async function copyText(text, kind = "other") {
+  copiedByStudio.unshift({ text: text.trim(), kind });
+  copiedByStudio.length = Math.min(copiedByStudio.length, 20);
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -284,7 +289,7 @@ function requestText(req) {
 
 function openRequestForm(req) {
   if (!site.repo) {
-    copyText(requestText(req));
+    copyText(requestText(req), "request");
     return;
   }
   const params = new URLSearchParams({
@@ -299,10 +304,70 @@ function openRequestForm(req) {
 }
 
 /** 貼り付けた文章を処理する。AIの「できない」答えならコードは変えずに相談欄を出す */
+/** AI に送る文章の目印（読み込み直したあとでも見分けられるように） */
+const PROMPT_MARKS = [
+  "ここまでが説明書です",
+  "game.js を実行したら次のエラーが出ました",
+  "game.js を出力するときは ver を",
+  "のコードは使いません。",
+];
+
+/**
+ * 「貼り付けて実行」で、明らかに AI の答えではないものを貼ろうとしていないか調べる。
+ * @returns {string | null} 取り違えていそうなら、部員に見せる文章
+ */
+function pasteMistake(text, { needCode = true } = {}) {
+  const t = text.trim();
+  const copied = copiedByStudio.find((c) => c.text === t);
+  const kind = copied?.kind ?? (PROMPT_MARKS.some((m) => t.includes(m)) ? "prompt" : null);
+  const howTo =
+    "ChatGPT の答えのコードの右上にある「コピー」ボタンを押してから、もう一度「📋 貼り付けて実行」を押してください。";
+  if (kind === "prompt" || kind === "error")
+    return [
+      "今コピーされているのは、制作ページで作った「AI に送る文章」です。",
+      "先に ChatGPT に貼り付けて送り、返ってきた答えのコードをコピーするのを忘れていませんか？",
+      "",
+      howTo,
+    ].join("\n");
+  if (kind === "request")
+    return [
+      "今コピーされているのは、部員に送る「できないこと」の相談文です。",
+      "AI の答えのコードをコピーするのを忘れていませんか？",
+      "",
+      howTo,
+    ].join("\n");
+  if (needCode && !/GG\s*\.\s*defineGame/.test(extractCode(text)))
+    return [
+      kind === "asset"
+        ? "今コピーされているのは、素材を使うためのコードの一部です。"
+        : "今コピーされているものは、ゲームのコード（GG.defineGame）ではないようです。",
+      "AI の答えのコードをコピーするのを忘れていませんか？",
+      "",
+      howTo,
+      "（自分でコードを書き換えたいときは「コード」画面で直接書いてください）",
+    ].join("\n");
+  return null;
+}
+
+function warnPasteMistake(message) {
+  return ask(message, [{ label: "わかった（貼り付けをやめる）", value: "ok", primary: true }]);
+}
+
 async function handlePasted(text) {
+  // 自分で作った文章（説明書には #GG-REQUEST の書き方も入っている）を先に見分ける
+  const own = pasteMistake(text, { needCode: false });
+  if (own) {
+    await warnPasteMistake(own);
+    return false;
+  }
   const req = parseRequest(text);
   if (req) {
     showRequest(req);
+    return false;
+  }
+  const mistake = pasteMistake(text);
+  if (mistake) {
+    await warnPasteMistake(mistake);
     return false;
   }
   hideRequest();
@@ -597,7 +662,7 @@ function renderPurposeForm() {
           msgs.push(`⚠ この版にはバグがあります（${brokenVersion(chosen)}）。`);
         if (chosen && playing && playing.seq !== chosen.seq) {
           msgs.push(
-            `⚠ 今プレイ画面で遊んでいるのは ver ${playing.ver ?? "なし"} です。戻る版（ver ${chosen.ver ?? "なし"}）と違います。どちらに戻るか確かめてください。`,
+            `⚠ 今プレイ画面で遊んでいるのは ver ${playing.ver ?? "なし"} ですが、選択しているバージョンは ver ${chosen.ver ?? "なし"} です。`,
           );
         }
         warn.textContent = msgs.join(" ");
@@ -654,7 +719,8 @@ function renderPurposeForm() {
     }
     form.append(wrap);
   }
-  $("prompt-next").textContent = purpose.next;
+  // 「ChatGPT を開く」は新しいチャットになるので、新しく始めるときだけ出す
+  $("open-chatgpt").hidden = !["new", "newai"].includes(purpose.id);
   updatePromptPreview();
 }
 
@@ -705,7 +771,7 @@ function copyPrompt() {
     $("purpose-form").querySelector("textarea, select")?.focus();
     return;
   }
-  copyText(text);
+  copyText(text, "prompt");
 }
 
 // ---------------- 作品一覧 ----------------
@@ -948,7 +1014,7 @@ function runGame() {
   const frame = document.createElement("iframe");
   // allow-same-origin を付けないので、ゲームのコードは制作ページの下書きなどに触れない
   frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
-  frame.setAttribute("allow", "autoplay; gamepad");
+  frame.setAttribute("allow", "autoplay; gamepad; clipboard-write");
   frame.title = "ゲーム画面";
   // ビルド番号（?v=...）を引き継いで、古い play.html がキャッシュから使われないようにする
   frame.src = "play.html" + new URL(import.meta.url).search;
@@ -1008,6 +1074,7 @@ window.addEventListener("message", (e) => {
     runState.ok = false;
     showError({
       title: msg.line ? `エラー（${msg.line} 行目）` : "エラー",
+      code: msg.code,
       // 埋め込み実行のせいで付く、生徒には関係ない前置きを外す
       message: String(msg.message || "")
         .replace(/^Uncaught /, "")
@@ -1047,16 +1114,30 @@ function snapshotBody(data, ver) {
   return lines.join("\n");
 }
 
+/** エラーの番号ごとの一言（ゲーム画面のエラー表示と同じ） */
+const ERROR_LEADS = {
+  400: "コードにエラーがあり、正しく読み込めないようです。AIに修正を依頼しましょう。",
+  500: "ゲームの途中でエラーが起きて、止まってしまいました。AIに修正を依頼しましょう。",
+};
+
 function showError(err) {
   runState.ok = false;
   runState.error = err;
   clearTimeout(runState.timer);
   $("play-status").textContent = "エラーで止まりました";
+  const code = err.code === 400 ? 400 : 500;
+  $("error-code").textContent = String(code);
+  $("error-lead").textContent = ERROR_LEADS[code];
   $("error-title").textContent = err.title;
   $("error-message").textContent = err.message;
   $("goto-line").hidden = !err.line;
   $("error-box").hidden = false;
   showTab("prompt");
+  // ゲーム画面のエラー表示の「修正依頼をコピー」でも、同じ文章（版の番号つき）をコピーできるようにする
+  runState.frame?.contentWindow?.postMessage(
+    { source: "gg-studio", type: "error-text", text: errorTextForAi() },
+    "*",
+  );
 }
 
 function hideError() {
@@ -1199,7 +1280,7 @@ function renderAssets() {
     const copy = document.createElement("button");
     copy.type = "button";
     copy.textContent = "使い方をコピー";
-    copy.addEventListener("click", () => copyText(assetSnippet(a)));
+    copy.addEventListener("click", () => copyText(assetSnippet(a), "asset"));
     const del = document.createElement("button");
     del.type = "button";
     del.textContent = "削除";
@@ -1503,6 +1584,13 @@ async function init() {
   });
   codeEl.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text") ?? "";
+    // 制作ページで作った「AI に送る文章」などを貼ろうとしたときは止める
+    const own = pasteMistake(text, { needCode: false });
+    if (own) {
+      e.preventDefault();
+      warnPasteMistake(own);
+      return;
+    }
     // AIの「できない」答えを貼ったときは、コードを変えずに相談欄を出す
     if (parseRequest(text)) {
       e.preventDefault();
@@ -1574,6 +1662,7 @@ async function init() {
   });
   $("copy-prompt").addEventListener("click", copyPrompt);
   $("debug-toggle").addEventListener("change", () => {
+    $("debug-legend").hidden = $("debug-toggle").value === "off";
     runState.frame?.contentWindow?.postMessage(
       { source: "gg-studio", type: "debug", on: debugMode() },
       "*",
@@ -1588,10 +1677,10 @@ async function init() {
   $("request-open").addEventListener("click", () => lastRequest && openRequestForm(lastRequest));
   $("request-copy").addEventListener(
     "click",
-    () => lastRequest && copyText(requestText(lastRequest)),
+    () => lastRequest && copyText(requestText(lastRequest), "request"),
   );
   $("request-close").addEventListener("click", hideRequest);
-  $("copy-error").addEventListener("click", () => copyText(errorTextForAi()));
+  $("copy-error").addEventListener("click", () => copyText(errorTextForAi(), "error"));
   $("goto-line").addEventListener(
     "click",
     () => runState.error?.line && gotoLine(runState.error.line),
