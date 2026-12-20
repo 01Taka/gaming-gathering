@@ -75,22 +75,22 @@
         <div class="panel" id="tab-code" role="tabpanel">
           <div class="row">
             <label class="inline"
-              >サンプル:
-              <select id="sample-select">
-                <option value="">選んで読み込む…</option>
-              </select>
-            </label>
-            <span class="spacer"></span>
-            <span class="meta" id="code-meta"></span>
-          </div>
-          <div class="row">
-            <label class="inline"
               >これまでのバージョン:
               <select id="history-select"></select>
             </label>
             <button type="button" id="history-restore">このバージョンに戻す</button>
             <button type="button" id="history-resume">ここから再開する文章をコピー</button>
+            <span class="spacer"></span>
+            <span class="meta" id="code-meta"></span>
           </div>
+          <div class="version-notes" id="history-notes" hidden></div>
+          <details class="ideas" id="ideas-box" hidden>
+            <summary id="ideas-summary">AIからの改善案（開発者向け）</summary>
+            <p class="note">
+              AIが今のAPIだけで作るために妥協したところと、あれば楽になる機能の案です（エンジンを作っている部員向け）。
+            </p>
+            <ul id="ideas-list"></ul>
+          </details>
           <div class="editor">
             <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
             <textarea

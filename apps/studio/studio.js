@@ -11,6 +11,7 @@ import {
   suggestAssetName,
   checkPackage,
   parseRequest,
+  parseNotes,
 } from "./rules.js";
 import {
   addHistory,
@@ -245,6 +246,7 @@ let historyItems = [];
 async function refreshHistory() {
   try {
     historyItems = await listHistory(historyKey());
+    for (const h of historyItems) if (h.notes === undefined) h.notes = parseNotes(h.code);
   } catch {
     historyItems = [];
   }
@@ -265,11 +267,111 @@ async function refreshHistory() {
       hour: "2-digit",
       minute: "2-digit",
     });
-    opt.textContent = `${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+    const mark = brokenVersion(h)
+      ? "⚠ バグあり　"
+      : h.notes?.bugfixOf !== null && h.notes?.bugfixOf !== undefined
+        ? "🔧 "
+        : "";
+    opt.textContent = `${mark}${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+    if (brokenVersion(h)) opt.className = "broken";
     select.append(opt);
   }
   $("history-restore").disabled = historyItems.length === 0;
   $("history-resume").disabled = historyItems.length === 0;
+  renderHistoryNotes();
+  renderIdeas();
+}
+
+/** 後のバージョンのメモで「この ver のバグを直した」と書かれていれば、その修正の内容を返す */
+function brokenVersion(h) {
+  if (h.ver === null || h.ver === undefined) return "";
+  const fix = historyItems.find(
+    (o) => o !== h && o.notes?.bugfixOf === h.ver && (o.ver === null || o.ver > h.ver),
+  );
+  if (!fix) return "";
+  const what = fix.notes.bugfix;
+  return `ver ${fix.ver ?? "?"} で直したバグ${what ? `: ${what}` : ""}`;
+}
+
+/** 選んでいるバージョンのメモ（変更点・バグ修正）を見せる */
+function renderHistoryNotes() {
+  const box = $("history-notes");
+  const h = selectedHistory();
+  box.textContent = "";
+  const notes = h?.notes;
+  const broken = h ? brokenVersion(h) : "";
+  if (!h || (!notes?.changes.length && !notes?.bugfix && !broken)) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  if (broken) {
+    const p = document.createElement("p");
+    p.className = "broken";
+    p.textContent = `⚠ この版にはバグがあります（${broken}）`;
+    box.append(p);
+  }
+  if (notes?.bugfixes?.length) {
+    const p = document.createElement("p");
+    p.textContent = `🔧 ver ${notes.bugfixOf ?? "?"} のバグ修正:`;
+    const ul = document.createElement("ul");
+    for (const c of notes.bugfixes) {
+      const li = document.createElement("li");
+      li.textContent = c;
+      ul.append(li);
+    }
+    box.append(p, ul);
+  }
+  if (notes?.changes.length) {
+    const p = document.createElement("p");
+    p.textContent =
+      notes.prev !== null && notes.prev !== undefined
+        ? `ver ${notes.prev} → ver ${h.ver ?? "なし"} の変更点:`
+        : `ver ${h.ver ?? "なし"} の変更点:`;
+    const ul = document.createElement("ul");
+    for (const c of notes.changes) {
+      const li = document.createElement("li");
+      li.textContent = c;
+      ul.append(li);
+    }
+    box.append(p, ul);
+  }
+}
+
+/** この作品のすべてのバージョンから、AIの改善案を集める（同じ文は1回だけ） */
+function collectIdeas() {
+  const seen = new Map();
+  const sources = [...historyItems].reverse(); // 古い順
+  const current = parseNotes(draft.code);
+  if (current) sources.push({ ver: readMeta(draft.code).ver, notes: current });
+  for (const h of sources) {
+    for (const idea of h.notes?.ideas ?? []) {
+      const key = idea.replace(/\s+/g, " ").trim();
+      if (!seen.has(key)) seen.set(key, { text: idea, vers: [] });
+      const entry = seen.get(key);
+      if (h.ver !== null && h.ver !== undefined && !entry.vers.includes(h.ver))
+        entry.vers.push(h.ver);
+    }
+  }
+  return [...seen.values()];
+}
+
+function renderIdeas() {
+  const ideas = collectIdeas();
+  $("ideas-box").hidden = ideas.length === 0;
+  $("ideas-summary").textContent = `AIからの改善案（開発者向け）${ideas.length} 件`;
+  const list = $("ideas-list");
+  list.textContent = "";
+  for (const idea of ideas) {
+    const li = document.createElement("li");
+    const ver = document.createElement("span");
+    ver.className = "meta";
+    ver.textContent = idea.vers.length ? `ver ${idea.vers.join(", ")}` : "";
+    const text = document.createElement("pre");
+    text.textContent = idea.text;
+    li.append(ver, text);
+    list.append(li);
+  }
 }
 
 async function rememberVersion() {
@@ -281,6 +383,7 @@ async function rememberVersion() {
       ver: meta.ver,
       title: meta.title,
       code: draft.code,
+      notes: parseNotes(draft.code),
     });
     if (added) refreshHistory();
   } catch (err) {
@@ -359,17 +462,25 @@ function renderProjects() {
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.textContent = current ? "編集中" : "開く";
-    openBtn.disabled = current;
     if (!current) openBtn.classList.add("primary");
-    openBtn.addEventListener("click", async () => {
-      await openProject(p);
+    const open = async () => {
+      if (!current) await openProject(p);
       showTab("code");
+    };
+    openBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      open();
     });
+    // カードのどこを押しても開く（編集中の作品ならコードに移動する）
+    li.addEventListener("click", open);
     const del = document.createElement("button");
     del.type = "button";
     del.className = "danger-quiet";
     del.textContent = "削除";
-    del.addEventListener("click", () => removeProject(p));
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      removeProject(p);
+    });
     actions.append(openBtn, del);
     li.append(info, actions);
     list.append(li);
@@ -991,24 +1102,11 @@ async function importZip(file) {
   runGame();
 }
 
-async function loadSample(path) {
-  const res = await fetch(`../${path}/game.js`);
-  if (!res.ok) throw new Error(`サンプルを読み込めませんでした（${res.status}）`);
-  return res.text();
-}
-
 // ---------------- 起動 ----------------
 
 async function init() {
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
-  }
-
-  for (const s of site.samples) {
-    const opt = document.createElement("option");
-    opt.value = s.path;
-    opt.textContent = s.title;
-    $("sample-select").append(opt);
   }
 
   projects = await listProjects().catch(() => []); // 古い下書きの引っ越しもここでする
@@ -1083,24 +1181,25 @@ async function init() {
       toast("Ctrl + V で貼り付けてから「↻ 最初から」を押してください");
     }
   });
-  $("sample-select").addEventListener("change", async (e) => {
-    const path = e.target.value;
-    e.target.value = "";
-    if (!path) return;
-    if (!confirm("今のコードをサンプルで置き換えますか？（素材はそのままです）")) return;
-    setCode(await loadSample(path));
-    runGame();
-  });
 
   $("run").addEventListener("click", runGame);
   $("history-restore").addEventListener("click", () => {
     const h = selectedHistory();
     if (!h) return;
-    if (!confirm(`ver ${h.ver ?? "なし"} のコードに戻しますか？（今のコードも履歴に残っています）`))
+    const broken = brokenVersion(h);
+    const warn = broken
+      ? `⚠ この版にはバグがあります（${broken}）。\n戻すと、そのバグもいっしょに戻ります。\n\n`
+      : "";
+    if (
+      !confirm(
+        `${warn}ver ${h.ver ?? "なし"} のコードに戻しますか？（今のコードも履歴に残っています）`,
+      )
+    )
       return;
     setCode(h.code);
     runGame();
   });
+  $("history-select").addEventListener("change", renderHistoryNotes);
   $("history-resume").addEventListener("click", () => {
     const h = selectedHistory();
     if (h) copyText(resumeText(h));
