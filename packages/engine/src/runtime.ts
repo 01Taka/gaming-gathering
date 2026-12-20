@@ -7,6 +7,10 @@ export const runtime = {
   definition: null as GameDefinition | null,
   defineCount: 0,
   skipTitleOnce: false,
+  /** 当たり判定と重なり順を表示する（制作ページのスイッチ） */
+  debug: false,
+  /** 状態の書き出し用。今動いているシーンが入れる */
+  snapshot: null as (() => unknown) | null,
   images: new Map<string, HTMLImageElement>(),
   pendingAssets: [] as Promise<void>[],
   /** game.js を読み込む前に起きたエラー（文法エラーなど） */

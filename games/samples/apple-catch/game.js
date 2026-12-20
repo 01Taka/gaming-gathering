@@ -9,12 +9,19 @@ GG.defineGame({
   background: "#87ceeb",
 
   setup(g) {
-    this.basket = g.add.emoji({ x: g.width / 2, y: 640, emoji: "🧺", size: 80 });
+    this.basket = g.add.emoji({ x: g.width / 2, y: 640, emoji: "🧺", size: 80, layer: 30 });
     this.items = [];
     this.caught = 0;
     this.lives = 3;
-    this.scoreText = g.add.text({ x: 120, y: 50, text: "りんご 0", size: 36 });
-    this.lifeText = g.add.text({ x: g.width - 140, y: 50, text: "❤❤❤", size: 36, color: "red" });
+    this.scoreText = g.add.text({ x: 120, y: 50, text: "りんご 0", size: 36, layer: 50 });
+    this.lifeText = g.add.text({
+      x: g.width - 140,
+      y: 50,
+      text: "❤❤❤",
+      size: 36,
+      color: "red",
+      layer: 50,
+    });
 
     // 0.6秒ごとに何かが落ちてくる
     g.every(0.6, () => {
@@ -24,6 +31,7 @@ GG.defineGame({
         y: -40,
         emoji: isBomb ? "💣" : "🍎",
         size: 56,
+        layer: 20,
       });
       item.vy = g.random(250, 420) + g.time * 6; // 時間がたつほど速くなる
       item.data.bomb = isBomb;

@@ -452,6 +452,11 @@ small {
   justify-content: center;
   margin: 0;
 }
+.toggle {
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
 .keys {
   color: var(--quiet);
   font-size: 13px;

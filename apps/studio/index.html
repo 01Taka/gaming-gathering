@@ -189,6 +189,10 @@
           <button type="button" class="primary" id="run">▶ 実行</button>
           <button type="button" id="stop">■ 止める</button>
           <button type="button" id="fullscreen">大きく表示</button>
+          <label class="inline toggle"
+            ><input type="checkbox" id="debug-toggle" /> 当たり判定を表示</label
+          >
+          <button type="button" id="snapshot">画面の状態をAIに伝える</button>
           <span class="spacer"></span>
           <span class="meta" id="play-status"></span>
         </div>
@@ -197,6 +201,12 @@
         </div>
         <p class="keys">
           操作: 矢印キー / WASD ・ a = スペース / Z / Enter ・ b = X / Shift ・ マウス
+        </p>
+        <p class="note">
+          「当たり判定を表示」: 緑の枠が当たり判定、赤はぶつかった瞬間、L
+          の数字は重なり順（layer）です。
+          「見えない」「変なところで当たる」ときは、「画面の状態をAIに伝える」でコピーした文章に困っていることを書き足して
+          ChatGPT に送ってください。
         </p>
       </section>
     </main>

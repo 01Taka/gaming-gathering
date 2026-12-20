@@ -16,20 +16,34 @@ GG.defineGame({
         y: g.randomInt(0, g.height),
         r: g.random(1, 3),
         color: "white",
+        layer: 0,
       });
       star.alpha = g.random(0.3, 1);
       star.layer = -1;
     }
 
-    this.rocket = g.add.emoji({ x: g.width / 2, y: 600, emoji: "🚀", size: 64 });
+    this.rocket = g.add.emoji({ x: g.width / 2, y: 600, emoji: "🚀", size: 64, layer: 30 });
     this.rocket.angle = -45; // 🚀 を上向きにする
     this.meteors = [];
     this.hp = 3;
     this.invincible = 0;
-    this.hpText = g.add.text({ x: 110, y: 50, text: "HP ❤❤❤", size: 34, color: "#ff8a80" });
+    this.hpText = g.add.text({
+      x: 110,
+      y: 50,
+      text: "HP ❤❤❤",
+      size: 34,
+      color: "#ff8a80",
+      layer: 50,
+    });
 
     this.spawnMeteor = () => {
-      const m = g.add.emoji({ x: g.randomInt(40, g.width - 40), y: -50, emoji: "☄️", size: 60 });
+      const m = g.add.emoji({
+        x: g.randomInt(40, g.width - 40),
+        y: -50,
+        emoji: "☄️",
+        size: 60,
+        layer: 20,
+      });
       m.vy = g.random(300, 450) + g.time * 10;
       m.vx = g.random(-80, 80);
       this.meteors.push(m);

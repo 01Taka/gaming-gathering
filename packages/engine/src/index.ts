@@ -30,8 +30,9 @@ function defineGame(def: GameDefinition) {
   runtime.definition = def;
 }
 
-function config(opts: { mode?: EngineMode; player?: number }) {
+function config(opts: { mode?: EngineMode; player?: number; debug?: boolean }) {
   if (opts.mode) runtime.mode = opts.mode;
+  if (typeof opts.debug === "boolean") runtime.debug = opts.debug;
   if (typeof opts.player === "number") runtime.player = opts.player;
 }
 
@@ -189,6 +190,8 @@ const GG = {
   addAssets,
   config,
   boot,
+  /** 制作ページ用: 画面にある物の一覧（ゲームが始まる前は null） */
+  snapshot: () => runtime.snapshot?.() ?? null,
 };
 
 (window as unknown as { GG: typeof GG }).GG = GG;

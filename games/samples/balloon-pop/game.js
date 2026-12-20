@@ -18,6 +18,7 @@ GG.defineGame({
       text: "0 / " + this.goal,
       size: 40,
       color: "#ff7043",
+      layer: 50,
     });
 
     g.every(0.5, () => {
@@ -26,6 +27,7 @@ GG.defineGame({
         y: g.height + 60,
         emoji: g.pick(["🎈", "🎈", "🎈", "🟣"]),
         size: g.randomInt(60, 90),
+        layer: 20,
       });
       b.vy = -g.random(120, 260);
       this.balloons.push(b);
@@ -40,7 +42,7 @@ GG.defineGame({
       if (p.pressed && g.distance(p, b) < b.w / 2) {
         this.popped += 1;
         g.sound.play("click");
-        const boom = g.add.emoji({ x: b.x, y: b.y, emoji: "💥", size: 70 });
+        const boom = g.add.emoji({ x: b.x, y: b.y, emoji: "💥", size: 70, layer: 40 });
         g.wait(0.2, () => boom.destroy());
         b.destroy();
       } else if (b.y < -80) {

@@ -243,7 +243,8 @@ function runGame() {
   frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
   frame.setAttribute("allow", "autoplay; gamepad");
   frame.title = "ゲーム画面";
-  frame.src = "play.html";
+  // ビルド番号（?v=...）を引き継いで、古い play.html がキャッシュから使われないようにする
+  frame.src = "play.html" + new URL(import.meta.url).search;
   runState.frame = frame;
   $("stage").append(frame);
   $("play-status").textContent = "読み込み中…";
@@ -267,13 +268,27 @@ window.addEventListener("message", (e) => {
     const assets = {};
     for (const a of draft.assets) assets[a.name] = a.dataUrl;
     frame.contentWindow.postMessage(
-      { source: "gg-studio", type: "run", code: draft.code, assets },
+      {
+        source: "gg-studio",
+        type: "run",
+        code: draft.code,
+        assets,
+        debug: $("debug-toggle").checked,
+      },
       "*",
     );
     frame.focus();
     return;
   }
   if (msg.source !== "gg") return;
+  if (msg.type === "snapshot") {
+    if (!msg.data || msg.data.phase === "title" || msg.data.phase === "countdown") {
+      toast("ゲームが始まってから押してください");
+    } else {
+      copyText(snapshotText(msg.data));
+    }
+    return;
+  }
   if (msg.type === "ready") {
     runState.ok = true;
     $("play-status").textContent = `「${msg.title}」を実行中`;
@@ -290,6 +305,39 @@ window.addEventListener("message", (e) => {
     });
   }
 });
+
+const PHASE_NAMES = {
+  play: "プレイ中",
+  ending: "終わった直後",
+  result: "結果画面",
+  error: "エラーで停止",
+};
+
+/** 画面の状態を、AIに貼れる文章にする */
+function snapshotText(data) {
+  const objects = (data.objects || []).slice(0, 60);
+  const lines = [
+    `ゲームを動かしている途中の画面の状態です（開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）。`,
+    "これを手がかりに、下の「困っていること」の原因を考えて、直した game.js の全文を出力してください。",
+    "",
+    "困っていること: （ここに書いてください）",
+    "",
+    "## 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
+    "当たり判定は、それぞれの物を囲む四角（円どうしは円）で、下の大きさがそのまま判定の大きさです。",
+  ];
+  for (const o of objects) {
+    const hidden = !o.visible ? "・非表示" : o.alpha < 1 ? `・alpha ${o.alpha}` : "";
+    lines.push(
+      `#${o.no} ${o.label}  位置(${o.x}, ${o.y}) 大きさ ${o.w}×${o.h} layer ${o.layer}${hidden}`,
+    );
+  }
+  if ((data.objects || []).length > objects.length) {
+    lines.push(`…ほか ${data.objects.length - objects.length} 個`);
+  }
+  const notes = objects.flatMap((o) => o.notes.map((n) => `- #${o.no} ${o.label}: ${n}`));
+  lines.push("", "## 自動で気づいたこと", ...(notes.length ? notes : ["- 特になし"]));
+  return lines.join("\n");
+}
 
 function showError(err) {
   runState.ok = false;
@@ -742,6 +790,20 @@ async function init() {
   });
 
   $("run").addEventListener("click", runGame);
+  $("debug-toggle").addEventListener("change", (e) => {
+    runState.frame?.contentWindow?.postMessage(
+      { source: "gg-studio", type: "debug", on: e.target.checked },
+      "*",
+    );
+    runState.frame?.focus();
+  });
+  $("snapshot").addEventListener("click", () => {
+    if (!runState.frame) {
+      toast("「▶ 実行」でゲームを動かしてから押してください");
+      return;
+    }
+    runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
+  });
   $("stop").addEventListener("click", stopGame);
   $("fullscreen").addEventListener("click", () => {
     $("stage")
