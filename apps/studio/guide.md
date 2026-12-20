@@ -112,13 +112,13 @@ GG.defineGame({
 
 ### 作る（すべて画面に表示されるオブジェクトを返す）
 
-| 書き方                                           | 説明                                                      |
-| ------------------------------------------------ | --------------------------------------------------------- |
-| `g.add.box({ x, y, w, h, color, layer })`        | 四角形。x, y は中心の位置                                 |
-| `g.add.circle({ x, y, r, color, layer })`        | 円。r は半径                                              |
-| `g.add.emoji({ x, y, emoji, size, layer })`      | 絵文字。例: `emoji: "🐱", size: 64`                       |
-| `g.add.text({ x, y, text, size, color, layer })` | 文字。点数やメッセージの表示に使う                        |
-| `g.add.image({ x, y, name, w, h, layer })`       | 自作の画像（素材一覧にある名前だけ使える。w, h は省略可） |
+| 書き方                                           | 説明                                                           |
+| ------------------------------------------------ | -------------------------------------------------------------- |
+| `g.add.box({ x, y, w, h, color, layer })`        | 四角形。x, y は中心の位置                                      |
+| `g.add.circle({ x, y, r, color, layer })`        | 円。r は半径                                                   |
+| `g.add.emoji({ x, y, emoji, size, layer })`      | 絵文字。例: `emoji: "🐱", size: 64`                            |
+| `g.add.text({ x, y, text, size, color, layer })` | 文字。点数やメッセージの表示に使う                             |
+| `g.add.image({ x, y, name, w, h, layer })`       | 自作の画像（name には素材一覧にある ID を書く。w, h は省略可） |
 
 `color` は `"red"` や `"#ff8800"` のような色の書き方。
 
@@ -205,8 +205,8 @@ GG.defineGame({
 
 | 書き方                                    | 説明                                                                                                            |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `g.sound.play("名前")`                    | 効果音。内蔵の名前: `jump` `coin` `shoot` `hit` `explosion` `powerup` `click`（素材一覧にある音の名前も使える） |
-| `g.music.play("名前")` / `g.music.stop()` | BGM（素材一覧にある名前だけ）。ゲーム終了時は自動で止まる                                                       |
+| `g.sound.play("名前")`                    | 効果音。内蔵の名前: `jump` `coin` `shoot` `hit` `explosion` `powerup` `click`（素材一覧にある音の ID も使える） |
+| `g.music.play("名前")` / `g.music.stop()` | BGM（素材一覧にある ID だけ）。ゲーム終了時は自動で止まる                                                       |
 | `g.shake(強さ)`                           | 画面をゆらす（強さは省略可、1 が普通）                                                                          |
 | `g.flash("色")`                           | 画面を一瞬光らせる                                                                                              |
 | `g.setBackground("色")`                   | 背景色を変える                                                                                                  |

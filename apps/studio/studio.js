@@ -1,6 +1,5 @@
 // 制作ページ本体。コードの貼り付け・実行・素材・下書き保存・提出用ZIPをまとめて扱う。
 import {
-  ASSET_NAME_RE,
   ASSET_TYPES,
   extOf,
   formatSize,
@@ -8,7 +7,6 @@ import {
   LIMITS,
   readMeta,
   STUDENT_ID_RE,
-  suggestAssetName,
   checkPackage,
   parseRequest,
   parseNotes,
@@ -25,7 +23,7 @@ import {
   setSetting,
 } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
-import { buildPrompt, PURPOSES, purposeById } from "./prompts.js";
+import { assetMode, buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
 const $ = (id) => document.getElementById(id);
@@ -122,9 +120,9 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, assets, gameId, requests, purpose, prompts } = draft;
+    const { key, code, assets, assetSeq, gameId, requests, purpose, prompts } = draft;
     if (!key) return;
-    await saveProject({ key, code, assets, gameId, requests, purpose, prompts });
+    await saveProject({ key, code, assets, assetSeq, gameId, requests, purpose, prompts });
     $("save-status").textContent = "このブラウザに保存しました";
     projects = await listProjects();
     renderProjects();
@@ -630,7 +628,8 @@ function renderPurposeForm() {
   const form = $("purpose-form");
   form.textContent = "";
   $("assets-area").hidden = purpose.id !== "assets";
-  for (const f of purpose.fields) {
+  if (purpose.modes) renderModes(purpose, values);
+  for (const f of visibleFields(purpose, values)) {
     const wrap = document.createElement("div");
     wrap.className = "field";
     const label = document.createElement("label");
@@ -723,6 +722,26 @@ function renderPurposeForm() {
   // 「ChatGPT を開く」は新しいチャットになるので、新しく始めるときだけ出す
   $("open-chatgpt").hidden = !["new", "newai"].includes(purpose.id);
   updatePromptPreview();
+}
+
+/** 「使える素材をAIに伝える｜素材に関する依頼を作成」の切り替え */
+function renderModes(purpose, values) {
+  const box = $("asset-mode");
+  box.textContent = "";
+  const current = assetMode(values);
+  for (const m of purpose.modes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", String(m.id === current));
+    btn.dataset.mode = m.id;
+    btn.textContent = m.label;
+    btn.addEventListener("click", () => {
+      setPromptValue(purpose.id, "mode", m.id);
+      renderPurposeForm();
+    });
+    box.append(btn);
+  }
 }
 
 function promptResult() {
@@ -849,6 +868,7 @@ async function openProject(p) {
     key: p.key,
     code: p.code ?? "",
     assets: p.assets ?? [],
+    assetSeq: p.assetSeq ?? {},
     gameId: p.gameId ?? "",
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
@@ -1171,20 +1191,32 @@ function errorTextForAi() {
 
 // ---------------- 素材 ----------------
 
-function assetSnippet(a) {
-  if (ASSET_TYPES[a.ext]?.kind === "image") {
-    return `g.add.image({ x: 640, y: 360, name: "${a.name}" })`;
-  }
-  return `g.sound.play("${a.name}")  /  g.music.play("${a.name}")`;
+/** 素材の名前（部員が付けた日本語の名前。なければ ID） */
+function assetLabel(a) {
+  return String(a.label ?? "").trim() || a.name;
 }
 
-function uniqueName(base) {
-  let name = base || "sozai";
-  if (!draft.assets.some((a) => a.name === name)) return name;
-  for (let i = 2; ; i++) {
-    const candidate = `${name.slice(0, 28)}${i}`;
-    if (!draft.assets.some((a) => a.name === candidate)) return candidate;
+const ASSET_PREFIX = { image: "img", sound: "sound" };
+
+/** 素材の ID を自動で付ける（img001, sound001 …）。消した素材の番号は使い回さない */
+function newAssetId(kind) {
+  const prefix = ASSET_PREFIX[kind];
+  const re = new RegExp(`^${prefix}(\\d+)$`);
+  let max = draft.assetSeq?.[kind] ?? 0;
+  for (const a of draft.assets) {
+    const m = re.exec(a.name);
+    if (m) max = Math.max(max, Number(m[1]));
   }
+  draft.assetSeq = { ...draft.assetSeq, [kind]: max + 1 };
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+/** ファイル名から最初の名前を決める（拡張子を外すだけ） */
+function labelFromFile(fileName) {
+  return fileName
+    .replace(/\.[^.]+$/, "")
+    .trim()
+    .slice(0, 30);
 }
 
 async function addFiles(files) {
@@ -1206,13 +1238,13 @@ async function addFiles(files) {
       break;
     }
     const dataUrl = await bytesToDataUrl(new Uint8Array(await file.arrayBuffer()), type.mime);
-    const suggested = suggestAssetName(file.name);
-    const base = ASSET_NAME_RE.test(suggested)
-      ? suggested
-      : type.kind === "image"
-        ? "image"
-        : "sound";
-    draft.assets.push({ name: uniqueName(base), ext, size: file.size, dataUrl });
+    draft.assets.push({
+      name: newAssetId(type.kind),
+      label: labelFromFile(file.name),
+      ext,
+      size: file.size,
+      dataUrl,
+    });
   }
   if (problems.length) alert(problems.join("\n"));
   renderAssets();
@@ -1227,74 +1259,66 @@ function renderAssets() {
     const li = document.createElement("li");
     li.className = "asset";
 
-    let thumb;
+    // 画像（音は🔊）を押すと名前をコピーする（「素材をどう使う？」に貼りやすくするため）
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "thumb";
+    thumb.title = "名前をコピー";
     if (kind === "image") {
-      thumb = document.createElement("img");
-      thumb.src = a.dataUrl;
-      thumb.alt = "";
+      const img = document.createElement("img");
+      img.src = a.dataUrl;
+      img.alt = "";
+      thumb.append(img);
     } else {
-      thumb = document.createElement("div");
       thumb.textContent = "🔊";
     }
-    thumb.classList.add("thumb");
+    thumb.addEventListener("click", () => copyText(assetLabel(a), "asset"));
 
-    const info = document.createElement("div");
-    info.className = "info";
-    const nameRow = document.createElement("div");
-    nameRow.className = "name-row";
-    const label = document.createElement("span");
-    label.textContent = "名前";
+    const id = document.createElement("code");
+    id.className = "asset-id";
+    id.textContent = a.name;
+
     const input = document.createElement("input");
-    input.value = a.name;
-    input.setAttribute("aria-label", "素材の名前");
-    const ext = document.createElement("span");
-    ext.className = "meta";
-    ext.textContent = `.${a.ext}・${formatSize(a.size)}`;
-    nameRow.append(label, input, ext);
-    const code = document.createElement("code");
-    code.textContent = assetSnippet(a);
-    info.append(nameRow, code);
-
+    input.className = "asset-label";
+    input.value = a.label ?? "";
+    input.placeholder = a.name;
+    input.maxLength = 30;
+    input.setAttribute("aria-label", `${a.name} の名前`);
     input.addEventListener("input", () => {
-      const v = input.value.trim();
-      const ok = ASSET_NAME_RE.test(v) && !draft.assets.some((o) => o !== a && o.name === v);
-      input.classList.toggle("bad", !ok);
-      input.title = ok ? "" : "半角の小文字・数字・_ - で、ほかの素材と違う名前にしてください";
-      if (ok) {
-        a.name = v;
-        code.textContent = assetSnippet(a);
-        runState.changedSinceRun = true;
-        scheduleSave();
-      }
+      a.label = input.value;
+      scheduleSave();
+      updatePromptPreview();
     });
 
-    const actions = document.createElement("div");
-    actions.className = "actions";
+    const size = document.createElement("span");
+    size.className = "meta";
+    size.textContent = formatSize(a.size);
+
+    li.append(thumb, id, input, size);
     if (kind === "sound") {
       const play = document.createElement("button");
       play.type = "button";
+      play.className = "icon";
       play.textContent = "▶";
       play.title = "聞いてみる";
+      play.setAttribute("aria-label", `${assetLabel(a)} を聞いてみる`);
       play.addEventListener("click", () => new Audio(a.dataUrl).play());
-      actions.append(play);
+      li.append(play);
     }
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.textContent = "使い方をコピー";
-    copy.addEventListener("click", () => copyText(assetSnippet(a), "asset"));
     const del = document.createElement("button");
     del.type = "button";
-    del.textContent = "削除";
+    del.className = "icon";
+    del.textContent = "🗑";
+    del.title = "削除";
+    del.setAttribute("aria-label", `${assetLabel(a)} を削除`);
     del.addEventListener("click", () => {
-      if (!confirm(`素材「${a.name}」を削除しますか？`)) return;
+      if (!confirm(`素材「${assetLabel(a)}」（${a.name}）を削除しますか？`)) return;
       draft.assets = draft.assets.filter((o) => o !== a);
       runState.changedSinceRun = true;
       renderAssets();
       scheduleSave();
     });
-    actions.append(copy, del);
-
-    li.append(thumb, info, actions);
+    li.append(del);
     list.append(li);
   }
   const total = draft.assets.reduce((n, a) => n + a.size, 0);
@@ -1308,18 +1332,20 @@ function assetNamesText() {
   const images = draft.assets.filter((a) => ASSET_TYPES[a.ext]?.kind === "image");
   const sounds = draft.assets.filter((a) => ASSET_TYPES[a.ext]?.kind === "sound");
   if (!images.length && !sounds.length) return "";
-  const lines = ["## 素材一覧（このゲームで使える自作の素材）", ""];
+  const lines = [
+    "## 素材一覧（このゲームで使える自作の素材）",
+    "",
+    "コードでは ID を使ってください。名前は、私が素材を呼ぶときの名前です。",
+  ];
   if (images.length) {
-    lines.push(
-      `- 画像: ${images.map((a) => a.name).join(", ")}（g.add.image({ x, y, name: "名前", w, h }) で使う）`,
-    );
+    lines.push("", '画像（g.add.image({ x, y, name: "ID", w, h }) で使う）:');
+    for (const a of images) lines.push(`- ${a.name}: ${assetLabel(a)}`);
   }
   if (sounds.length) {
-    lines.push(
-      `- 音: ${sounds.map((a) => a.name).join(", ")}（効果音は g.sound.play("名前")、BGM は g.music.play("名前")）`,
-    );
+    lines.push("", '音（効果音は g.sound.play("ID")、BGM は g.music.play("ID")）:');
+    for (const a of sounds) lines.push(`- ${a.name}: ${assetLabel(a)}`);
   }
-  lines.push("", "ここにない名前の画像や音は使わないでください。");
+  lines.push("", "ここにない ID の画像や音は使わないでください。");
   return lines.join("\n");
 }
 
@@ -1421,7 +1447,14 @@ function packageFiles() {
   files.push({
     name: "gg.json",
     data: JSON.stringify(
-      { format: 1, title: meta.title, author: draft.studentId, id: gameIdOf() },
+      {
+        format: 1,
+        title: meta.title,
+        author: draft.studentId,
+        id: gameIdOf(),
+        // 素材の ID と、部員が付けた名前
+        assetLabels: Object.fromEntries(draft.assets.map((a) => [a.name, assetLabel(a)])),
+      },
       null,
       2,
     ),
@@ -1531,6 +1564,12 @@ async function importZip(file) {
     try {
       const meta = JSON.parse(new TextDecoder().decode(metaFile.data));
       if (typeof meta.id === "string") gameId = meta.id;
+      const labels =
+        meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
+      for (const a of assets) {
+        if (typeof labels[a.name] === "string" && labels[a.name] !== a.name)
+          a.label = labels[a.name].slice(0, 30);
+      }
     } catch {
       // gg.json が読めなくても続ける
     }
