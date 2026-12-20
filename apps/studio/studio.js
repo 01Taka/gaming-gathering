@@ -212,7 +212,7 @@ async function recordRequest(req) {
 
 /** 改善案・できないことを送信待ちに入れて送る（同じものは二度送らない） */
 async function sendFeedback(list) {
-  if (!feedbackEnabledBySite() || list.length === 0) return;
+  if (!feedbackEnabledBySite()) return;
   try {
     const meta = readMeta(draft.code);
     const items = [];
