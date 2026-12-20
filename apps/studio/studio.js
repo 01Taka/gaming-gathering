@@ -1396,12 +1396,20 @@ async function setIdentity(value) {
   return true;
 }
 
+/** 入れ間違いに気づけるように、制作ページの中では学籍番号もいっしょに見せる */
+function identityLabel() {
+  return draft.studentId ? `${draft.memberId}（${draft.studentId}）` : draft.memberId;
+}
+
 function renderIdentity() {
   const ok = MEMBER_ID_RE.test(draft.memberId);
   const badge = $("student-badge");
-  badge.textContent = ok ? `メンバーID: ${draft.memberId}` : "⚠ 学籍番号が未入力";
+  badge.textContent = ok ? `メンバーID: ${identityLabel()}` : "⚠ 学籍番号が未入力";
   badge.classList.toggle("missing", !ok);
-  $("member-id").textContent = ok ? draft.memberId : "（まだありません）";
+  $("member-id").textContent = ok ? identityLabel() : "";
+  // 学籍番号がないあいだは、提出の欄を学籍番号の入力に変える（バックアップはできる）
+  $("submit-ready").hidden = !ok;
+  $("submit-need-id").hidden = ok;
   renderChecks();
   updatePromptPreview();
 }
@@ -1418,12 +1426,12 @@ function askStudentId() {
 }
 
 /** 入力中の学籍番号から、メンバーIDがどうなるかを見せる */
-async function previewMemberId() {
-  const input = $("student-dialog-input");
+async function previewMemberId(inputId = "student-dialog-input", outId = "student-dialog-preview") {
+  const input = $(inputId);
   const v = input.value;
   const r = await toMemberId(v);
   if (input.value !== v) return; // 入力が進んでいたら古い結果は出さない
-  const out = $("student-dialog-preview");
+  const out = $(outId);
   if (!v.trim()) out.textContent = "";
   else if (!r.memberId) out.textContent = "";
   else if (r.kind === "fallback")
@@ -1454,7 +1462,28 @@ function initStudentDialog() {
     previewMemberId();
   });
   $("student-dialog-later").addEventListener("click", () => dialog.close());
-  $("change-member").addEventListener("click", askStudentId);
+
+  // 「📦 保存・提出」の中の入力欄（学籍番号がまだないとき）
+  const subInput = $("submit-id-input");
+  const subError = $("submit-id-error");
+  $("submit-need-id").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = subInput.value.trim();
+    if (!v || !(await setIdentity(v))) {
+      subError.textContent = v
+        ? "使えない文字が入っています。学籍番号を半角の英字と数字で入れてください（例: A26123）"
+        : "学籍番号を入れてください。";
+      subError.hidden = false;
+      subInput.focus();
+      return;
+    }
+    subError.hidden = true;
+    toast(`メンバーIDは ${draft.memberId} です`);
+  });
+  subInput.addEventListener("input", () => {
+    subError.hidden = true;
+    previewMemberId("submit-id-input", "submit-id-preview");
+  });
 }
 
 /** 説明書の author を本人のメンバーIDにしたもの（AI が最初から正しい作者を書くように） */
@@ -1571,6 +1600,10 @@ function downloadSubmission() {
 }
 
 function openForm() {
+  if (!MEMBER_ID_RE.test(draft.memberId)) {
+    alert("提出するには、先に学籍番号を入れてください");
+    return;
+  }
   if (!site.repo) {
     alert("提出フォームの場所が設定されていません（管理者向け: config.js の repo）");
     return;

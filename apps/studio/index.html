@@ -98,42 +98,61 @@
         <!-- 保存・提出 -->
         <div class="panel" id="tab-submit" role="tabpanel">
           <h2>提出する</h2>
-          <div class="form-grid">
-            <span>メンバーID</span>
-            <div>
-              <code id="member-id"></code>
-              <button type="button" id="change-member">学籍番号を入れ直す</button>
-              <small
-                >作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。</small
-              >
+          <!-- 学籍番号がまだないときは、提出の代わりにこちらを出す -->
+          <form class="need-id" id="submit-need-id" hidden>
+            <p>
+              提出するには学籍番号が必要です。学籍番号から、作者として公開される「メンバーID」が自動で決まります（学籍番号そのものは公開されません）。
+            </p>
+            <div class="row">
+              <input
+                id="submit-id-input"
+                autocomplete="off"
+                placeholder="例: A26123"
+                aria-label="学籍番号"
+              />
+              <button type="submit" class="primary">決定</button>
             </div>
-            <label for="game-id">作品ID</label>
-            <div>
-              <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
-              <small id="game-id-note"></small>
-              <small>同じ作品IDで出し直すと上書きになります。</small>
+            <p class="member-preview" id="submit-id-preview" aria-live="polite"></p>
+            <p class="error" id="submit-id-error" hidden></p>
+          </form>
+          <div id="submit-ready">
+            <div class="form-grid">
+              <span>メンバーID</span>
+              <div>
+                <code id="member-id"></code>
+                <small
+                  >作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。（
+                  ）の中の学籍番号は、このページにだけ表示されます。間違っていたら右上から直せます。</small
+                >
+              </div>
+              <label for="game-id">作品ID</label>
+              <div>
+                <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
+                <small id="game-id-note"></small>
+                <small>同じ作品IDで出し直すと上書きになります。</small>
+              </div>
             </div>
+            <ul class="checks" id="checks"></ul>
+            <ol class="howto">
+              <li>
+                <button type="button" class="primary" id="download-zip">
+                  提出用ZIPをダウンロード
+                </button>
+              </li>
+              <li>
+                <button type="button" id="open-form">GitHub の提出フォームを開く</button>
+                <small>GitHub にログインしてから開きます。</small>
+              </li>
+              <li>
+                フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
+                数分で自動チェックの結果がコメントされます。
+              </li>
+            </ol>
+            <p class="note">
+              GitHub
+              アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
+            </p>
           </div>
-          <ul class="checks" id="checks"></ul>
-          <ol class="howto">
-            <li>
-              <button type="button" class="primary" id="download-zip">
-                提出用ZIPをダウンロード
-              </button>
-            </li>
-            <li>
-              <button type="button" id="open-form">GitHub の提出フォームを開く</button>
-              <small>GitHub にログインしてから開きます。</small>
-            </li>
-            <li>
-              フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
-              数分で自動チェックの結果がコメントされます。
-            </li>
-          </ol>
-          <p class="note">
-            GitHub
-            アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
-          </p>
 
           <h2>バックアップ</h2>
           <p class="note">
