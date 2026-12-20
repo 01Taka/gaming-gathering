@@ -1307,6 +1307,7 @@ async function syncLibraryFromCode(code) {
   const have = new Set(draft.library ?? []);
   const added = libraryIdsIn(code, lib).filter((id) => !have.has(id));
   const unknown = unknownLibraryIdsIn(code, lib);
+  renderUsable(); // 使われているかどうか（🗑 を出すか）が変わる
   if (added.length) {
     draft.library = [...have, ...added];
     scheduleSave();
@@ -1404,9 +1405,11 @@ function renderUsable() {
   list.textContent = "";
   const over = overrides();
   const usable = usableLibrary();
+  const used = new Set(libraryIdsIn(draft.code, lib));
   for (const a of usable) {
     const li = document.createElement("li");
     li.className = "asset";
+    li.dataset.id = a.id;
     const mine = over.get(a.id);
     li.append(thumbButton(a.kind, mine ? mine.dataUrl : libUrl(a), a.name));
     const name = document.createElement("span");
@@ -1419,6 +1422,24 @@ function renderUsable() {
       : GENRES[a.genre].label;
     li.append(name, meta);
     if (a.kind === "sound") li.append(playButton(mine ? mine.dataUrl : libUrl(a), a.name));
+    // コードでまだ使われていない素材は、取り込みをやめられる（使われている素材は外すと AI に伝わらなくなるので出さない）
+    if (!used.has(a.id)) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "icon danger";
+      del.textContent = "🗑";
+      del.title = "取り込みをやめる（コードではまだ使われていません）";
+      del.setAttribute("aria-label", `${a.name} の取り込みをやめる`);
+      del.addEventListener("click", () => {
+        draft.library = (draft.library ?? []).filter((id) => id !== a.id);
+        runState.changedSinceRun = true;
+        scheduleSave();
+        renderUsable();
+        updatePromptPreview();
+        toast(`「${a.name}」の取り込みをやめました`);
+      });
+      li.append(del);
+    }
     list.append(li);
   }
   // 新しく追加した自分の素材（枠）
