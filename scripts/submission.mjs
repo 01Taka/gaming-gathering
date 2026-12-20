@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
 
-import { checkPackage, GAME_ID_RE, LIMITS, readMeta, STUDENT_ID_RE } from "../apps/studio/rules.js";
+import { MEMBER_ID_RE } from "../apps/studio/member-id.js";
+import { checkPackage, GAME_ID_RE, LIMITS, readMeta } from "../apps/studio/rules.js";
 import { readZip } from "../apps/studio/zip.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,10 +81,14 @@ function failMessage(errors, warnings = []) {
 
 async function main() {
   const fields = parseForm(issue.body);
-  const studentId = (fields["学籍番号"] ?? "").trim();
+  // 公開されるので学籍番号ではなくメンバーID（制作ページが学籍番号から自動で決めたもの）を使う
+  const memberId = (fields["メンバーID"] ?? "").trim().toLowerCase();
   const formGameId = (fields["作品ID"] ?? "").trim();
   const errors = [];
-  if (!STUDENT_ID_RE.test(studentId)) errors.push("学籍番号は半角英数字で書いてください");
+  if (!MEMBER_ID_RE.test(memberId))
+    errors.push(
+      "メンバーIDが正しくありません。制作ページの「📦 保存・提出」にあるメンバーID（例: 2026-maple-otter）を書いてください（学籍番号は書かないでください）",
+    );
   if (formGameId && !GAME_ID_RE.test(formGameId))
     errors.push("作品IDは半角の小文字・数字・- で2〜30文字にしてください");
   if (errors.length) return comment(failMessage(errors));
@@ -110,8 +115,8 @@ async function main() {
     }
   }
   const meta = readMeta(result.code ?? "");
-  if (meta.author && meta.author !== studentId) {
-    result.warnings.push(`game.js の author（${meta.author}）が学籍番号と違います`);
+  if (meta.author && meta.author !== memberId) {
+    result.warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
   }
   // 作品IDは game.js の id（AIが決めたもの）を優先し、なければフォームの値を使う
   const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
@@ -128,7 +133,7 @@ async function main() {
 
   // 年は提出した日の日本時間の年
   const year = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
-  const folder = `games/${year}/${studentId}/${gameId}`;
+  const folder = `games/${year}/${memberId}/${gameId}`;
   const dir = join(root, folder);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "assets"), { recursive: true });
@@ -136,7 +141,7 @@ async function main() {
   for (const a of result.assets) writeFileSync(join(dir, "assets", `${a.name}.${a.ext}`), a.data);
   if (result.assets.length === 0) rmSync(join(dir, "assets"), { recursive: true });
 
-  const branch = `submission/${studentId}/${gameId}`;
+  const branch = `submission/${memberId}/${gameId}`;
   git("config", "user.name", "github-actions[bot]");
   git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
   git("checkout", "-B", branch);
@@ -147,7 +152,7 @@ async function main() {
   git(
     "commit",
     "-m",
-    `作品の提出: ${meta.title || gameId}（${studentId}）`,
+    `作品の提出: ${meta.title || gameId}（${memberId}）`,
     "-m",
     `Issue #${issue.number}`,
   );
@@ -158,7 +163,7 @@ async function main() {
     "GET",
     `/repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`,
   );
-  const title = `作品の提出: ${meta.title || gameId}（${studentId}）`;
+  const title = `作品の提出: ${meta.title || gameId}（${memberId}）`;
   const body = [
     `#${issue.number} からの自動提出です。`,
     "",

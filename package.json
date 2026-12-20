@@ -7,6 +7,7 @@
     "dev": "npm run gg:build && vite preview --outDir dist/site --open /studio/",
     "build": "tsc -b && npm run gg:build",
     "lint": "eslint .",
+    "test": "node tests/member-id.test.mjs",
     "format": "prettier --write .",
     "gg:engine": "vite build --config packages/engine/vite.config.ts",
     "gg:build": "npm run gg:engine && node scripts/assemble-gg.mjs"

@@ -6,7 +6,6 @@ import {
   GAME_ID_RE,
   LIMITS,
   readMeta,
-  STUDENT_ID_RE,
   checkPackage,
   parseRequest,
   parseNotes,
@@ -23,6 +22,7 @@ import {
   setSetting,
 } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
+import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { assetMode, buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
@@ -37,7 +37,8 @@ let draft = {
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
-  studentId: "",
+  studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
+  memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
 };
 
 /** このブラウザに保存されている作品（一覧の表示用） */
@@ -256,7 +257,8 @@ async function sendFeedback(list) {
           kind: o.kind,
           gameId: gameIdOf(),
           title: meta.title,
-          studentId: draft.studentId,
+          // 送り先は非公開のスプレッドシート。連絡できるように学籍番号を送る
+          studentId: draft.studentId || draft.memberId,
           ver: o.ver,
           text: o.text,
         }),
@@ -279,7 +281,7 @@ function requestText(req) {
   const meta = readMeta(draft.code);
   return [
     "【機能の相談】",
-    `学籍番号: ${draft.studentId || "(未入力)"}`,
+    `メンバーID: ${draft.memberId || "(未入力)"}`,
     `作品: ${meta.title || "(なし)"}（${gameIdOf() || "作品IDなし"}）`,
     "",
     req.raw,
@@ -294,7 +296,7 @@ function openRequestForm(req) {
   const params = new URLSearchParams({
     template: "request-feature.yml",
     title: `[相談] ${req.summary || "できないこと"}`,
-    "student-id": draft.studentId,
+    "member-id": draft.memberId,
     "game-id": gameIdOf(),
     student: req.student.slice(0, 2000),
     developer: req.developer.slice(0, 4000),
@@ -882,6 +884,7 @@ async function openProject(p) {
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
     studentId: draft.studentId,
+    memberId: draft.memberId,
   };
   runState.playSeq = null;
   codeEl.value = draft.code;
@@ -1375,17 +1378,30 @@ function assetNamesText() {
 
 // ---------------- 説明書 ----------------
 
-// ---------------- 学籍番号 ----------------
+// ---------------- 学籍番号とメンバーID ----------------
 
-/** 学籍番号を変える（ブラウザに保存し、提出欄・右上の表示・説明書にも反映する） */
-function setStudentId(value, { fromField = false } = {}) {
-  draft.studentId = String(value ?? "").trim();
-  if (!fromField) $("student-id").value = draft.studentId;
-  setSetting("studentId", draft.studentId).catch(() => {});
-  const ok = STUDENT_ID_RE.test(draft.studentId);
+/**
+ * 学籍番号（またはメンバーID）を入れる。メンバーIDを計算してブラウザに保存し、
+ * 提出欄・右上の表示・説明書の author に反映する。
+ * @returns {Promise<boolean>} 使えるメンバーIDになったら true
+ */
+async function setIdentity(value) {
+  const r = await toMemberId(value);
+  if (!r.memberId) return false;
+  draft.studentId = r.studentId;
+  draft.memberId = r.memberId;
+  await setSetting("studentId", draft.studentId).catch(() => {});
+  await setSetting("memberId", draft.memberId).catch(() => {});
+  renderIdentity();
+  return true;
+}
+
+function renderIdentity() {
+  const ok = MEMBER_ID_RE.test(draft.memberId);
   const badge = $("student-badge");
-  badge.textContent = ok ? `学籍番号: ${draft.studentId}` : "⚠ 学籍番号が未入力";
+  badge.textContent = ok ? `メンバーID: ${draft.memberId}` : "⚠ 学籍番号が未入力";
   badge.classList.toggle("missing", !ok);
+  $("member-id").textContent = ok ? draft.memberId : "（まだありません）";
   renderChecks();
   updatePromptPreview();
 }
@@ -1394,40 +1410,59 @@ function setStudentId(value, { fromField = false } = {}) {
 function askStudentId() {
   const dialog = $("student-dialog");
   const input = $("student-dialog-input");
-  input.value = draft.studentId;
+  input.value = draft.studentId || draft.memberId; // メンバーIDを直接入れた人はそれを出す
   $("student-dialog-error").hidden = true;
+  previewMemberId();
   dialog.showModal();
   input.focus();
+}
+
+/** 入力中の学籍番号から、メンバーIDがどうなるかを見せる */
+async function previewMemberId() {
+  const input = $("student-dialog-input");
+  const v = input.value;
+  const r = await toMemberId(v);
+  if (input.value !== v) return; // 入力が進んでいたら古い結果は出さない
+  const out = $("student-dialog-preview");
+  if (!v.trim()) out.textContent = "";
+  else if (!r.memberId) out.textContent = "";
+  else if (r.kind === "fallback")
+    out.textContent = `メンバーID: ${r.memberId}（いつもと違う形の学籍番号なので、別の作り方で決めました）`;
+  else out.textContent = `メンバーID: ${r.memberId}`;
 }
 
 function initStudentDialog() {
   const dialog = $("student-dialog");
   const input = $("student-dialog-input");
   const error = $("student-dialog-error");
-  $("student-form").addEventListener("submit", (e) => {
+  $("student-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
     const v = input.value.trim();
-    if (!STUDENT_ID_RE.test(v)) {
-      e.preventDefault();
+    if (!v || !(await setIdentity(v))) {
       error.textContent = v
-        ? "半角の英字と数字だけで、4〜20文字にしてください（例: s1234567）"
+        ? "使えない文字が入っています。学籍番号を半角の英字と数字で入れてください（例: A26123）"
         : "学籍番号を入れてください。今入れないときは「あとで入力する」を押します。";
       error.hidden = false;
       input.focus();
       return;
     }
-    setStudentId(v);
-    toast("学籍番号を保存しました");
+    dialog.close();
+    toast(`メンバーIDは ${draft.memberId} です`);
   });
-  input.addEventListener("input", () => (error.hidden = true));
+  input.addEventListener("input", () => {
+    error.hidden = true;
+    previewMemberId();
+  });
   $("student-dialog-later").addEventListener("click", () => dialog.close());
+  $("change-member").addEventListener("click", askStudentId);
 }
 
-/** 説明書の author を本人の学籍番号にしたもの（AI が最初から正しい作者を書くように） */
+/** 説明書の author を本人のメンバーIDにしたもの（AI が最初から正しい作者を書くように） */
 function personalGuide() {
-  if (!STUDENT_ID_RE.test(draft.studentId)) return guideText;
+  if (!MEMBER_ID_RE.test(draft.memberId)) return guideText;
   return guideText.replace(
-    /author:\s*"s0000000",.*$/m,
-    `author: "${draft.studentId}", // 作者の学籍番号（このまま使う）`,
+    /author:\s*"your-member-id",.*$/m,
+    `author: "${draft.memberId}", // 作者のメンバーID（このまま使う）`,
   );
 }
 
@@ -1474,7 +1509,7 @@ function packageFiles() {
       {
         format: 1,
         title: meta.title,
-        author: draft.studentId,
+        author: draft.memberId,
         id: gameIdOf(),
         // 素材の ID と、部員が付けた名前
         assetLabels: Object.fromEntries(draft.assets.map((a) => [a.name, assetLabel(a)])),
@@ -1500,10 +1535,10 @@ function renderChecks() {
   else if (runState.ok === false) add("ng", "最後の実行でエラーが出ています");
   else add("warn", "変更してからまだ実行していません（提出前に一度遊んでみてください）");
 
-  if (!STUDENT_ID_RE.test(draft.studentId)) add("ng", "学籍番号を入れてください（半角英数字）");
-  else if (meta.author && meta.author !== draft.studentId) {
-    add("warn", `コードの author（${meta.author}）が学籍番号と違います`);
-  } else add("ok", "学籍番号");
+  if (!MEMBER_ID_RE.test(draft.memberId)) add("ng", "学籍番号を入れてください（右上のボタンから）");
+  else if (meta.author && meta.author !== draft.memberId) {
+    add("warn", `コードの author（${meta.author}）がメンバーID（${draft.memberId}）と違います`);
+  } else add("ok", `メンバーID: ${draft.memberId}`);
 
   syncGameIdField();
   const gameId = gameIdOf();
@@ -1532,7 +1567,7 @@ function downloadSubmission() {
     alert("提出の前に直すところがあります:\n" + blocking.map((i) => "・" + i.text).join("\n"));
     return;
   }
-  download(`${draft.studentId}-${gameIdOf()}.zip`, makeZip(packageFiles()), "application/zip");
+  download(`${draft.memberId}-${gameIdOf()}.zip`, makeZip(packageFiles()), "application/zip");
 }
 
 function openForm() {
@@ -1544,7 +1579,7 @@ function openForm() {
   const params = new URLSearchParams({
     template: "submit-game.yml",
     title: `[提出] ${meta.title || gameIdOf() || "作品"}`,
-    "student-id": draft.studentId,
+    "member-id": draft.memberId,
     "game-id": gameIdOf(),
   });
   window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
@@ -1621,6 +1656,9 @@ async function init() {
 
   projects = await listProjects().catch(() => []); // 古い下書きの引っ越しもここでする
   draft.studentId = (await getSetting("studentId").catch(() => "")) || "";
+  draft.memberId = (await getSetting("memberId").catch(() => "")) || "";
+  // 前の版で学籍番号だけを保存していた人は、ここでメンバーIDを作る
+  if (!draft.memberId && draft.studentId) await setIdentity(draft.studentId);
   const sendOn = (await getSetting("sendFeedback").catch(() => undefined)) !== false;
   $("send-feedback").checked = sendOn;
   $("send-feedback-row").hidden = !feedbackEnabledBySite();
@@ -1629,14 +1667,14 @@ async function init() {
     if (e.target.checked) flush().catch(() => {});
   });
   flush().catch(() => {}); // 前に送れなかったものを送る
-  setStudentId(draft.studentId);
+  renderIdentity();
   const last = await getSetting("lastProject").catch(() => undefined);
   const start = projects.find((p) => p.key === last) ?? projects[0];
   if (start) await openProject(start);
   else await createProject();
   showTab(projects.length > 1 ? "projects" : "prompt");
   loadGuide();
-  if (!STUDENT_ID_RE.test(draft.studentId)) askStudentId();
+  if (!MEMBER_ID_RE.test(draft.memberId)) askStudentId();
 
   codeEl.addEventListener("input", () => {
     draft.code = codeEl.value;
@@ -1767,9 +1805,6 @@ async function init() {
     addFiles([...e.dataTransfer.files]);
   });
 
-  $("student-id").addEventListener("input", (e) =>
-    setStudentId(e.target.value, { fromField: true }),
-  );
   $("student-badge").addEventListener("click", () => askStudentId());
   $("game-id").addEventListener("input", (e) => {
     if (e.target.readOnly) return;

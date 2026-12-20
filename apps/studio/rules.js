@@ -15,7 +15,6 @@ export const ASSET_TYPES = {
 
 /** 素材の名前（コードの中で使う名前）。半角の小文字・数字・_ - だけ */
 export const ASSET_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-export const STUDENT_ID_RE = /^[A-Za-z0-9]{4,20}$/;
 export const GAME_ID_RE = /^[a-z0-9][a-z0-9-]{1,29}$/;
 
 // 大きさの上限（仮の値。文化祭PCでの読み込み時間を見て調整する）
