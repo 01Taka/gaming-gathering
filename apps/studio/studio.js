@@ -25,6 +25,7 @@ import {
   setSetting,
 } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
+import { buildPrompt, PURPOSES, purposeById } from "./prompts.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
 const $ = (id) => document.getElementById(id);
@@ -35,7 +36,9 @@ let draft = {
   code: "",
   assets: [], // { name, ext, size, dataUrl }
   gameId: "", // コードに id がないときだけ使う作品ID
-  requests: [], // AI の「できない」答え（#GG-REQUEST）の開発者向けの部分 { text, ver, at }
+  requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, at }
+  purpose: "", // 「AIに頼む」で選んでいる状況
+  prompts: {}, // 「AIに頼む」の入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
   studentId: "",
 };
 
@@ -43,7 +46,16 @@ let draft = {
 let projects = [];
 
 /** 最後の実行の様子 */
-const runState = { frame: null, ok: null, changedSinceRun: true, error: null, timer: 0 };
+const runState = {
+  frame: null,
+  ok: null,
+  changedSinceRun: true,
+  error: null,
+  timer: 0,
+  code: "", // 今プレイ画面で動かしているコード
+  playSeq: null, // 古い版を試しに遊んでいるときは、その履歴の番号（最新なら null）
+  snapshotFor: "", // 画面の状態をどこに使うか（"bug" なら「ゲームがバグった」の欄に入れる）
+};
 
 // ---------------- 共通 ----------------
 
@@ -105,9 +117,9 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, assets, gameId, requests } = draft;
+    const { key, code, assets, gameId, requests, purpose, prompts } = draft;
     if (!key) return;
-    await saveProject({ key, code, assets, gameId, requests });
+    await saveProject({ key, code, assets, gameId, requests, purpose, prompts });
     $("save-status").textContent = "このブラウザに保存しました";
     projects = await listProjects();
     renderProjects();
@@ -137,6 +149,18 @@ function showTab(name) {
     panel.hidden = panel.id !== `tab-${name}`;
   }
   if (name === "submit") renderChecks();
+  if (name === "prompt") renderPrompt();
+}
+
+/** 右側の表示（メッセージ｜ゲーム｜コード）を切り替える */
+function showView(name) {
+  for (const btn of document.querySelectorAll("[data-view]")) {
+    btn.setAttribute("aria-selected", String(btn.dataset.view === name));
+  }
+  for (const view of document.querySelectorAll(".view")) {
+    view.hidden = view.id !== `view-${name}`;
+  }
+  if (name === "message") $("message-dot").hidden = true;
 }
 
 // ---------------- コード欄 ----------------
@@ -171,7 +195,7 @@ function extractCode(text) {
 }
 
 function gotoLine(line) {
-  showTab("code");
+  showView("code");
   const lines = codeEl.value.split("\n");
   let start = 0;
   for (let i = 0; i < line - 1 && i < lines.length; i++) start += lines[i].length + 1;
@@ -191,7 +215,8 @@ function showRequest(req) {
   hideError();
   $("request-student").textContent = req.student || req.raw;
   $("request-box").hidden = false;
-  showTab("code");
+  $("message-empty").hidden = true;
+  showView("message");
   recordRequest(req);
 }
 
@@ -201,7 +226,12 @@ async function recordRequest(req) {
   if (!text) return;
   const key = text.replace(/\s+/g, " ");
   if (!draft.requests.some((r) => r.text.replace(/\s+/g, " ") === key)) {
-    draft.requests.push({ text, ver: readMeta(draft.code).ver, at: Date.now() });
+    draft.requests.push({
+      text,
+      summary: req.summary,
+      ver: readMeta(draft.code).ver,
+      at: Date.now(),
+    });
     scheduleSave();
     renderIdeas();
   }
@@ -237,6 +267,8 @@ async function sendFeedback(list) {
 
 function hideRequest() {
   $("request-box").hidden = true;
+  $("message-empty").hidden = false;
+  $("message-dot").hidden = true;
 }
 
 function requestText(req) {
@@ -293,36 +325,60 @@ async function refreshHistory() {
   } catch {
     historyItems = [];
   }
-  const select = $("history-select");
+  const select = $("play-version");
+  const keep = runState.playSeq;
   select.textContent = "";
-  if (historyItems.length === 0) {
-    const opt = document.createElement("option");
-    opt.textContent = "（実行するとここに残ります）";
-    opt.value = "";
-    select.append(opt);
-  }
+  const latest = document.createElement("option");
+  latest.value = "";
+  const curVer = readMeta(draft.code).ver;
+  latest.textContent = `最新${curVer !== null ? `（ver ${curVer}）` : ""}`;
+  select.append(latest);
   for (const h of historyItems) {
+    if (h.code === draft.code) continue; // 最新と同じものは「最新」として出す
     const opt = document.createElement("option");
     opt.value = String(h.seq);
-    const time = new Date(h.savedAt).toLocaleString("ja-JP", {
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const mark = brokenVersion(h)
-      ? "⚠ バグあり　"
-      : h.notes?.bugfixOf !== null && h.notes?.bugfixOf !== undefined
-        ? "🔧 "
-        : "";
-    opt.textContent = `${mark}${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+    opt.textContent = versionLabel(h);
     if (brokenVersion(h)) opt.className = "broken";
     select.append(opt);
   }
-  $("history-restore").disabled = historyItems.length === 0;
-  $("history-resume").disabled = historyItems.length === 0;
-  renderHistoryNotes();
+  select.value = keep !== null && historyItems.some((h) => h.seq === keep) ? String(keep) : "";
+  if (select.value === "") runState.playSeq = null;
+  renderPlayBanner();
   renderIdeas();
+  if (draft.purpose === "revert") renderPurposeForm();
+}
+
+/** バージョン一覧に出す名前（⚠ バグあり・🔧 バグを直した版の印つき） */
+function versionLabel(h) {
+  const time = new Date(h.savedAt).toLocaleString("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const mark = brokenVersion(h)
+    ? "⚠ バグあり　"
+    : h.notes?.bugfixOf !== null && h.notes?.bugfixOf !== undefined
+      ? "🔧 "
+      : "";
+  return `${mark}${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+}
+
+/** 古い版を試しに遊んでいるときの帯 */
+function renderPlayBanner() {
+  const h = playingHistory();
+  $("play-banner").hidden = !h;
+  if (!h) return;
+  const cur = readMeta(draft.code).ver;
+  $("play-banner-text").textContent =
+    `ver ${h.ver ?? "なし"} を試しに遊んでいます（最新は ver ${cur ?? "なし"}）。作品のコードは最新のままです。`;
+  renderHistoryNotes();
+}
+
+function playingHistory() {
+  return runState.playSeq === null
+    ? undefined
+    : historyItems.find((h) => h.seq === runState.playSeq);
 }
 
 /** 後のバージョンのメモで「この ver のバグを直した」と書かれていれば、その修正の内容を返す */
@@ -339,7 +395,7 @@ function brokenVersion(h) {
 /** 選んでいるバージョンのメモ（変更点・バグ修正）を見せる */
 function renderHistoryNotes() {
   const box = $("history-notes");
-  const h = selectedHistory();
+  const h = playingHistory();
   box.textContent = "";
   const notes = h?.notes;
   const broken = h ? brokenVersion(h) : "";
@@ -448,35 +504,208 @@ async function rememberVersion() {
   }
 }
 
-function selectedHistory() {
-  const seq = Number($("history-select").value);
-  return historyItems.find((h) => h.seq === seq);
+// ---------------- AIに頼む（プロンプトエディタ） ----------------
+
+/** いちばん大きい ver + 1（前の版に戻って作るときも、ver が重ならないように） */
+function nextVer() {
+  const vers = historyItems.map((h) => h.ver).filter((v) => typeof v === "number");
+  const cur = readMeta(draft.code).ver;
+  if (typeof cur === "number") vers.push(cur);
+  return vers.length ? Math.max(...vers) + 1 : 1;
 }
 
-function resumeText(h) {
-  const next = h.ver !== null ? h.ver + 1 : 2;
-  // 説明書の最後の「準備OKと返事して」の行は、再開用の指示とぶつかるので外す
-  const guide = personalGuide()
-    .split("\n")
-    .filter((line) => !line.startsWith("ここまでが説明書です"))
-    .join("\n")
-    .trimEnd();
-  return [
-    guide,
-    "",
-    "ここまでが説明書です。",
-    "",
-    "---",
-    "",
-    `## ここから再開してください（ver ${h.ver ?? "?"}）`,
-    "",
-    `下の game.js（ver ${h.ver ?? "?"}）から作業を再開します。まず内容を確認して「ver ${h.ver ?? "?"} から再開します。どう直しますか？」とだけ返事してください。次に game.js を出力するときは ver を ${next} にしてください。`,
-    "",
-    "```js",
-    h.code.trimEnd(),
-    "```",
-    ...(assetNamesText() ? ["", assetNamesText()] : []),
-  ].join("\n");
+function currentPurpose() {
+  if (draft.purpose) return purposeById(draft.purpose);
+  return purposeById(draft.code.trim() ? "bug" : "new");
+}
+
+function promptValues(id) {
+  draft.prompts ??= {};
+  draft.prompts[id] ??= {};
+  return draft.prompts[id];
+}
+
+function setPromptValue(id, key, value) {
+  promptValues(id)[key] = value;
+  scheduleSave();
+  updatePromptPreview();
+}
+
+function selectPurpose(id) {
+  draft.purpose = id;
+  scheduleSave();
+  renderPrompt();
+}
+
+function renderPrompt() {
+  const list = $("purpose-list");
+  const current = currentPurpose();
+  list.textContent = "";
+  for (const p of PURPOSES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "purpose";
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", String(p.id === current.id));
+    btn.dataset.purpose = p.id;
+    const label = document.createElement("strong");
+    label.textContent = p.label;
+    const hint = document.createElement("small");
+    hint.textContent = p.hint;
+    btn.append(label, hint);
+    btn.addEventListener("click", () => selectPurpose(p.id));
+    list.append(btn);
+  }
+  renderPurposeForm();
+}
+
+function renderPurposeForm() {
+  const purpose = currentPurpose();
+  const values = promptValues(purpose.id);
+  const form = $("purpose-form");
+  form.textContent = "";
+  for (const f of purpose.fields) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    const label = document.createElement("label");
+    label.textContent = f.label + (f.required ? "" : "");
+    const id = `pf-${purpose.id}-${f.key}`;
+    label.htmlFor = id;
+    wrap.append(label);
+
+    if (f.type === "version") {
+      const select = document.createElement("select");
+      select.id = id;
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = historyItems.length ? "選んでください" : "（まだバージョンがありません）";
+      select.append(blank);
+      for (const h of historyItems) {
+        const opt = document.createElement("option");
+        opt.value = String(h.seq);
+        opt.textContent = versionLabel(h);
+        select.append(opt);
+      }
+      select.value = historyItems.some((h) => String(h.seq) === values[f.key]) ? values[f.key] : "";
+      const warn = document.createElement("p");
+      warn.className = "field-warn";
+      const check = () => {
+        const chosen = historyItems.find((h) => String(h.seq) === select.value);
+        const playing = playingHistory();
+        const msgs = [];
+        if (chosen && brokenVersion(chosen))
+          msgs.push(`⚠ この版にはバグがあります（${brokenVersion(chosen)}）。`);
+        if (chosen && playing && playing.seq !== chosen.seq) {
+          msgs.push(
+            `⚠ 今プレイ画面で遊んでいるのは ver ${playing.ver ?? "なし"} です。戻る版（ver ${chosen.ver ?? "なし"}）と違います。どちらに戻るか確かめてください。`,
+          );
+        }
+        warn.textContent = msgs.join(" ");
+        warn.hidden = msgs.length === 0;
+      };
+      select.addEventListener("change", () => {
+        setPromptValue(purpose.id, f.key, select.value);
+        check();
+      });
+      check();
+      const tip = document.createElement("small");
+      tip.textContent =
+        "どの版がよかったか分からないときは、右上の「遊ぶ版」で試しに遊んで確かめられます。";
+      wrap.append(select, warn, tip);
+    } else if (f.type === "snapshot") {
+      const row = document.createElement("div");
+      row.className = "row";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "今の画面の状態を取り込む";
+      btn.addEventListener("click", () => {
+        if (!runState.frame) {
+          toast("先にゲームを動かして、おかしな場面で押してください");
+          return;
+        }
+        runState.snapshotFor = "bug";
+        runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
+      });
+      const state = document.createElement("small");
+      const has = String(values[f.key] ?? "").trim();
+      state.textContent = has
+        ? "取り込み済み（もう一度押すと取り込み直します）"
+        : "ゲームを動かして、おかしな場面になったら押します。何が・どこにあるかがAIに伝わります。";
+      row.append(btn);
+      if (has) {
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.textContent = "消す";
+        clear.addEventListener("click", () => {
+          setPromptValue(purpose.id, f.key, "");
+          renderPurposeForm();
+        });
+        row.append(clear);
+      }
+      wrap.append(row, state);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.id = id;
+      ta.rows = 4;
+      ta.placeholder = f.placeholder ?? "";
+      ta.value = values[f.key] ?? "";
+      ta.addEventListener("input", () => setPromptValue(purpose.id, f.key, ta.value));
+      wrap.append(ta);
+    }
+    form.append(wrap);
+  }
+  $("prompt-next").textContent = purpose.next;
+  updatePromptPreview();
+}
+
+function promptResult() {
+  const purpose = currentPurpose();
+  const values = promptValues(purpose.id);
+  const revert = historyItems.find((h) => String(h.seq) === values.ver);
+  return buildPrompt(purpose.id, {
+    values,
+    guide: personalGuide(),
+    assetsText: assetNamesText(),
+    code: draft.code,
+    ver: readMeta(draft.code).ver,
+    nextVer: nextVer(),
+    history: [...historyItems].reverse(),
+    requests: draft.requests ?? [],
+    revertTo: revert ? { ver: revert.ver, code: revert.code } : undefined,
+  });
+}
+
+/** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */
+const PROMPT_WARN_CHARS = 30000;
+
+function updatePromptPreview() {
+  if (!$("prompt-preview")) return;
+  const { text } = promptResult();
+  $("prompt-preview").textContent = text;
+  const len = text.length;
+  $("prompt-length").textContent =
+    len > PROMPT_WARN_CHARS
+      ? `約 ${len.toLocaleString()} 文字（長いので、貼れないときは部員に相談してください）`
+      : `約 ${len.toLocaleString()} 文字`;
+  $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
+}
+
+function copyPrompt() {
+  if (!guideText) {
+    toast("説明書を読み込み中です。少し待ってからもう一度押してください");
+    return;
+  }
+  const { text, missing, problems } = promptResult();
+  if (problems.length) {
+    alert(problems.join("\n"));
+    return;
+  }
+  if (missing.length) {
+    toast(`「${missing[0]}」を書いてください`);
+    $("purpose-form").querySelector("textarea, select")?.focus();
+    return;
+  }
+  copyText(text);
 }
 
 // ---------------- 作品一覧 ----------------
@@ -522,13 +751,13 @@ function renderProjects() {
     if (!current) openBtn.classList.add("primary");
     const open = async () => {
       if (!current) await openProject(p);
-      showTab("code");
+      showTab("prompt");
     };
     openBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       open();
     });
-    // カードのどこを押しても開く（編集中の作品ならコードに移動する）
+    // カードのどこを押しても開く（編集中の作品なら「AIに頼む」に移動する）
     li.addEventListener("click", open);
     const del = document.createElement("button");
     del.type = "button";
@@ -555,8 +784,11 @@ async function openProject(p) {
     assets: p.assets ?? [],
     gameId: p.gameId ?? "",
     requests: p.requests ?? [],
+    purpose: p.purpose ?? "",
+    prompts: p.prompts ?? {},
     studentId: draft.studentId,
   };
+  runState.playSeq = null;
   codeEl.value = draft.code;
   runState.changedSinceRun = true;
   runState.ok = null;
@@ -565,6 +797,7 @@ async function openProject(p) {
   renderAssets();
   refreshHistory();
   renderProjects();
+  renderPrompt();
   setSetting("lastProject", p.key).catch(() => {});
 }
 
@@ -695,18 +928,22 @@ function stopGame() {
 }
 
 function runGame() {
-  const req = parseRequest(draft.code);
+  const old = playingHistory();
+  const code = old ? old.code : draft.code;
+  const req = parseRequest(code);
   if (req) {
     showRequest(req);
     return;
   }
   hideRequest();
-  rememberVersion();
+  if (!old) rememberVersion();
+  runState.code = code;
   stopGame();
   hideError();
   runState.ok = null;
   runState.changedSinceRun = false;
   $("stage").querySelector(".stage-empty")?.remove();
+  showView("game");
 
   const frame = document.createElement("iframe");
   // allow-same-origin を付けないので、ゲームのコードは制作ページの下書きなどに触れない
@@ -741,7 +978,7 @@ window.addEventListener("message", (e) => {
       {
         source: "gg-studio",
         type: "run",
-        code: draft.code,
+        code: runState.code,
         assets,
         debug: debugMode(),
       },
@@ -754,9 +991,13 @@ window.addEventListener("message", (e) => {
   if (msg.type === "snapshot") {
     if (!msg.data || msg.data.phase === "title" || msg.data.phase === "countdown") {
       toast("ゲームが始まってから押してください");
-    } else {
-      copyText(snapshotText(msg.data));
+    } else if (runState.snapshotFor === "bug") {
+      const ver = readMeta(runState.code).ver;
+      setPromptValue("bug", "snapshot", snapshotBody(msg.data, ver));
+      renderPurposeForm();
+      toast("画面の状態を取り込みました");
     }
+    runState.snapshotFor = "";
     return;
   }
   if (msg.type === "ready") {
@@ -784,15 +1025,12 @@ const PHASE_NAMES = {
 };
 
 /** 画面の状態を、AIに貼れる文章にする */
-function snapshotText(data) {
+function snapshotBody(data, ver) {
   const objects = (data.objects || []).slice(0, 60);
   const lines = [
-    `ゲームを動かしている途中の画面の状態です（開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）。`,
-    "これを手がかりに、下の「困っていること」の原因を考えて、直した game.js の全文を出力してください。",
+    `## おかしな場面の画面の状態（ver ${ver ?? "?"}、開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
     "",
-    "困っていること: （ここに書いてください）",
-    "",
-    "## 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
+    "### 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
     "当たり判定は、下の「当たり判定」の形と大きさです（hitbox で変えられます）。",
   ];
   for (const o of objects) {
@@ -805,7 +1043,7 @@ function snapshotText(data) {
     lines.push(`…ほか ${data.objects.length - objects.length} 個`);
   }
   const notes = objects.flatMap((o) => o.notes.map((n) => `- #${o.no} ${o.label}: ${n}`));
-  lines.push("", "## 自動で気づいたこと", ...(notes.length ? notes : ["- 特になし"]));
+  lines.push("", "### 自動で気づいたこと", ...(notes.length ? notes : ["- 特になし"]));
   return lines.join("\n");
 }
 
@@ -818,7 +1056,7 @@ function showError(err) {
   $("error-message").textContent = err.message;
   $("goto-line").hidden = !err.line;
   $("error-box").hidden = false;
-  showTab("code");
+  showTab("prompt");
 }
 
 function hideError() {
@@ -834,9 +1072,16 @@ function errorTextForAi() {
     "",
     `エラー: ${err.message}`,
   ];
+  const ver = readMeta(runState.code || draft.code).ver;
+  if (ver !== null)
+    lines.splice(
+      1,
+      0,
+      `（ver ${ver} の game.js です。次に出力するときは ver を ${nextVer()} にしてください）`,
+    );
   if (err.line) {
     lines.push(`場所: ${err.line} 行目`);
-    const text = draft.code.split("\n")[err.line - 1];
+    const text = (runState.code || draft.code).split("\n")[err.line - 1];
     if (text !== undefined) lines.push(`その行: ${text.trim()}`);
   }
   return lines.join("\n");
@@ -1008,8 +1253,8 @@ function setStudentId(value, { fromField = false } = {}) {
   const badge = $("student-badge");
   badge.textContent = ok ? `学籍番号: ${draft.studentId}` : "⚠ 学籍番号が未入力";
   badge.classList.toggle("missing", !ok);
-  if (guideText) $("guide-text").textContent = personalGuide();
   renderChecks();
+  updatePromptPreview();
 }
 
 /** 学籍番号を聞く画面を出す */
@@ -1058,10 +1303,10 @@ async function loadGuide() {
   try {
     const res = await fetch("guide.md");
     guideText = await res.text();
-    $("guide-text").textContent = personalGuide();
   } catch {
-    $("guide-text").textContent = "説明書を読み込めませんでした。ページを再読み込みしてください。";
+    toast("説明書を読み込めませんでした。ページを再読み込みしてください。");
   }
+  updatePromptPreview();
 }
 
 // ---------------- 提出・バックアップ ----------------
@@ -1212,7 +1457,7 @@ async function importZip(file) {
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
-  showTab("code");
+  showTab("prompt");
   runGame();
 }
 
@@ -1223,6 +1468,10 @@ async function init() {
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
   }
+  for (const btn of document.querySelectorAll("[data-view]")) {
+    btn.addEventListener("click", () => showView(btn.dataset.view));
+  }
+  showView("game");
 
   projects = await listProjects().catch(() => []); // 古い下書きの引っ越しもここでする
   draft.studentId = (await getSetting("studentId").catch(() => "")) || "";
@@ -1239,7 +1488,7 @@ async function init() {
   const start = projects.find((p) => p.key === last) ?? projects[0];
   if (start) await openProject(start);
   else await createProject();
-  showTab(projects.length > 1 ? "projects" : draft.code.trim() ? "code" : "ai");
+  showTab(projects.length > 1 ? "projects" : "prompt");
   loadGuide();
   if (!STUDENT_ID_RE.test(draft.studentId)) askStudentId();
 
@@ -1297,9 +1546,12 @@ async function init() {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) throw new Error("empty");
+      runState.playSeq = null; // 貼り付けたら最新の版を遊ぶ
+      $("play-version").value = "";
+      renderPlayBanner();
       if (await handlePasted(text)) runGame();
     } catch {
-      showTab("code");
+      showView("code");
       codeEl.focus();
       codeEl.select();
       toast("Ctrl + V で貼り付けてから「↻ 最初から」を押してください");
@@ -1307,40 +1559,26 @@ async function init() {
   });
 
   $("run").addEventListener("click", runGame);
-  $("history-restore").addEventListener("click", () => {
-    const h = selectedHistory();
-    if (!h) return;
-    const broken = brokenVersion(h);
-    const warn = broken
-      ? `⚠ この版にはバグがあります（${broken}）。\n戻すと、そのバグもいっしょに戻ります。\n\n`
-      : "";
-    if (
-      !confirm(
-        `${warn}ver ${h.ver ?? "なし"} のコードに戻しますか？（今のコードも履歴に残っています）`,
-      )
-    )
-      return;
-    setCode(h.code);
+  $("play-version").addEventListener("change", (e) => {
+    runState.playSeq = e.target.value === "" ? null : Number(e.target.value);
+    renderPlayBanner();
+    if (draft.purpose === "revert") renderPurposeForm();
     runGame();
   });
-  $("history-select").addEventListener("change", renderHistoryNotes);
-  $("history-resume").addEventListener("click", () => {
-    const h = selectedHistory();
-    if (h) copyText(resumeText(h));
+  $("play-latest").addEventListener("click", () => {
+    runState.playSeq = null;
+    $("play-version").value = "";
+    renderPlayBanner();
+    if (draft.purpose === "revert") renderPurposeForm();
+    runGame();
   });
+  $("copy-prompt").addEventListener("click", copyPrompt);
   $("debug-toggle").addEventListener("change", () => {
     runState.frame?.contentWindow?.postMessage(
       { source: "gg-studio", type: "debug", on: debugMode() },
       "*",
     );
     runState.frame?.focus();
-  });
-  $("snapshot").addEventListener("click", () => {
-    if (!runState.frame) {
-      toast("「📋 貼り付けて実行」でゲームを動かしてから押してください");
-      return;
-    }
-    runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
   });
   $("fullscreen").addEventListener("click", () => {
     $("stage")
@@ -1358,17 +1596,6 @@ async function init() {
     "click",
     () => runState.error?.line && gotoLine(runState.error.line),
   );
-
-  $("copy-guide").addEventListener("click", () => {
-    const extra = assetNamesText();
-    const guide = personalGuide();
-    copyText(extra ? `${guide.trimEnd()}\n\n${extra}\n` : guide);
-  });
-  $("copy-asset-names").addEventListener("click", () => {
-    const text = assetNamesText();
-    if (!text) toast("まだ素材がありません");
-    else copyText(`${text}\n\nこの素材を使うように game.js を直して、全文を出力してください。`);
-  });
 
   const drop = $("drop");
   $("asset-input").addEventListener("change", (e) => {
@@ -1406,8 +1633,9 @@ async function init() {
   });
   $("new-project").addEventListener("click", async () => {
     await createProject();
-    showTab("ai");
-    toast("新しい作品を作りました。AIへの説明書をコピーして始めましょう");
+    draft.purpose = "new";
+    showTab("prompt");
+    toast("新しい作品を作りました。作りたいゲームを書いて、文章をコピーしましょう");
   });
 }
 

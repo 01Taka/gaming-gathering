@@ -627,3 +627,133 @@ small {
 #student-dialog .row {
   margin: 8px 0;
 }
+
+/* 右側: メッセージ｜ゲーム｜コード */
+.views {
+  display: flex;
+  gap: 4px;
+}
+.views button {
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: #e9ecf1;
+  padding: 6px 14px;
+  cursor: pointer;
+  color: var(--ink);
+  position: relative;
+}
+.views button[aria-selected="true"] {
+  background: var(--panel);
+  font-weight: 700;
+}
+.views .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  vertical-align: middle;
+}
+.views .dot[hidden] {
+  display: none;
+}
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: -11px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0 8px 8px 8px;
+  overflow: auto;
+}
+.view[hidden] {
+  display: none;
+}
+.play-banner {
+  border: 2px solid var(--warn);
+  background: #fff8ec;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.play-banner p {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.play-banner[hidden] {
+  display: none;
+}
+
+/* AIに頼む */
+.purposes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.purpose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.purpose small {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.purpose[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  background: #f1f6ff;
+}
+.purpose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field label {
+  font-weight: 700;
+}
+.field textarea {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+.field small {
+  color: var(--quiet);
+}
+.field-warn {
+  margin: 0;
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 14px;
+}
+.field-warn[hidden] {
+  display: none;
+}
+#prompt-length.warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+#prompt-next {
+  margin: 0;
+}

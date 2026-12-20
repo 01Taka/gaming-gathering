@@ -91,7 +91,7 @@ export function showErrorOverlay(report: ErrorReport): void {
 
   const howto = document.createElement("p");
   howto.textContent =
-    "下のボタンでエラー内容をコピーして、そのまま ChatGPT に貼り付けてください。直ったコードを貼り替えたら「実行」を押します。";
+    "下のボタンでエラー内容をコピーして、そのまま ChatGPT に貼り付けてください。直ったコードが返ってきたら「📋 貼り付けて実行」を押します。";
   howto.style.cssText = "font-size:16px;margin:0 0 16px;line-height:1.6";
 
   const btn = document.createElement("button");
