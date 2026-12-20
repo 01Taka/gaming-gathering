@@ -1335,17 +1335,17 @@ function assetNamesText() {
   const lines = [
     "## 素材一覧（このゲームで使える自作の素材）",
     "",
-    "コードでは ID を使ってください。名前は、私が素材を呼ぶときの名前です。",
+    "コードでは素材ID（img001・sound001 など）を使ってください。名前は、私が素材を呼ぶときの名前です。私が名前で頼んだときは、この一覧で素材IDに置きかえてください。",
   ];
   if (images.length) {
-    lines.push("", '画像（g.add.image({ x, y, name: "ID", w, h }) で使う）:');
-    for (const a of images) lines.push(`- ${a.name}: ${assetLabel(a)}`);
+    lines.push("", '画像（g.add.image({ x, y, name: "素材ID", w, h }) で使う）:');
+    for (const a of images) lines.push(`- 素材ID ${a.name}: ${assetLabel(a)}`);
   }
   if (sounds.length) {
-    lines.push("", '音（効果音は g.sound.play("ID")、BGM は g.music.play("ID")）:');
-    for (const a of sounds) lines.push(`- ${a.name}: ${assetLabel(a)}`);
+    lines.push("", '音（効果音は g.sound.play("素材ID")、BGM は g.music.play("素材ID")）:');
+    for (const a of sounds) lines.push(`- 素材ID ${a.name}: ${assetLabel(a)}`);
   }
-  lines.push("", "ここにない ID の画像や音は使わないでください。");
+  lines.push("", "ここにない素材IDの画像や音は使わないでください。");
   return lines.join("\n");
 }
 

@@ -517,7 +517,7 @@ export class GGScene extends Phaser.Scene {
           const name = String(o.name ?? "");
           if (!scene.textures.exists(name)) {
             throw new Error(
-              `画像「${name}」が見つかりません。制作ページの「素材」に ${name} という名前の画像があるか確認してください。`,
+              `素材ID「${name}」の画像が見つかりません。開発エディタの「素材に関する依頼」に、素材ID ${name} の画像があるか確認してください。`,
             );
           }
           const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), name);
