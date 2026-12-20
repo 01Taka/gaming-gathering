@@ -11,6 +11,7 @@ import {
   GENRES,
   gridSize,
   libraryIdsIn,
+  nextOwnSlot,
   unknownLibraryIdsIn,
   validateCatalog,
 } from "../apps/studio/library.js";
@@ -98,6 +99,18 @@ const code = `g.sound.play("se-coin"); g.add.image('icon-heart', {}); const s = 
 const cat = { assets: [good, { ...good, id: "icon-heart" }] };
 assert.deepEqual(libraryIdsIn(code, cat), ["icon-heart", "se-coin"]);
 assert.deepEqual(unknownLibraryIdsIn(code, cat), ["se-unknown"]);
+
+// 自分の素材の枠（se-mine-1 など）は、ライブラリになくても警告しない。カタログには使えない
+assert.deepEqual(
+  unknownLibraryIdsIn(`g.sound.play("se-mine-2"); g.add.image({ name: "icon-mine-1" })`, cat),
+  [],
+);
+assert.ok(ok([{ ...good, id: "se-mine-1" }]).some((e) => /自分の素材の枠/.test(e)));
+assert.equal(nextOwnSlot("se", []), "se-mine-1");
+assert.equal(
+  nextOwnSlot("se", ["se-mine-1", "se-mine-3", "icon-mine-7", "se-coin", ""]),
+  "se-mine-4",
+);
 
 // builtin はなくなった
 assert.ok(ok([{ ...good, builtin: true }]).some((e) => /builtin/.test(e)));

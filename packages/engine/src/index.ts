@@ -14,7 +14,7 @@ import { GGScene, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.1.0";
+const ENGINE_VERSION = "0.2.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {

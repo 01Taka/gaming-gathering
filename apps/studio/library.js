@@ -44,6 +44,8 @@ export function validateCatalog(catalog, fileExists) {
     if (!a || typeof a !== "object") return bad("中身がありません");
     if (!LIBRARY_ID_RE.test(a.id || ""))
       bad("id は「ジャンル-英小文字」の形にしてください（例 se-coin）");
+    else if (/^[a-z]+-mine-/.test(a.id))
+      bad("「〇〇-mine-」で始まる id は自分の素材の枠なので使えません");
     if (ids.has(a.id)) bad("同じ id がほかにもあります");
     ids.add(a.id);
     const genre = GENRES[a.genre];
@@ -95,6 +97,22 @@ export function libraryIdsIn(code, catalog) {
 }
 
 /**
+ * 自分の素材の枠（se-mine-1・icon-mine-2 など）。ライブラリにはなく、部員が自分の素材を仮に入れるための ID。
+ * 提出した作品ではファイルがないので、音は鳴らず、画像は透明になる（エンジンがそう扱う）
+ */
+export const OWN_SLOT_RE = /^(se|bgm|icon|bg)-mine-(\d+)$/;
+
+/** そのジャンルで、まだ使っていない枠の ID（使っている番号の次） */
+export function nextOwnSlot(genre, usedIds) {
+  let max = 0;
+  for (const id of usedIds) {
+    const m = OWN_SLOT_RE.exec(id);
+    if (m && m[1] === genre) max = Math.max(max, Number(m[2]));
+  }
+  return `${genre}-mine-${max + 1}`;
+}
+
+/**
  * コードに書かれているのに、ライブラリにない素材ID（AI が作ってしまった ID など）。
  * 「se-」などで始まる文字列だけを見る
  */
@@ -102,7 +120,7 @@ export function unknownLibraryIdsIn(code, catalog) {
   const known = new Set(catalog.assets.map((a) => a.id));
   const unknown = new Set();
   for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
-    if (!known.has(m[1])) unknown.add(m[1]);
+    if (!known.has(m[1]) && !OWN_SLOT_RE.test(m[1])) unknown.add(m[1]);
   }
   return [...unknown].sort();
 }
