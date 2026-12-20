@@ -22,6 +22,15 @@ const engine = join(dist, "engine", "gg-engine.js");
 const gamesDir = join(root, "games");
 const guideSample = "games/samples/apple-catch";
 const repo = process.env.GITHUB_REPOSITORY || "01Taka/gaming-gathering";
+// 改善案を送るスプレッドシート（Apps Script のウェブアプリの URL）。リポジトリの変数 GG_FEEDBACK_URL で設定する
+const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
+if (feedbackUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(feedbackUrl)) {
+  console.error(
+    `GG_FEEDBACK_URL が Apps Script のウェブアプリの URL ではありません: ${feedbackUrl}\n` +
+      "https://script.google.com/macros/s/〜/exec の形にしてください。",
+  );
+  process.exit(1);
+}
 
 if (!existsSync(engine)) {
   console.error(
@@ -150,6 +159,7 @@ writeFileSync(
 
 const config = {
   repo,
+  feedbackUrl,
   samples: games.filter((g) => g.group === "samples"),
   games: games.filter((g) => g.group !== "samples"),
 };

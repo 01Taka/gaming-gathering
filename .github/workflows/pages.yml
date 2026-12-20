@@ -26,6 +26,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # 改善案を送るスプレッドシートの受け口（Settings → Secrets and variables → Actions → Variables）
+          GG_FEEDBACK_URL: ${{ vars.GG_FEEDBACK_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/site

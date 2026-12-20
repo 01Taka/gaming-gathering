@@ -85,12 +85,19 @@
           </div>
           <div class="version-notes" id="history-notes" hidden></div>
           <details class="ideas" id="ideas-box" hidden>
-            <summary id="ideas-summary">AIからの改善案（開発者向け）</summary>
+            <summary id="ideas-summary">AIからの改善案・相談（開発者向け）</summary>
             <p class="note">
-              AIが今のAPIだけで作るために妥協したところと、あれば楽になる機能の案です（エンジンを作っている部員向け）。
+              AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。
             </p>
             <ul id="ideas-list"></ul>
           </details>
+          <p class="note" id="send-feedback-row" hidden>
+            <label class="inline"
+              ><input type="checkbox" id="send-feedback" checked />
+              AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る</label
+            >
+            （送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです）
+          </p>
           <div class="editor">
             <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
             <textarea
@@ -116,7 +123,8 @@
               <button type="button" id="request-close">閉じる</button>
             </div>
             <small
-              >GitHub アカウントがない人は「相談の文章をコピー」して部員に送ってください。</small
+              >この内容は部員に自動で届きます（自動で送る設定のとき）。急ぎのときや詳しく相談したいときは、ボタンから依頼してください。GitHub
+              アカウントがない人は「相談の文章をコピー」して部員に送ってください。</small
             >
           </div>
           <div id="error-box" class="error-box" hidden>
