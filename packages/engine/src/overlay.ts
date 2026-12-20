@@ -35,81 +35,98 @@ export function hintFor(message: string): string | undefined {
   return undefined;
 }
 
-let shown = false;
+/** 大きく出す番号: 読み込めない = 400、動いている途中で止まった = 500 */
+export type ErrorCode = 400 | 500;
 
-export function showErrorOverlay(report: ErrorReport): void {
+export const ERROR_LEAD: Record<ErrorCode, string> = {
+  400: "コードにエラーがあり、正しく読み込めないようです。AIに修正を依頼しましょう。",
+  500: "ゲームの途中でエラーが起きて、止まってしまいました。AIに修正を依頼しましょう。",
+};
+
+let shown = false;
+/** 制作ページから届いた「修正依頼」の文章（版の番号などが入る）。なければ自分で作る */
+let studioText = "";
+
+window.addEventListener("message", (e) => {
+  if (e.source !== window.parent) return;
+  const msg = e.data as { source?: string; type?: string; text?: unknown } | null;
+  if (msg?.source === "gg-studio" && msg.type === "error-text" && typeof msg.text === "string") {
+    studioText = msg.text;
+  }
+});
+
+/**
+ * エラー画面。怖く見えないように、白い画面に大きな番号（404 のような見慣れた形）と
+ * 一言、コピーボタンだけを出す。くわしい内容は「くわしく」を開くと見える。
+ */
+export function showErrorOverlay(report: ErrorReport, code: ErrorCode = 500): void {
   if (shown) return;
   shown = true;
 
   const where = report.line ? `game.js の ${report.line} 行目` : "場所は特定できませんでした";
-  const aiText = [
+  const ownText = [
     "game.js を実行したら次のエラーが出ました。原因を直した game.js の全文を、1つのコードブロックで出力してください。",
     "",
     `エラー: ${report.message}`,
     `場所: ${where}`,
   ].join("\n");
 
+  const font = "system-ui,'Segoe UI','Yu Gothic UI',Meiryo,sans-serif";
   const box = document.createElement("div");
   box.setAttribute("role", "alert");
   box.style.cssText = [
     "position:fixed",
     "inset:0",
     "z-index:9999",
-    "background:rgba(20,0,0,0.92)",
-    "color:#fff",
-    "font-family:system-ui,'Segoe UI','Yu Gothic UI',Meiryo,sans-serif",
+    "background:#fff",
+    "color:#222",
+    `font-family:${font}`,
     "display:flex",
+    "flex-direction:column",
     "align-items:center",
     "justify-content:center",
+    "gap:20px",
     "padding:24px",
+    "text-align:center",
   ].join(";");
 
-  const inner = document.createElement("div");
-  inner.style.cssText = "max-width:880px;width:100%";
+  const num = document.createElement("div");
+  num.textContent = String(code);
+  num.style.cssText =
+    "font-size:min(34vh,30vw);font-weight:800;line-height:1;color:#222;letter-spacing:0.04em";
 
-  const h = document.createElement("h1");
-  h.textContent = `⚠ ${report.title}`;
-  h.style.cssText = "font-size:32px;margin:0 0 16px;color:#ff8a80";
-
-  const pWhere = document.createElement("p");
-  pWhere.textContent = where;
-  pWhere.style.cssText = "font-size:22px;margin:0 0 8px;font-weight:bold";
-
-  const pre = document.createElement("pre");
-  pre.textContent = report.message;
-  pre.style.cssText =
-    "font-size:18px;white-space:pre-wrap;background:#000;padding:16px;border-radius:8px;margin:0 0 16px";
-
-  inner.append(h, pWhere, pre);
-
-  if (report.hint) {
-    const hint = document.createElement("p");
-    hint.textContent = `ヒント: ${report.hint}`;
-    hint.style.cssText = "font-size:18px;margin:0 0 16px;color:#ffe082";
-    inner.append(hint);
-  }
-
-  const howto = document.createElement("p");
-  howto.textContent =
-    "下のボタンでエラー内容をコピーして、そのまま ChatGPT に貼り付けてください。直ったコードが返ってきたら「📋 貼り付けて実行」を押します。";
-  howto.style.cssText = "font-size:16px;margin:0 0 16px;line-height:1.6";
+  const lead = document.createElement("p");
+  lead.textContent = ERROR_LEAD[code];
+  lead.style.cssText = "font-size:clamp(16px,3vw,24px);margin:0;line-height:1.6";
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.textContent = "AIに貼る文章をコピー";
-  btn.style.cssText =
-    "font-size:20px;padding:12px 24px;border-radius:8px;border:none;background:#ff8a80;color:#000;cursor:pointer;font-weight:bold";
+  btn.textContent = "修正依頼をコピー";
+  btn.style.cssText = `font:inherit;font-size:clamp(16px,2.6vw,20px);padding:10px 28px;border-radius:8px;border:2px solid #222;background:#fff;color:#222;cursor:pointer;font-family:${font}`;
   btn.addEventListener("click", () => {
-    const done = () => (btn.textContent = "コピーしました！");
+    const text = studioText || ownText;
+    const done = () => (btn.textContent = "コピーしました");
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(aiText).then(done, () => fallbackCopy(aiText, done));
+      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
     } else {
-      fallbackCopy(aiText, done);
+      fallbackCopy(text, done);
     }
   });
 
-  inner.append(howto, btn);
-  box.append(inner);
+  const details = document.createElement("details");
+  details.style.cssText = "max-width:880px;width:100%;color:#666;font-size:14px;text-align:left";
+  const summary = document.createElement("summary");
+  summary.textContent = "くわしく";
+  summary.style.cssText = "cursor:pointer;text-align:center";
+  const pre = document.createElement("pre");
+  pre.textContent = [where, report.message, report.hint ? `ヒント: ${report.hint}` : ""]
+    .filter(Boolean)
+    .join("\n");
+  pre.style.cssText =
+    "white-space:pre-wrap;background:#f5f5f5;padding:12px;border-radius:8px;margin:8px 0 0;max-height:30vh;overflow:auto";
+  details.append(summary, pre);
+
+  box.append(num, lead, btn, details);
   document.body.append(box);
 }
 

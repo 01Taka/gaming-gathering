@@ -1014,7 +1014,7 @@ function runGame() {
   const frame = document.createElement("iframe");
   // allow-same-origin を付けないので、ゲームのコードは制作ページの下書きなどに触れない
   frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
-  frame.setAttribute("allow", "autoplay; gamepad");
+  frame.setAttribute("allow", "autoplay; gamepad; clipboard-write");
   frame.title = "ゲーム画面";
   // ビルド番号（?v=...）を引き継いで、古い play.html がキャッシュから使われないようにする
   frame.src = "play.html" + new URL(import.meta.url).search;
@@ -1074,6 +1074,7 @@ window.addEventListener("message", (e) => {
     runState.ok = false;
     showError({
       title: msg.line ? `エラー（${msg.line} 行目）` : "エラー",
+      code: msg.code,
       // 埋め込み実行のせいで付く、生徒には関係ない前置きを外す
       message: String(msg.message || "")
         .replace(/^Uncaught /, "")
@@ -1113,16 +1114,30 @@ function snapshotBody(data, ver) {
   return lines.join("\n");
 }
 
+/** エラーの番号ごとの一言（ゲーム画面のエラー表示と同じ） */
+const ERROR_LEADS = {
+  400: "コードにエラーがあり、正しく読み込めないようです。AIに修正を依頼しましょう。",
+  500: "ゲームの途中でエラーが起きて、止まってしまいました。AIに修正を依頼しましょう。",
+};
+
 function showError(err) {
   runState.ok = false;
   runState.error = err;
   clearTimeout(runState.timer);
   $("play-status").textContent = "エラーで止まりました";
+  const code = err.code === 400 ? 400 : 500;
+  $("error-code").textContent = String(code);
+  $("error-lead").textContent = ERROR_LEADS[code];
   $("error-title").textContent = err.title;
   $("error-message").textContent = err.message;
   $("goto-line").hidden = !err.line;
   $("error-box").hidden = false;
   showTab("prompt");
+  // ゲーム画面のエラー表示の「修正依頼をコピー」でも、同じ文章（版の番号つき）をコピーできるようにする
+  runState.frame?.contentWindow?.postMessage(
+    { source: "gg-studio", type: "error-text", text: errorTextForAi() },
+    "*",
+  );
 }
 
 function hideError() {

@@ -41,16 +41,17 @@
         <!-- AIに頼む（プロンプトエディタ） -->
         <div class="panel" id="tab-prompt" role="tabpanel">
           <div id="error-box" class="error-box" hidden>
-            <p class="error-title" id="error-title"></p>
-            <pre id="error-message"></pre>
-            <p>
-              下の「AIに貼る文章をコピー」を押して、ChatGPT
-              に貼って送ってください。直ったコードが返ってきたら「📋 貼り付けて実行」です。
-            </p>
+            <p class="error-code" id="error-code">400</p>
+            <p class="error-lead" id="error-lead"></p>
             <div class="row">
-              <button type="button" class="danger" id="copy-error">AIに貼る文章をコピー</button>
-              <button type="button" id="goto-line" hidden>その行を見る</button>
+              <button type="button" class="error-copy" id="copy-error">修正依頼をコピー</button>
             </div>
+            <details>
+              <summary>くわしく</summary>
+              <p class="error-title" id="error-title"></p>
+              <pre id="error-message"></pre>
+              <button type="button" id="goto-line" hidden>その行を見る</button>
+            </details>
           </div>
 
           <h2>今どうしたい？</h2>

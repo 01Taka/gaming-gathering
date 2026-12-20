@@ -273,6 +273,32 @@ small {
 .error-box[hidden] {
   display: none;
 }
+.error-box {
+  text-align: center;
+}
+.error-box .row {
+  justify-content: center;
+}
+.error-box details {
+  text-align: left;
+  margin-top: 8px;
+}
+.error-code {
+  margin: 0;
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--danger);
+}
+.error-lead {
+  margin: 8px 0 12px;
+  line-height: 1.6;
+}
+.error-copy {
+  background: #fff;
+  color: #222;
+  border: 2px solid #222;
+}
 .error-title {
   margin: 0 0 6px;
   font-weight: 700;

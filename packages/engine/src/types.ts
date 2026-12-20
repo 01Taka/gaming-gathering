@@ -41,5 +41,7 @@ export type FestivalMessage =
       author: string;
       message: string;
       line?: number;
+      /** 400 = 読み込めない、500 = 動いている途中で止まった */
+      code?: 400 | 500;
     }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

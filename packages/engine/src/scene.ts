@@ -373,14 +373,18 @@ export class GGScene extends Phaser.Scene {
         author: this.def.author,
         message,
         line,
+        code: 500,
       });
-      showErrorOverlay({
-        title: "ゲームの実行中にエラーが起きました",
-        message,
-        line,
-        column,
-        hint: hintFor(message),
-      });
+      showErrorOverlay(
+        {
+          title: "ゲームの実行中にエラーが起きました",
+          message,
+          line,
+          column,
+          hint: hintFor(message),
+        },
+        500,
+      );
     }
   }
 
