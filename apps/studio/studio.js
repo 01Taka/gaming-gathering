@@ -289,9 +289,7 @@ function brokenVersion(h) {
     (o) => o !== h && o.notes?.bugfixOf === h.ver && (o.ver === null || o.ver > h.ver),
   );
   if (!fix) return "";
-  const what = fix.notes.bugfix
-    .replace(/^ver\s*[:：]?\s*\d+\s*/i, "")
-    .replace(/^[（(](.*)[）)]$/s, "$1");
+  const what = fix.notes.bugfix;
   return `ver ${fix.ver ?? "?"} で直したバグ${what ? `: ${what}` : ""}`;
 }
 
@@ -313,14 +311,23 @@ function renderHistoryNotes() {
     p.textContent = `⚠ この版にはバグがあります（${broken}）`;
     box.append(p);
   }
-  if (notes?.bugfix) {
+  if (notes?.bugfixes?.length) {
     const p = document.createElement("p");
-    p.textContent = `🔧 バグ修正: ${notes.bugfix}`;
-    box.append(p);
+    p.textContent = `🔧 ver ${notes.bugfixOf ?? "?"} のバグ修正:`;
+    const ul = document.createElement("ul");
+    for (const c of notes.bugfixes) {
+      const li = document.createElement("li");
+      li.textContent = c;
+      ul.append(li);
+    }
+    box.append(p, ul);
   }
   if (notes?.changes.length) {
     const p = document.createElement("p");
-    p.textContent = `ver ${h.ver ?? "なし"} の変更点:`;
+    p.textContent =
+      notes.prev !== null && notes.prev !== undefined
+        ? `ver ${notes.prev} → ver ${h.ver ?? "なし"} の変更点:`
+        : `ver ${h.ver ?? "なし"} の変更点:`;
     const ul = document.createElement("ul");
     for (const c of notes.changes) {
       const li = document.createElement("li");

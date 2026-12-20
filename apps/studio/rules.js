@@ -183,23 +183,26 @@ const NONE_RE = /^(なし|特になし|ない|無し|-|ー|none)[。.]?$/i;
  * game.js の先頭にある AI のメモを読み取る。
  *
  * /* #GG-NOTES
+ * 前回のバージョン: 2
  * 変更点:
  * - 敵の弾を小さくした
- * バグ修正: ver 2（敵に当たっても体力が減らなかった）
+ * バグ修正:
+ * - 敵に当たっても体力が減らなかったのを直した
  * 改善案:
  * - 妥協した点: … / ほしい機能: …
  * *\/
  *
- * @returns {{ changes: string[], bugfix: string, bugfixOf: number | null, ideas: string[] } | null}
+ * bugfixOf は「バグを直した元の版」（＝前回のバージョン。バグ修正がなければ null）
+ * @returns {{ prev: number | null, changes: string[], bugfixes: string[], bugfix: string, bugfixOf: number | null, ideas: string[] } | null}
  */
 export function parseNotes(code) {
   const m = NOTES_RE.exec(String(code ?? ""));
   if (!m) return null;
-  const sections = { 変更点: [], バグ修正: [], 改善案: [] };
+  const sections = { 前回のバージョン: [], 変更点: [], バグ修正: [], 改善案: [] };
   let current = null;
   for (const rawLine of m[1].split("\n")) {
     const line = rawLine.replace(/^\s*\*?\s?/, "").trimEnd();
-    const head = /^(変更点|バグ修正|改善案)\s*[:：]\s*(.*)$/.exec(line.trim());
+    const head = /^(前回のバージョン|変更点|バグ修正|改善案)\s*[:：]\s*(.*)$/.exec(line.trim());
     if (head) {
       current = sections[head[1]];
       if (head[2].trim()) current.push(head[2].trim());
@@ -212,12 +215,22 @@ export function parseNotes(code) {
     else current.push(line.trim());
   }
   const clean = (list) => list.filter((t) => t && !NONE_RE.test(t.trim()));
-  const bugfix = clean(sections.バグ修正).join(" ");
-  const of = /ver\s*[:：]?\s*(\d+)/i.exec(bugfix);
+  const prevMatch = /(\d+)/.exec(sections.前回のバージョン.join(" "));
+  const prev = prevMatch ? Number(prevMatch[1]) : null;
+  const bugfixes = clean(sections.バグ修正);
+  // 古い書き方「バグ修正: ver 2（…）」にも対応する
+  const oldStyle = /^ver\s*[:：]?\s*(\d+)\s*/i.exec(bugfixes[0] ?? "");
+  if (oldStyle) {
+    bugfixes[0] = bugfixes[0].slice(oldStyle[0].length).replace(/^[（(](.*)[）)]$/s, "$1");
+    if (!bugfixes[0]) bugfixes.shift();
+  }
+  const fixedFrom = oldStyle ? Number(oldStyle[1]) : prev;
   return {
+    prev,
     changes: clean(sections.変更点),
-    bugfix,
-    bugfixOf: bugfix && of ? Number(of[1]) : null,
+    bugfixes,
+    bugfix: bugfixes.join("、"),
+    bugfixOf: bugfixes.length || oldStyle ? fixedFrom : null,
     ideas: clean(sections.改善案),
   };
 }
