@@ -12,20 +12,32 @@ import {
   checkPackage,
   parseRequest,
 } from "./rules.js";
-import { loadDraft, saveDraft } from "./store.js";
+import {
+  addHistory,
+  deleteProject,
+  getSetting,
+  listHistory,
+  listProjects,
+  newProjectKey,
+  saveProject,
+  setSetting,
+} from "./store.js";
 import { makeZip, readZip } from "./zip.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
 const $ = (id) => document.getElementById(id);
 
-/** 下書き。ブラウザに自動保存される */
+/** 今開いている作品。ブラウザに自動保存される（学籍番号だけは全作品共通の設定） */
 let draft = {
-  version: 1,
+  key: "",
   code: "",
   assets: [], // { name, ext, size, dataUrl }
+  gameId: "", // コードに id がないときだけ使う作品ID
   studentId: "",
-  gameId: "",
 };
+
+/** このブラウザに保存されている作品（一覧の表示用） */
+let projects = [];
 
 /** 最後の実行の様子 */
 const runState = { frame: null, ok: null, changedSinceRun: true, error: null, timer: 0 };
@@ -90,8 +102,12 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    await saveDraft({ ...draft, updatedAt: Date.now() });
+    const { key, code, assets, gameId } = draft;
+    if (!key) return;
+    await saveProject({ key, code, assets, gameId });
     $("save-status").textContent = "このブラウザに保存しました";
+    projects = await listProjects();
+    renderProjects();
   } catch (err) {
     console.error(err);
     $("save-status").textContent = "保存できませんでした（ZIPで保存してください）";
@@ -132,7 +148,8 @@ function updateGutter() {
   gutterEl.textContent = text;
   gutterEl.scrollTop = codeEl.scrollTop;
   const meta = readMeta(codeEl.value);
-  $("code-meta").textContent = meta.title ? `「${meta.title}」 ${lines}行` : `${lines}行`;
+  const ver = meta.ver !== null ? ` ver ${meta.ver}` : "";
+  $("code-meta").textContent = meta.title ? `「${meta.title}」${ver} ${lines}行` : `${lines}行`;
 }
 
 function setCode(code) {
@@ -141,6 +158,7 @@ function setCode(code) {
   runState.changedSinceRun = true;
   updateGutter();
   scheduleSave();
+  refreshHistory();
 }
 
 /** ChatGPT の答えを丸ごと貼ったときは、```js … ``` の中だけを取り出す */
@@ -205,15 +223,291 @@ function openRequestForm(req) {
 }
 
 /** 貼り付けた文章を処理する。AIの「できない」答えならコードは変えずに相談欄を出す */
-function handlePasted(text) {
+async function handlePasted(text) {
   const req = parseRequest(text);
   if (req) {
     showRequest(req);
     return false;
   }
   hideRequest();
-  setCode(extractCode(text));
-  return true;
+  return placePastedCode(extractCode(text));
+}
+
+// ---------------- バージョン ----------------
+
+/** バージョンは作品ごとに残す */
+function historyKey() {
+  return draft.key;
+}
+
+let historyItems = [];
+
+async function refreshHistory() {
+  try {
+    historyItems = await listHistory(historyKey());
+  } catch {
+    historyItems = [];
+  }
+  const select = $("history-select");
+  select.textContent = "";
+  if (historyItems.length === 0) {
+    const opt = document.createElement("option");
+    opt.textContent = "（実行するとここに残ります）";
+    opt.value = "";
+    select.append(opt);
+  }
+  for (const h of historyItems) {
+    const opt = document.createElement("option");
+    opt.value = String(h.seq);
+    const time = new Date(h.savedAt).toLocaleString("ja-JP", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    opt.textContent = `${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+    select.append(opt);
+  }
+  $("history-restore").disabled = historyItems.length === 0;
+  $("history-resume").disabled = historyItems.length === 0;
+}
+
+async function rememberVersion() {
+  const meta = readMeta(draft.code);
+  if (!draft.code.trim() || parseRequest(draft.code)) return;
+  try {
+    const added = await addHistory({
+      gameId: historyKey(),
+      ver: meta.ver,
+      title: meta.title,
+      code: draft.code,
+    });
+    if (added) refreshHistory();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function selectedHistory() {
+  const seq = Number($("history-select").value);
+  return historyItems.find((h) => h.seq === seq);
+}
+
+function resumeText(h) {
+  const next = h.ver !== null ? h.ver + 1 : 2;
+  // 説明書の最後の「準備OKと返事して」の行は、再開用の指示とぶつかるので外す
+  const guide = guideText
+    .split("\n")
+    .filter((line) => !line.startsWith("ここまでが説明書です"))
+    .join("\n")
+    .trimEnd();
+  return [
+    guide,
+    "",
+    "ここまでが説明書です。",
+    "",
+    "---",
+    "",
+    `## ここから再開してください（ver ${h.ver ?? "?"}）`,
+    "",
+    `下の game.js（ver ${h.ver ?? "?"}）から作業を再開します。まず内容を確認して「ver ${h.ver ?? "?"} から再開します。どう直しますか？」とだけ返事してください。次に game.js を出力するときは ver を ${next} にしてください。`,
+    "",
+    "```js",
+    h.code.trimEnd(),
+    "```",
+    ...(assetNamesText() ? ["", assetNamesText()] : []),
+  ].join("\n");
+}
+
+// ---------------- 作品一覧 ----------------
+
+function projectIdOf(p) {
+  const id = readMeta(p.code).id;
+  return GAME_ID_RE.test(id) ? id : p.gameId;
+}
+
+function renderProjects() {
+  const list = $("project-list");
+  list.textContent = "";
+  for (const p of projects) {
+    const meta = readMeta(p.code);
+    const current = p.key === draft.key;
+    const li = document.createElement("li");
+    li.className = current ? "project current" : "project";
+    const info = document.createElement("div");
+    info.className = "info";
+    const name = document.createElement("strong");
+    name.textContent =
+      meta.title || (p.code.trim() ? "（タイトルなし）" : "（まだコードがありません）");
+    const sub = document.createElement("span");
+    sub.className = "meta";
+    const when = new Date(p.updatedAt ?? Date.now()).toLocaleString("ja-JP", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const parts = [];
+    if (projectIdOf(p)) parts.push(`ID: ${projectIdOf(p)}`);
+    if (meta.ver !== null) parts.push(`ver ${meta.ver}`);
+    parts.push(`素材 ${(p.assets ?? []).length} 個`, `更新 ${when}`);
+    sub.textContent = parts.join("・");
+    info.append(name, sub);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.textContent = current ? "編集中" : "開く";
+    openBtn.disabled = current;
+    if (!current) openBtn.classList.add("primary");
+    openBtn.addEventListener("click", async () => {
+      await openProject(p);
+      showTab("code");
+    });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "danger-quiet";
+    del.textContent = "削除";
+    del.addEventListener("click", () => removeProject(p));
+    actions.append(openBtn, del);
+    li.append(info, actions);
+    list.append(li);
+  }
+}
+
+async function openProject(p) {
+  if (savePending) await saveNow();
+  stopGame();
+  hideError();
+  hideRequest();
+  draft = {
+    key: p.key,
+    code: p.code ?? "",
+    assets: p.assets ?? [],
+    gameId: p.gameId ?? "",
+    studentId: draft.studentId,
+  };
+  codeEl.value = draft.code;
+  runState.changedSinceRun = true;
+  runState.ok = null;
+  syncGameIdField();
+  updateGutter();
+  renderAssets();
+  refreshHistory();
+  renderProjects();
+  setSetting("lastProject", p.key).catch(() => {});
+}
+
+async function createProject({ code = "", assets = [], gameId = "" } = {}) {
+  const p = { key: newProjectKey(), code, assets, gameId };
+  await saveProject(p);
+  projects = await listProjects();
+  await openProject(projects.find((o) => o.key === p.key) ?? p);
+  return p;
+}
+
+async function removeProject(p) {
+  const title = readMeta(p.code).title || "この作品";
+  if (
+    !confirm(
+      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先に「ZIPで保存」してください。`,
+    )
+  ) {
+    return;
+  }
+  await deleteProject(p.key);
+  projects = await listProjects();
+  if (p.key === draft.key) {
+    if (projects[0]) await openProject(projects[0]);
+    else await createProject();
+  } else {
+    renderProjects();
+  }
+}
+
+// ---------------- 貼り付けたコードの作品IDが違うとき ----------------
+
+/** ボタンを並べた確認画面を出し、押されたボタンの値を返す */
+function ask(message, choices) {
+  return new Promise((resolve) => {
+    const dialog = $("choice-dialog");
+    $("choice-message").textContent = message;
+    const box = $("choice-buttons");
+    box.textContent = "";
+    for (const c of choices) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = c.label;
+      if (c.primary) btn.className = "primary";
+      btn.addEventListener("click", () => {
+        dialog.close();
+        resolve(c.value);
+      });
+      box.append(btn);
+    }
+    dialog.addEventListener("cancel", () => resolve("cancel"), { once: true });
+    dialog.showModal();
+  });
+}
+
+function replaceId(code, id) {
+  return code.replace(/(\bid\s*:\s*)(["'`])(?:\\.|(?!\2).)*\2/, `$1"${id}"`);
+}
+
+/**
+ * 貼り付けたコードを今の作品に入れてよいか確かめる。
+ * @returns {Promise<boolean>} コードを入れたら true（そのあと実行する）
+ */
+async function placePastedCode(code) {
+  const newId = readMeta(code).id;
+  const curId = readMeta(draft.code).id;
+  const newValid = GAME_ID_RE.test(newId);
+  const curValid = GAME_ID_RE.test(curId) && draft.code.trim() !== "";
+  const existing = newValid
+    ? projects.find((p) => p.key !== draft.key && projectIdOf(p) === newId)
+    : undefined;
+
+  if (!newValid || newId === curId || (!curValid && !existing)) {
+    setCode(code);
+    return true;
+  }
+
+  const title = readMeta(code).title || newId;
+  const choices = [];
+  if (existing) {
+    choices.push({
+      value: "open",
+      label: `「${readMeta(existing.code).title || newId}」を開いて貼り付ける`,
+      primary: true,
+    });
+  } else {
+    choices.push({ value: "new", label: "新しい作品として作る", primary: true });
+  }
+  if (curValid)
+    choices.push({ value: "rewrite", label: `今の作品（${curId}）の続きとして貼り付ける` });
+  choices.push({ value: "cancel", label: "貼り付けをやめる" });
+
+  const message = curValid
+    ? `貼り付けたコードの作品ID（${newId}「${title}」）が、今開いている作品（${curId}）と違います。どうしますか？`
+    : `貼り付けたコードの作品ID（${newId}）は、作品一覧の「${readMeta(existing.code).title || newId}」と同じです。どうしますか？`;
+  const choice = await ask(message, choices);
+
+  if (choice === "open") {
+    await openProject(existing);
+    setCode(code);
+    return true;
+  }
+  if (choice === "new") {
+    await createProject({ code });
+    return true;
+  }
+  if (choice === "rewrite") {
+    setCode(replaceId(code, curId));
+    toast(`作品IDを ${curId} に書き換えて貼り付けました`);
+    return true;
+  }
+  return false;
 }
 
 // ---------------- 実行 ----------------
@@ -232,6 +526,7 @@ function runGame() {
     return;
   }
   hideRequest();
+  rememberVersion();
   stopGame();
   hideError();
   runState.ok = null;
@@ -660,8 +955,6 @@ async function importZip(file) {
     alert("このZIPには game.js が入っていません");
     return;
   }
-  if (!confirm("今の下書きを、このZIPの中身で置き換えますか？")) return;
-
   const assets = [];
   for (const a of result.assets) {
     if (!ASSET_TYPES[a.ext]) continue;
@@ -672,22 +965,20 @@ async function importZip(file) {
       dataUrl: await bytesToDataUrl(a.data, ASSET_TYPES[a.ext].mime),
     });
   }
-  draft.assets = assets;
+  let gameId = "";
   const files = await readZip(await file.arrayBuffer());
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
       const meta = JSON.parse(new TextDecoder().decode(metaFile.data));
-      if (typeof meta.author === "string") draft.studentId = meta.author;
-      if (typeof meta.id === "string") draft.gameId = meta.id;
+      if (typeof meta.id === "string") gameId = meta.id;
     } catch {
       // gg.json が読めなくても続ける
     }
   }
-  $("student-id").value = draft.studentId;
-  setCode(result.code);
-  syncGameIdField();
-  renderAssets();
+  // ZIP は新しい作品として読み込む（今の作品は上書きしない）
+  await createProject({ code: result.code, assets, gameId });
+  toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
   showTab("code");
@@ -714,18 +1005,14 @@ async function init() {
     $("sample-select").append(opt);
   }
 
-  const saved = await loadDraft().catch(() => undefined);
-  if (saved && typeof saved.code === "string") {
-    draft = { ...draft, ...saved };
-  } else if (site.samples[0]) {
-    draft.code = await loadSample(site.samples[0].path).catch(() => "");
-  }
-  codeEl.value = draft.code;
+  projects = await listProjects().catch(() => []); // 古い下書きの引っ越しもここでする
+  draft.studentId = (await getSetting("studentId").catch(() => "")) || "";
   $("student-id").value = draft.studentId;
-  syncGameIdField();
-  updateGutter();
-  renderAssets();
-  showTab("code");
+  const last = await getSetting("lastProject").catch(() => undefined);
+  const start = projects.find((p) => p.key === last) ?? projects[0];
+  if (start) await openProject(start);
+  else await createProject();
+  showTab(projects.length > 1 ? "projects" : draft.code.trim() ? "code" : "ai");
   loadGuide();
 
   codeEl.addEventListener("input", () => {
@@ -743,6 +1030,15 @@ async function init() {
     if (parseRequest(text)) {
       e.preventDefault();
       showRequest(parseRequest(text));
+      return;
+    }
+    // コード全体を貼り替えたときは、作品IDを確かめてから入れる
+    const replacingAll =
+      codeEl.value.trim() === "" ||
+      (codeEl.selectionStart === 0 && codeEl.selectionEnd === codeEl.value.length);
+    if (replacingAll && /GG\s*\.\s*defineGame/.test(text)) {
+      e.preventDefault();
+      placePastedCode(extractCode(text));
       return;
     }
     // 答えを丸ごと貼ったときだけ、コードの部分を取り出す
@@ -773,11 +1069,12 @@ async function init() {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) throw new Error("empty");
-      if (handlePasted(text)) runGame();
+      if (await handlePasted(text)) runGame();
     } catch {
+      showTab("code");
       codeEl.focus();
       codeEl.select();
-      toast("Ctrl + A → Ctrl + V で貼り付けてから「▶ 実行」を押してください");
+      toast("Ctrl + V で貼り付けてから「↻ 最初から」を押してください");
     }
   });
   $("sample-select").addEventListener("change", async (e) => {
@@ -790,6 +1087,18 @@ async function init() {
   });
 
   $("run").addEventListener("click", runGame);
+  $("history-restore").addEventListener("click", () => {
+    const h = selectedHistory();
+    if (!h) return;
+    if (!confirm(`ver ${h.ver ?? "なし"} のコードに戻しますか？（今のコードも履歴に残っています）`))
+      return;
+    setCode(h.code);
+    runGame();
+  });
+  $("history-resume").addEventListener("click", () => {
+    const h = selectedHistory();
+    if (h) copyText(resumeText(h));
+  });
   $("debug-toggle").addEventListener("change", (e) => {
     runState.frame?.contentWindow?.postMessage(
       { source: "gg-studio", type: "debug", on: e.target.checked },
@@ -799,12 +1108,11 @@ async function init() {
   });
   $("snapshot").addEventListener("click", () => {
     if (!runState.frame) {
-      toast("「▶ 実行」でゲームを動かしてから押してください");
+      toast("「📋 貼り付けて実行」でゲームを動かしてから押してください");
       return;
     }
     runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
   });
-  $("stop").addEventListener("click", stopGame);
   $("fullscreen").addEventListener("click", () => {
     $("stage")
       .requestFullscreen?.()
@@ -851,7 +1159,7 @@ async function init() {
   $("student-id").addEventListener("input", (e) => {
     draft.studentId = e.target.value.trim();
     renderChecks();
-    scheduleSave();
+    setSetting("studentId", draft.studentId).catch(() => {});
   });
   $("game-id").addEventListener("input", (e) => {
     if (e.target.readOnly) return;
@@ -867,18 +1175,10 @@ async function init() {
     e.target.value = "";
     if (file) importZip(file);
   });
-  $("reset").addEventListener("click", async () => {
-    if (
-      !confirm(
-        "コードと素材を消して、はじめから作りますか？\n（先に「ZIPで保存」しておくと元に戻せます）",
-      )
-    ) {
-      return;
-    }
-    draft.assets = [];
-    renderAssets();
-    setCode(site.samples[0] ? await loadSample(site.samples[0].path).catch(() => "") : "");
-    stopGame();
+  $("new-project").addEventListener("click", async () => {
+    await createProject();
+    showTab("ai");
+    toast("新しい作品を作りました。AIへの説明書をコピーして始めましょう");
   });
 }
 

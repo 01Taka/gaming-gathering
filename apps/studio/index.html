@@ -19,6 +19,7 @@
     <main class="layout">
       <section class="work">
         <nav class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="projects">📁 作品一覧</button>
           <button type="button" role="tab" data-tab="ai">① AIに頼む</button>
           <button type="button" role="tab" data-tab="code">② コード</button>
           <button type="button" role="tab" data-tab="assets">③ 素材</button>
@@ -26,6 +27,18 @@
         </nav>
 
         <!-- ① AIに頼む -->
+        <!-- 作品一覧 -->
+        <div class="panel" id="tab-projects" role="tabpanel">
+          <h2>作品一覧</h2>
+          <p class="note">
+            このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョンが残ります。
+          </p>
+          <div class="row">
+            <button type="button" class="primary" id="new-project">＋ 新しい作品を作る</button>
+          </div>
+          <ul class="projects" id="project-list"></ul>
+        </div>
+
         <div class="panel" id="tab-ai" role="tabpanel">
           <h2>ChatGPT にゲームを作ってもらう</h2>
           <ol class="howto">
@@ -61,7 +74,6 @@
         <!-- ② コード -->
         <div class="panel" id="tab-code" role="tabpanel">
           <div class="row">
-            <button type="button" class="primary" id="paste-run">貼り付けて実行</button>
             <label class="inline"
               >サンプル:
               <select id="sample-select">
@@ -70,6 +82,14 @@
             </label>
             <span class="spacer"></span>
             <span class="meta" id="code-meta"></span>
+          </div>
+          <div class="row">
+            <label class="inline"
+              >これまでのバージョン:
+              <select id="history-select"></select>
+            </label>
+            <button type="button" id="history-restore">このバージョンに戻す</button>
+            <button type="button" id="history-resume">ここから再開する文章をコピー</button>
           </div>
           <div class="editor">
             <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
@@ -108,7 +128,8 @@
             </div>
           </div>
           <p class="note">
-            Ctrl + Enter でも実行できます。コードは自動でこのブラウザに保存されます。
+            Ctrl + Enter
+            で、今のコードを最初から動かせます。コードは自動でこのブラウザに保存されます。
           </p>
         </div>
 
@@ -171,23 +192,21 @@
 
           <h2>バックアップ</h2>
           <p class="note">
-            下書きはこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（提出用ZIPと同じものです）。
+            作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（提出用ZIPと同じものです）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
           </p>
           <div class="row">
             <button type="button" id="backup-zip">ZIPで保存</button>
             <label class="button"
               >ZIPから読み込む<input type="file" id="import-zip" accept=".zip" hidden
             /></label>
-            <span class="spacer"></span>
-            <button type="button" class="danger-quiet" id="reset">はじめから作る</button>
           </div>
         </div>
       </section>
 
       <section class="play">
         <div class="row">
-          <button type="button" class="primary" id="run">▶ 実行</button>
-          <button type="button" id="stop">■ 止める</button>
+          <button type="button" class="primary" id="paste-run">📋 貼り付けて実行</button>
+          <button type="button" id="run">↻ 最初から</button>
           <button type="button" id="fullscreen">大きく表示</button>
           <label class="inline toggle"
             ><input type="checkbox" id="debug-toggle" /> 当たり判定を表示</label
@@ -197,7 +216,9 @@
           <span class="meta" id="play-status"></span>
         </div>
         <div class="stage" id="stage">
-          <p class="stage-empty">「▶ 実行」を押すと、ここでゲームが動きます</p>
+          <p class="stage-empty">
+            AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここでゲームが動きます
+          </p>
         </div>
         <p class="keys">
           操作: 矢印キー / WASD ・ a = スペース / Z / Enter ・ b = X / Shift ・ マウス
@@ -210,6 +231,11 @@
         </p>
       </section>
     </main>
+
+    <dialog id="choice-dialog">
+      <p id="choice-message"></p>
+      <div class="choices" id="choice-buttons"></div>
+    </dialog>
 
     <script src="../config.js"></script>
     <script type="module" src="studio.js"></script>

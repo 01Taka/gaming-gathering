@@ -49,13 +49,19 @@ export function suggestAssetName(fileName) {
   return cleaned;
 }
 
-/** game.js から title・author・id を読み取る（実行はしない） */
+/** game.js から title・author・id・ver を読み取る（実行はしない） */
 export function readMeta(code) {
   const pick = (key) => {
     const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
     return m ? m[2] : "";
   };
-  return { title: pick("title"), author: pick("author"), id: pick("id") };
+  const ver = /\bver\s*:\s*(\d+)/.exec(code);
+  return {
+    title: pick("title"),
+    author: pick("author"),
+    id: pick("id"),
+    ver: ver ? Number(ver[1]) : null,
+  };
 }
 
 /**
