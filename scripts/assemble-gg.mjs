@@ -116,8 +116,23 @@ cpSync(festival, join(site, "festival"), { recursive: true });
 
 const studio = join(site, "studio");
 mkdirSync(studio);
+// GitHub Pages はファイルを約10分ブラウザに覚えさせるので、更新がすぐ届くよう
+// 読み込むファイルの名前の後ろにビルドごとの番号（?v=...）を付ける
+const buildId = (process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 10);
+const bust = (text) =>
+  text.replace(
+    /((?:src|href)="|from "|fetch\(")(\.{1,2}\/[^"?]+|[a-z-]+\.(?:js|css|md))"/g,
+    (_, head, path) => `${head}${path}?v=${buildId}"`,
+  );
 for (const name of readdirSync(join(root, "apps", "studio"))) {
-  if (name !== "guide.md") cpSync(join(root, "apps", "studio", name), join(studio, name));
+  if (name === "guide.md") continue;
+  const from = join(root, "apps", "studio", name);
+  if (/\.(html|js)$/.test(name))
+    writeFileSync(join(studio, name), bust(readFileSync(from, "utf8")));
+  else cpSync(from, join(studio, name));
+}
+for (const name of ["index.html", "gallery.html"]) {
+  writeFileSync(join(site, name), bust(readFileSync(join(site, name), "utf8")));
 }
 
 // AIへの説明書: 目印のところにお手本の game.js を入れる

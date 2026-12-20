@@ -243,7 +243,8 @@ function runGame() {
   frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
   frame.setAttribute("allow", "autoplay; gamepad");
   frame.title = "ゲーム画面";
-  frame.src = "play.html";
+  // ビルド番号（?v=...）を引き継いで、古い play.html がキャッシュから使われないようにする
+  frame.src = "play.html" + new URL(import.meta.url).search;
   runState.frame = frame;
   $("stage").append(frame);
   $("play-status").textContent = "読み込み中…";
