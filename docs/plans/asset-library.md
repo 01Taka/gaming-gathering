@@ -81,6 +81,16 @@ library/
    - コードには、いつも代わりの素材の ID を書く。制作ページで遊ぶときだけ、その ID の中身を一時的な素材に差し替えて見せる。
    - 大きさはコードで決まるので、差し替えても当たり判定は変わらない。
    - ファイルはブラウザ（IndexedDB）の中にだけ残る。提出の ZIP にも、プロンプトにも入らない。そのため、提出のときにコードを書き換える必要がない。
+4. 下に、そのジャンルの**おすすめのサイト**（CC0 で絞り込んだ一覧のページ）を出す。リストは taka01 が決めたもの（2026-12-20）。実装では `library/sites.json` に置き、ジャンルごとに出す。
+
+| ジャンル | おすすめのサイト                                                                                                                                                                                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| アイコン | [OpenGameArt 2D Art・CC0](https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=9&field_art_licenses_tid%5B%5D=4)、[Kenney 2D](https://kenney.nl/assets/category:2D)、[Kenney pixel](https://kenney.nl/assets/tag:pixel)                                                                                             |
+| 背景     | [OpenGameArt Texture・CC0](https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=14&field_art_licenses_tid%5B%5D=4)、[Kenney Textures](https://kenney.nl/assets/category:Textures)                                                                                                                                   |
+| 効果音   | [OpenGameArt Sound Effect・CC0](https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=13&field_art_licenses_tid%5B%5D=4)、[Freesound Sound effects・CC0](https://freesound.org/search/?f=license%3A%22Creative+Commons+0%22+category%3A%22Sound+effects%22)、[Kenney Audio](https://kenney.nl/assets/category:Audio) |
+| BGM      | [OpenGameArt Music・CC0](https://opengameart.org/art-search-advanced?name=&field_art_type_tid%5B%5D=12&field_art_licenses_tid%5B%5D=4)、[Freesound Music・CC0](https://freesound.org/search/?f=license%3A%22Creative+Commons+0%22+category%3A%22Music%22)                                                                                 |
+
+ここで見つけた素材をライブラリに入れたいときは、今は開発側に直接伝えてもらう（リクエストの仕組みは 3. の構想）。
 
 ### 2.5 今の機能からの変更
 
@@ -97,7 +107,7 @@ library/
   - 自作: 「CC0 で公開してよい」のチェックを出す。
   - AI生成: 受け付けるが保留にする。安全と判断できたら取り込み始める。
 - **ホワイトリスト**（`library/whitelist.json`）: 開いた直後にその素材のライセンスが確かめられるページの URL の形（例: `https://opengameart.org/content/〜`）。CC0 以外が混ざっているサイトでもよい（確認する部員が CC0 か確かめる）。
-- **リクエストボタン**: URL がホワイトリストの形に合うか、自作で CC0 にチェックがあるときだけ押せる。押せない理由は赤字で出す。下におすすめのサイト一覧を出す。
+- **リクエストボタン**: URL がホワイトリストの形に合うか、自作で CC0 にチェックがあるときだけ押せる。押せない理由は赤字で出す。下におすすめのサイト一覧（2.4 と同じもの）を出す。
 - **送り先**: スプレッドシートだけ（今の自動送信と同じ Apps Script）。ファイルはサークルの Google ドライブに保存する。GitHub アカウントは要らない。
   - 一緒に送るもの: ジャンル、ソース、URL か CC0 の確認、希望の名前、メンバーID、ファイル。スプライトシートなら、シート全体、分け方（幅・高さ・余白・すき間）、コマの番号、切り出した画像。
   - 大きさの上限は、今の素材の上限（画像2MB、音5MB）に合わせる。Apps Script で受け取れる大きさは、作るときに確かめる。
@@ -109,7 +119,7 @@ library/
 
 ## 4. まだ決めていないこと
 
-- はじめから使える素材をどこから選ぶか（CC0 の候補: Kenney、OpenGameArt や Freesound の CC0 のもの）。
+- はじめから使える素材をどれにするか（上のおすすめのサイトから選ぶ）。
 - キャラクターは絵文字よりアイコンを優先させるか（絵文字は PC によって見た目・向きが変わり、新しいものは表示されないことがある）。
 - 前からある作品の素材をどう移すか。
 
