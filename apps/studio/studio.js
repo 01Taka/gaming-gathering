@@ -177,6 +177,7 @@ function showTab(name) {
   if (name === "submit") renderChecks();
   if (name === "prompt") renderPrompt();
   if (name === "library") renderLibrary();
+  else stopAutoplay();
 }
 
 /** 右側の表示（メッセージ｜ゲーム｜コード）を切り替える */
@@ -1236,9 +1237,15 @@ function errorTextForAi() {
 // ---------------- 素材ライブラリ ----------------
 
 /** library/ の素材の一覧（catalog.json）と、おすすめのサイト */
-const lib = { assets: [], byId: new Map(), sites: {}, loaded: false, failed: false };
+const lib = { assets: [], byId: new Map(), groups: {}, sites: {}, loaded: false, failed: false };
 /** 素材エディタの表示（ライブラリ / 自分だけの素材、ジャンル、さがす文字） */
-const libUi = { mode: "library", genre: "icon", search: "" };
+const libUi = {
+  mode: "library",
+  genre: "icon",
+  search: "",
+  open: new Set(["se:random", "bgm:random", "icon:random", "bg:random"]), // 開いている小ジャンル（ジャンル:名前）
+  picks: {}, // ランダムで選んだ素材 { [ジャンル]: ID[] }
+};
 /** ライブラリの素材の data URL（ゲーム画面に渡すため。一度読んだら覚えておく） */
 const libDataUrls = new Map();
 /** ライブラリを読み終わるまで待つため */
@@ -1251,6 +1258,7 @@ async function loadLibrary() {
       fetch("../library/sites.json").then((r) => (r.ok ? r.json() : {})),
     ]);
     lib.assets = Array.isArray(catalog.assets) ? catalog.assets : [];
+    lib.groups = catalog.groups && typeof catalog.groups === "object" ? catalog.groups : {};
     lib.sites = sites && typeof sites === "object" ? sites : {};
   } catch {
     lib.failed = true;
@@ -1401,6 +1409,7 @@ function renderLibrary() {
         : draft.assets.filter((a) => genreOf(a) === id).length;
     btn.textContent = `${g.label}（${count}）`;
     btn.addEventListener("click", () => {
+      stopAutoplay();
       libUi.genre = id;
       renderLibrary();
     });
@@ -1410,52 +1419,140 @@ function renderLibrary() {
   renderAssets();
 }
 
+/** ランダムで見せる数（効果音・アイコンは10選、BGM・背景は5選） */
+const RANDOM_COUNT = { se: 10, icon: 10, bgm: 5, bg: 5 };
+const OTHER_GROUP = "その他";
+
+/** ジャンルの中の小ジャンル（catalog.json の groups の順。書いていないものは「その他」） */
+function groupsOf(genre, assets) {
+  const order = [...(lib.groups[genre] ?? [])];
+  for (const a of assets) {
+    const g = a.group || OTHER_GROUP;
+    if (!order.includes(g)) order.push(g);
+  }
+  return order.filter((g) => assets.some((a) => (a.group || OTHER_GROUP) === g));
+}
+
+/** ランダムに選び直す（ジャンルごとに覚えておき、「ピックしなおす」まで同じものを見せる） */
+function repick(genre) {
+  const pool = lib.assets.filter((a) => a.genre === genre).map((a) => a.id);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  libUi.picks[genre] = pool.slice(0, RANDOM_COUNT[genre]);
+}
+
+/** ライブラリの素材1つの行 */
+function libraryRow(a, imported) {
+  const li = document.createElement("li");
+  li.className = "asset";
+  li.dataset.id = a.id;
+  li.append(thumbButton(a.kind, libUrl(a), a.name));
+  const info = document.createElement("div");
+  info.className = "asset-info";
+  const name = document.createElement("button");
+  name.type = "button";
+  name.className = "link asset-name";
+  name.textContent = a.name;
+  name.title = "素材ID をコピー";
+  name.addEventListener("click", () => copyText(a.id, "asset"));
+  const meta = document.createElement("span");
+  meta.className = "meta";
+  meta.textContent = [a.id, ...(a.tags ?? [])].join("・");
+  info.append(name, meta);
+  li.append(info);
+  if (a.kind === "sound") li.append(playButton(libUrl(a), a.name));
+  if (a.builtin) {
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = "はじめから使える";
+    li.append(badge);
+  } else {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const has = imported.has(a.id);
+    btn.textContent = has ? "取り込み済み（外す）" : "この作品に取り込む";
+    if (!has) btn.className = "primary";
+    btn.addEventListener("click", () => toggleImport(a));
+    li.append(btn);
+  }
+  return li;
+}
+
+/**
+ * 開いたり閉じたりできる小ジャンルの欄。
+ * 効果音なら「▶ 順番に再生」、ランダムの欄なら「ピックしなおす」を一番下に付ける
+ */
+function librarySection(key, title, assets, imported, { random = false } = {}) {
+  const details = document.createElement("details");
+  details.className = "lib-group";
+  details.dataset.group = key;
+  details.open = libUi.open.has(`${libUi.genre}:${key}`);
+  details.addEventListener("toggle", () => {
+    const k = `${libUi.genre}:${key}`;
+    if (details.open) libUi.open.add(k);
+    else libUi.open.delete(k);
+  });
+  const summary = document.createElement("summary");
+  summary.textContent = `${title}（${assets.length}）`;
+  const ul = document.createElement("ul");
+  ul.className = "asset-list";
+  for (const a of assets) ul.append(libraryRow(a, imported));
+  details.append(summary, ul);
+  const row = document.createElement("div");
+  row.className = "row";
+  if (libUi.genre === "se" && assets.length) row.append(autoplayButton(key, assets));
+  if (random) {
+    const again = document.createElement("button");
+    again.type = "button";
+    again.textContent = "🎲 ピックしなおす";
+    again.addEventListener("click", () => {
+      stopAutoplay();
+      repick(libUi.genre);
+      renderLibraryList();
+    });
+    row.append(again);
+  }
+  if (row.childElementCount) details.append(row);
+  return details;
+}
+
 function renderLibraryList() {
   const list = $("lib-list");
   list.textContent = "";
   const words = libUi.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const inGenre = lib.assets.filter((a) => a.genre === libUi.genre);
-  const shown = sortLibrary(inGenre).filter((a) => {
-    const text = [a.name, a.id, ...(a.tags ?? [])].join(" ").toLowerCase();
-    return words.every((w) => text.includes(w));
-  });
+  const inGenre = sortLibrary(lib.assets.filter((a) => a.genre === libUi.genre));
   const imported = new Set(draft.library ?? []);
-  for (const a of shown) {
-    const li = document.createElement("li");
-    li.className = "asset";
-    li.append(thumbButton(a.kind, libUrl(a), a.name));
-    const info = document.createElement("div");
-    info.className = "asset-info";
-    const name = document.createElement("button");
-    name.type = "button";
-    name.className = "link asset-name";
-    name.textContent = a.name;
-    name.title = "素材ID をコピー";
-    name.addEventListener("click", () => copyText(a.id, "asset"));
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    meta.textContent = [a.id, ...(a.tags ?? [])].join("・");
-    info.append(name, meta);
-    li.append(info);
-    if (a.kind === "sound") li.append(playButton(libUrl(a), a.name));
-    if (a.builtin) {
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = "はじめから使える";
-      li.append(badge);
-    } else {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const has = imported.has(a.id);
-      btn.textContent = has ? "取り込み済み（外す）" : "この作品に取り込む";
-      if (!has) btn.className = "primary";
-      btn.addEventListener("click", () => toggleImport(a));
-      li.append(btn);
+  let shownCount = 0;
+  if (words.length) {
+    // さがしているときは、小ジャンルに分けずに全部から出す
+    const found = inGenre.filter((a) => {
+      const text = [a.name, a.id, a.group ?? "", ...(a.tags ?? [])].join(" ").toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+    shownCount = found.length;
+    if (found.length) {
+      libUi.open.add(`${libUi.genre}:search`);
+      list.append(librarySection("search", "さがした結果", found, imported));
     }
-    list.append(li);
+  } else if (inGenre.length) {
+    if (!libUi.picks[libUi.genre]) repick(libUi.genre);
+    const picks = libUi.picks[libUi.genre].map((id) => lib.byId.get(id)).filter(Boolean);
+    list.append(
+      librarySection("random", `🎲 ランダム${RANDOM_COUNT[libUi.genre]}選`, picks, imported, {
+        random: true,
+      }),
+    );
+    for (const g of groupsOf(libUi.genre, inGenre)) {
+      const assets = inGenre.filter((a) => (a.group || OTHER_GROUP) === g);
+      list.append(librarySection(g, g, assets, imported));
+    }
+    shownCount = inGenre.length;
   }
+  markPlaying();
   const empty = $("lib-empty");
-  empty.hidden = shown.length > 0;
+  empty.hidden = shownCount > 0;
   empty.textContent = lib.failed
     ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
     : !lib.loaded
@@ -1463,6 +1560,71 @@ function renderLibraryList() {
       : inGenre.length
         ? "さがしている素材は見つかりませんでした。"
         : `${GENRES[libUi.genre].label}の素材は、まだライブラリにありません。`;
+}
+
+// ---------------- 効果音の自動再生 ----------------
+
+/** 今の自動再生（止めるときは token を変える） */
+const autoplay = { token: 0, key: "", id: "", audio: null };
+
+function stopAutoplay() {
+  autoplay.token++;
+  autoplay.audio?.pause();
+  autoplay.audio = null;
+  autoplay.key = "";
+  autoplay.id = "";
+  markPlaying();
+}
+
+/** 再生中の行と、ボタンの表示をそろえる */
+function markPlaying() {
+  for (const li of document.querySelectorAll("#lib-list li.playing"))
+    li.classList.remove("playing");
+  for (const sec of document.querySelectorAll("#lib-list .lib-group")) {
+    const btn = sec.querySelector(".autoplay");
+    const on = autoplay.key === sec.dataset.group;
+    if (btn) btn.textContent = on ? "■ 止める" : "▶ 順番に再生";
+    if (on && autoplay.id) {
+      const li = sec.querySelector(`li[data-id="${autoplay.id}"]`);
+      li?.classList.add("playing");
+      li?.scrollIntoView({ block: "nearest" });
+    }
+  }
+}
+
+function autoplayButton(key, assets) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "autoplay";
+  btn.addEventListener("click", () => {
+    if (autoplay.key === key) stopAutoplay();
+    else playInOrder(key, assets);
+  });
+  return btn;
+}
+
+/** 効果音を1つずつ、間を少しあけて順番に鳴らす */
+async function playInOrder(key, assets) {
+  stopAutoplay();
+  const token = autoplay.token;
+  autoplay.key = key;
+  for (const a of assets) {
+    if (autoplay.token !== token) return;
+    autoplay.id = a.id;
+    markPlaying();
+    const audio = new Audio(libUrl(a));
+    autoplay.audio = audio;
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      audio.addEventListener("ended", done);
+      audio.addEventListener("error", done);
+      setTimeout(done, 5000); // 長い音でも5秒で次へ
+      audio.play().catch(done);
+    });
+    audio.pause();
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  if (autoplay.token === token) stopAutoplay();
 }
 
 function toggleImport(a) {
@@ -2403,6 +2565,7 @@ async function init() {
 
   for (const btn of document.querySelectorAll("[data-libmode]")) {
     btn.addEventListener("click", () => {
+      stopAutoplay();
       libUi.mode = btn.dataset.libmode;
       renderLibrary();
     });
