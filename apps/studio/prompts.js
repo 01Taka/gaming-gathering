@@ -21,6 +21,19 @@ export const PURPOSES = [
     ],
   },
   {
+    id: "assets",
+    label: "素材に関する依頼",
+    hint: "効果音などを入れてもらう。書かなければ、AIがゲームに合う音を素材の一覧から選ぶ",
+    fields: [
+      {
+        key: "usage",
+        label: "素材をどう使う？（なくてもよい）",
+        placeholder:
+          "例: 星を取ったら「衝撃（ガラス・弱） 1」を鳴らす。空にすると、AIがゲームに合う音を選びます",
+      },
+    ],
+  },
+  {
     id: "bug",
     label: "ゲームがバグった",
     hint: "動くけれど思ったとおりにならないとき（何もないところで当たる・見えない・動かない など）",
@@ -66,26 +79,6 @@ export const PURPOSES = [
     ],
   },
   {
-    id: "assets",
-    label: "素材に関する依頼",
-    hint: "画像・効果音・BGM を入れて、AIに覚えてもらう・ゲームで使ってもらう",
-    // mode: "tell"（使える素材をAIに伝えるだけ）/ "request"（素材に関する依頼を作る）
-    modes: [
-      { id: "tell", label: "使える素材をAIに伝える" },
-      { id: "request", label: "素材に関する依頼を作成" },
-    ],
-    fields: [
-      {
-        key: "usage",
-        label: "素材をどう使う？",
-        required: true,
-        showIf: (v) => assetMode(v) === "request",
-        placeholder:
-          "例: 「主人公」をプレイヤーの絵に、「コインの音」を星を取ったときに、「BGM1」をずっと流す",
-      },
-    ],
-  },
-  {
     id: "newai",
     label: "新しいAIで途中から始める",
     hint: "新しいチャットや別のAI（Gemini など）で、これまでの流れごと今の続きから作る",
@@ -98,11 +91,6 @@ export const PURPOSES = [
     ],
   },
 ];
-
-/** 「素材に関する依頼」で選んでいるほう（既定は「使える素材をAIに伝える」） */
-export function assetMode(values) {
-  return values?.mode === "request" ? "request" : "tell";
-}
 
 /** 今の入力で出す欄（showIf があれば、それが true のときだけ） */
 export function visibleFields(purpose, values) {
@@ -167,7 +155,8 @@ export function timelineText(history, engineVersion) {
  * @param {{
  *   values: Record<string, string>,
  *   guide: string,          // メンバーID入りの説明書
- *   assetsText: string,     // 素材一覧（なければ ""）
+ *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
+ *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
  *   code: string,           // 最新のコード
  *   ver: number | null,     // 最新のコードの ver
  *   nextVer: number,        // 次に AI が付ける ver（いちばん大きい ver + 1）
@@ -196,7 +185,6 @@ export function buildPrompt(purposeId, ctx) {
         guideBody(ctx.guide),
         "",
         "ここまでが説明書です。",
-        ...(ctx.assetsText ? ["", ctx.assetsText] : []),
         "",
         "---",
         "",
@@ -323,34 +311,26 @@ export function buildPrompt(purposeId, ctx) {
       break;
     }
 
-    case "assets":
-      if (!ctx.assetsText)
-        problems.push(
-          "使える素材がありません。「🎨 素材エディタで素材を選ぶ」から、ライブラリの素材を取り込んでください。",
-        );
-      if (assetMode(v) === "tell") {
-        out.push(
-          ctx.assetsText || "## 素材一覧\n（まだありません）",
-          "",
-          "これからこのゲームで使える素材です。覚えておいてください。今は game.js を出力しないでください。",
-          "コードの中で実際に使うときは、ゲーム制作の説明書の内容に従って使ってください。",
-          "返事は次の形だけにしてください（素材リストのすべての素材を書く）。",
-          "",
-          "分かりました。次の素材を覚えました。",
-          "- 素材名（素材ID）",
-          "使いたいときは、素材名と一緒に教えてください。",
-        );
-        break;
-      }
+    case "assets": {
+      if (!ctx.catalogText)
+        problems.push("素材ライブラリを読み込めませんでした。ページを再読み込みしてください。");
+      if (!ctx.code.trim())
+        problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
+      const usage = String(v.usage ?? "").trim();
       out.push(
-        ctx.assetsText || "## 素材一覧\n（まだありません）",
+        ctx.catalogText,
+        ...(ctx.assetsText ? ["", ctx.assetsText] : []),
         "",
-        "## 素材についてやりたいこと（素材名で書いています）",
-        String(v.usage ?? "").trim(),
+        "## 素材についてやりたいこと",
         "",
-        `この素材を使うように game.js を直して、全文を出力してください。${verRule}`,
+        usage ||
+          "このゲームに合う効果音を、上の素材一覧から名前を見て選び、合う場面で鳴らしてください。鳴らしすぎず、操作したときやイベントが起きたときを中心にしてください。",
+        "",
+        "素材一覧にない素材IDは使わないでください（番号付きの素材は、一覧にある範囲の番号だけ使えます）。",
+        `直した game.js の全文を出力してください。${verRule}使った素材は、メモの「変更点」に素材名で書いてください。`,
       );
       break;
+    }
   }
   return { text: out.join("\n").trim() + "\n", missing, problems };
 }

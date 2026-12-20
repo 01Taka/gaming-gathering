@@ -23,7 +23,7 @@ import {
 } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
-import { assetMode, buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
+import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
   cellRect,
   detectGrid,
@@ -31,6 +31,8 @@ import {
   gridSize,
   guessGenre,
   libraryIdsIn,
+  unknownLibraryIdsIn,
+  compactAssetLines,
   sortLibrary,
 } from "./library.js";
 
@@ -70,12 +72,18 @@ const runState = {
 
 // ---------------- 共通 ----------------
 
-function toast(text) {
+function toast(text, ms = 2600) {
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = text;
-  document.body.append(el);
-  setTimeout(() => el.remove(), 2600);
+  let box = document.querySelector(".toasts");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "toasts";
+    document.body.append(box);
+  }
+  box.append(el);
+  setTimeout(() => el.remove(), ms);
 }
 
 /** 制作ページでコピーした文章（「貼り付けて実行」で取り違えに気づくため） */
@@ -396,7 +404,16 @@ async function handlePasted(text) {
     return false;
   }
   hideRequest();
-  return placePastedCode(extractCode(text));
+  // 「新しく作る」で作ったコードをはじめて貼ったら、次は効果音などを入れることが多いので「素材に関する依頼」を開く
+  const first = currentPurpose().id === "new";
+  const placed = await placePastedCode(extractCode(text));
+  if (placed && first && draft.code.trim()) {
+    draft.purpose = "assets";
+    scheduleSave();
+    showTab("prompt");
+    toast("動いたら、次は「素材に関する依頼」で効果音を入れてみましょう");
+  }
+  return placed;
 }
 
 // ---------------- バージョン ----------------
@@ -657,7 +674,6 @@ function renderPurposeForm() {
   const form = $("purpose-form");
   form.textContent = "";
   $("assets-area").hidden = purpose.id !== "assets";
-  if (purpose.modes) renderModes(purpose, values);
   for (const f of visibleFields(purpose, values)) {
     const wrap = document.createElement("div");
     wrap.className = "field";
@@ -753,26 +769,6 @@ function renderPurposeForm() {
   updatePromptPreview();
 }
 
-/** 「使える素材をAIに伝える｜素材に関する依頼を作成」の切り替え */
-function renderModes(purpose, values) {
-  const box = $("asset-mode");
-  box.textContent = "";
-  const current = assetMode(values);
-  for (const m of purpose.modes) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.setAttribute("role", "radio");
-    btn.setAttribute("aria-checked", String(m.id === current));
-    btn.dataset.mode = m.id;
-    btn.textContent = m.label;
-    btn.addEventListener("click", () => {
-      setPromptValue(purpose.id, "mode", m.id);
-      renderPurposeForm();
-    });
-    box.append(btn);
-  }
-}
-
 function promptResult() {
   const purpose = currentPurpose();
   const values = promptValues(purpose.id);
@@ -781,6 +777,7 @@ function promptResult() {
     values,
     guide: personalGuide(),
     assetsText: assetNamesText(),
+    catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
     nextVer: nextVer(),
@@ -1059,7 +1056,10 @@ function runGame() {
     return;
   }
   hideRequest();
-  if (!old) rememberVersion();
+  if (!old) {
+    rememberVersion();
+    syncLibraryFromCode(code);
+  }
   runState.code = code;
   stopGame();
   hideError();
@@ -1290,11 +1290,38 @@ async function libDataUrl(id) {
   }
 }
 
-/** この作品で使える素材（はじめから使える素材と、取り込んだ素材） */
+/** この作品に取り込んだ素材（コードで使われて自動で取り込んだものと、自分で取り込んだもの） */
 function usableLibrary() {
-  const ids = new Set(lib.assets.filter((a) => a.builtin).map((a) => a.id));
-  for (const id of draft.library ?? []) if (lib.byId.has(id)) ids.add(id);
+  const ids = new Set((draft.library ?? []).filter((id) => lib.byId.has(id)));
   return sortLibrary([...ids].map((id) => lib.byId.get(id)));
+}
+
+/**
+ * コードに出てきたライブラリの素材を、この作品に取り込む。
+ * ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる
+ */
+async function syncLibraryFromCode(code) {
+  await libReady;
+  if (lib.failed) return;
+  const have = new Set(draft.library ?? []);
+  const added = libraryIdsIn(code, lib).filter((id) => !have.has(id));
+  const unknown = unknownLibraryIdsIn(code, lib);
+  if (added.length) {
+    draft.library = [...have, ...added];
+    scheduleSave();
+    renderUsable();
+    updatePromptPreview();
+    const names = added.map((id) => lib.byId.get(id).name);
+    const shown =
+      names.slice(0, 3).join("」「") + (names.length > 3 ? `」ほか ${names.length - 3} 個` : "」");
+    toast(`コードで使われている素材を取り込みました:「${shown}`);
+  }
+  if (unknown.length) {
+    toast(
+      `素材一覧にない素材ID があります: ${unknown.join(", ")}。この音や画像は出ません。AI に「素材一覧にある素材IDだけを使って」と伝えてください`,
+      8000,
+    );
+  }
 }
 
 /** ゲーム画面に渡す素材: 使えるライブラリ素材、コードが使っているライブラリ素材、自分だけの素材での差し替え */
@@ -1380,11 +1407,12 @@ function renderUsable() {
     if (a.kind === "sound") li.append(playButton(mine ? mine.dataUrl : libUrl(a), a.name));
     list.append(li);
   }
+  $("usable-count").textContent = `（${usable.length} 個）`;
   $("usable-total").textContent = usable.length
-    ? `${usable.length} 個`
+    ? ""
     : lib.failed
       ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
-      : "まだ使える素材がありません。🎨 素材エディタのライブラリから取り込んでください。素材がなくても、絵文字と図形でゲームは作れます。";
+      : "まだ取り込んだ素材はありません。下の文章を送ると、AI がライブラリの一覧から合う素材を選びます。使ってほしい素材があれば、🎨 素材エディタで取り込んでください。";
 }
 
 /** 素材エディタ全体を描き直す */
@@ -1463,20 +1491,13 @@ function libraryRow(a, imported) {
   info.append(name, meta);
   li.append(info);
   if (a.kind === "sound") li.append(playButton(libUrl(a), a.name));
-  if (a.builtin) {
-    const badge = document.createElement("span");
-    badge.className = "badge";
-    badge.textContent = "はじめから使える";
-    li.append(badge);
-  } else {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    const has = imported.has(a.id);
-    btn.textContent = has ? "取り込み済み（外す）" : "この作品に取り込む";
-    if (!has) btn.className = "primary";
-    btn.addEventListener("click", () => toggleImport(a));
-    li.append(btn);
-  }
+  const btn = document.createElement("button");
+  btn.type = "button";
+  const has = imported.has(a.id);
+  btn.textContent = has ? "取り込み済み（外す）" : "この作品に取り込む";
+  if (!has) btn.className = "primary";
+  btn.addEventListener("click", () => toggleImport(a));
+  li.append(btn);
   return li;
 }
 
@@ -2045,35 +2066,63 @@ async function applySheet() {
   toast(`${index + 1} 番目のコマを使います`);
 }
 
-/** 素材一覧（AI に送る文章に入れる）。この作品で使えるライブラリの素材だけ */
+/** ジャンルごとの、コードでの使い方（AI に送る文章の見出し） */
+const GENRE_USAGE = {
+  icon: 'g.add.image({ x, y, name: "素材ID" }) で使う',
+  bg: 'g.add.image({ x: 640, y: 360, name: "素材ID", w: 1280, h: 720, layer: 0 }) で使う',
+  se: 'g.sound.play("素材ID") で使う',
+  bgm: 'g.music.play("素材ID") で使う',
+};
+
+/** ジャンル → 小ジャンル → 素材の順に、AI に送る行を作る */
+function assetListLines(assets, { grouped = false } = {}) {
+  const lines = [];
+  for (const genre of Object.keys(GENRES)) {
+    const list = assets.filter((a) => a.genre === genre);
+    if (!list.length) continue;
+    lines.push("", `### ${GENRES[genre].label}（${GENRE_USAGE[genre]}）`);
+    if (!grouped) {
+      lines.push(...compactAssetLines(list));
+      continue;
+    }
+    for (const g of groupsOf(genre, list)) {
+      const inGroup = list.filter((a) => (a.group || OTHER_GROUP) === g);
+      lines.push("", `#### ${g}`, ...compactAssetLines(inGroup));
+    }
+  }
+  return lines;
+}
+
+/** この作品に取り込んだ素材の一覧（AI に送る文章に入れる）。なければ "" */
 function assetNamesText() {
   const usable = usableLibrary();
-  const images = usable.filter((a) => a.kind === "image");
-  const ses = usable.filter((a) => a.genre === "se");
-  const bgms = usable.filter((a) => a.genre === "bgm");
-  if (!images.length && !ses.length && !bgms.length) return "";
-  const lines = [
-    "## 素材一覧（このゲームで使える素材）",
+  if (!usable.length) return "";
+  return [
+    "## このゲームで使っている素材・使ってほしい素材",
     "",
-    "コードでは素材ID（icon-heart・se-coin など）を使ってください。素材名は、私が素材を呼ぶときの名前です。私が素材名で頼んだときは、この素材リストをもとに素材IDに置きかえてください。",
-    "",
-    "素材リストは次の形で書いています。",
+    "コードでは素材ID を使ってください。私が素材名で頼んだときは、この一覧をもとに素材ID に置きかえてください。",
     "- 素材ID: 素材名",
-  ];
-  if (images.length) {
-    lines.push("", '### 素材リスト（画像。g.add.image({ x, y, name: "素材ID" }) で使う）');
-    for (const a of images) lines.push(`- ${a.id}: ${a.name}`);
-  }
-  if (ses.length) {
-    lines.push("", '### 素材リスト（効果音。g.sound.play("素材ID") で使う）');
-    for (const a of ses) lines.push(`- ${a.id}: ${a.name}`);
-  }
-  if (bgms.length) {
-    lines.push("", '### 素材リスト（BGM。g.music.play("素材ID") で使う）');
-    for (const a of bgms) lines.push(`- ${a.id}: ${a.name}`);
-  }
-  lines.push("", "ここにない素材IDの画像や音は使わないでください。");
-  return lines.join("\n");
+    ...assetListLines(usable),
+  ].join("\n");
+}
+
+/** ライブラリの全素材の一覧（「素材に関する依頼」で送る）。読み込めていなければ "" */
+function catalogText() {
+  if (!lib.assets.length) return "";
+  return [
+    "## 素材一覧（このゲームで使える素材のすべて）",
+    "",
+    "コードでは素材ID を使ってください。素材名は元の英語のファイル名を訳したものです。",
+    "「se-ui-switch-1〜38」のように番号の範囲を書いた行は、番号だけ違う似た音です（se-ui-switch-1 から se-ui-switch-38 まで使えます）。",
+    "- 素材ID: 素材名",
+    ...assetListLines(sortCatalog(lib.assets), { grouped: true }),
+  ].join("\n");
+}
+
+/** catalog.json の並び（パックの中のファイル名の順）のまま、ジャンルの順に並べる */
+function sortCatalog(assets) {
+  const order = Object.keys(GENRES);
+  return [...assets].sort((a, b) => order.indexOf(a.genre) - order.indexOf(b.genre));
 }
 
 // ---------------- 説明書 ----------------

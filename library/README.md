@@ -27,8 +27,7 @@
      "tags": ["アイテム", "取る"],
      "source": "https://opengameart.org/content/...",
      "author": "作者の名前",
-     "license": "CC0",
-     "builtin": false
+     "license": "CC0"
    }
    ```
 
@@ -36,7 +35,7 @@
    - `kind`: 効果音・BGM は `sound`、アイコン・背景は `image`。
    - `source`: 元のページの URL。部員の自作ならメンバーID。
    - `group`: 小ジャンル（例 `UI・システム`）。素材エディタで、ジャンルの中をこの単位で分けて表示する。使える名前と並び順は `catalog.json` の `groups`（`{ "se": ["UI・システム", …] }`）に書く。書かなければ「その他」。
-   - `builtin`: `true` にすると「はじめから使える素材」になり、すべてのプロンプトに載る。合計40個ほどに抑える。
+   - 「はじめから使える素材」（`builtin`）はなくなった。素材は「素材に関する依頼」で全部 AI に送り、AI が名前を見て選ぶ。
 
 4. `npm test` で `catalog.json` のチェックが通ることを確かめて、PR を出す。
 

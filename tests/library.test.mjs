@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   cellRect,
+  compactAssetLines,
   detectGrid,
   GENRES,
   gridSize,
   guessGenre,
   libraryIdsIn,
+  unknownLibraryIdsIn,
   validateCatalog,
 } from "../apps/studio/library.js";
 
@@ -46,7 +48,6 @@ const good = {
   source: "https://example.com/coin",
   author: "someone",
   license: "CC0",
-  builtin: true,
 };
 const ok = (assets) => validateCatalog({ assets }, () => true);
 assert.deepEqual(ok([good]), []);
@@ -97,6 +98,28 @@ assert.ok(
 const code = `g.sound.play("se-coin"); g.add.image('icon-heart', {}); const s = "se-unknown"; // se-coin`;
 const cat = { assets: [good, { ...good, id: "icon-heart" }] };
 assert.deepEqual(libraryIdsIn(code, cat), ["icon-heart", "se-coin"]);
+assert.deepEqual(unknownLibraryIdsIn(code, cat), ["se-unknown"]);
+
+// builtin はなくなった
+assert.ok(ok([{ ...good, builtin: true }]).some((e) => /builtin/.test(e)));
+
+// AI に送る一覧: 番号だけ違う素材は1行にまとめる（番号が飛んだら分ける）
+assert.deepEqual(
+  compactAssetLines([
+    { id: "se-ui-click-1", name: "クリック 1" },
+    { id: "se-ui-click-2", name: "クリック 2" },
+    { id: "se-ui-click-3", name: "クリック 3" },
+    { id: "se-ui-click-5", name: "クリック 5" },
+    { id: "se-ui-bong-1", name: "ボーン" },
+    { id: "se-rpg-chop", name: "たたき切る" },
+  ]),
+  [
+    "- se-ui-click-1〜3: クリック 1〜3",
+    "- se-ui-click-5: クリック 5",
+    "- se-ui-bong-1: ボーン",
+    "- se-rpg-chop: たたき切る",
+  ],
+);
 
 console.log(`library: OK（素材 ${catalog.assets.length} 件）`);
 
