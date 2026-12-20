@@ -560,6 +560,7 @@ async function rememberVersion() {
       title: meta.title,
       code: draft.code,
       notes: parseNotes(draft.code),
+      engine: site.engineVersion || "", // このときのエンジンのバージョン
     });
     if (added) refreshHistory();
     const ideas = parseNotes(draft.code)?.ideas ?? [];
