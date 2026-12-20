@@ -1,0 +1,31 @@
+name: 機能の相談（AIが「できない」と答えたとき）
+description: 今のエンジンでは作れないことを、部員に相談します
+title: "[相談] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        制作ページの「部員に修正を依頼する」から開くと、AIの答えが自動で入ります。
+        部員がエンジンに機能を足すか、別のやり方を考えて、ここで返事をします。
+  - type: input
+    id: student-id
+    attributes:
+      label: 学籍番号
+  - type: input
+    id: game-id
+    attributes:
+      label: 作品ID
+  - type: textarea
+    id: student
+    attributes:
+      label: やりたかったこと（生徒向けの説明）
+    validations:
+      required: true
+  - type: textarea
+    id: developer
+    attributes:
+      label: 開発者向けの説明（AIが書いたもの）
+  - type: textarea
+    id: notes
+    attributes:
+      label: ひとこと（任意）

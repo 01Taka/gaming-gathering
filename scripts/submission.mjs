@@ -81,10 +81,10 @@ function failMessage(errors, warnings = []) {
 async function main() {
   const fields = parseForm(issue.body);
   const studentId = (fields["学籍番号"] ?? "").trim();
-  const gameId = (fields["作品ID"] ?? "").trim();
+  const formGameId = (fields["作品ID"] ?? "").trim();
   const errors = [];
   if (!STUDENT_ID_RE.test(studentId)) errors.push("学籍番号は半角英数字で書いてください");
-  if (!GAME_ID_RE.test(gameId))
+  if (formGameId && !GAME_ID_RE.test(formGameId))
     errors.push("作品IDは半角の小文字・数字・- で2〜30文字にしてください");
   if (errors.length) return comment(failMessage(errors));
 
@@ -112,6 +112,17 @@ async function main() {
   const meta = readMeta(result.code ?? "");
   if (meta.author && meta.author !== studentId) {
     result.warnings.push(`game.js の author（${meta.author}）が学籍番号と違います`);
+  }
+  // 作品IDは game.js の id（AIが決めたもの）を優先し、なければフォームの値を使う
+  const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
+  if (!gameId) {
+    result.errors.push(
+      "作品IDがありません（game.js に id を書くか、フォームの「作品ID」に入れてください）",
+    );
+  } else if (formGameId && formGameId !== gameId) {
+    result.warnings.push(
+      `フォームの作品ID（${formGameId}）ではなく、game.js の id（${gameId}）を使いました`,
+    );
   }
   if (result.errors.length) return comment(failMessage(result.errors, result.warnings));
 
