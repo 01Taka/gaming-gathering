@@ -556,6 +556,67 @@ small {
   gap: 6px;
 }
 
+/* 見出しと ⓘ を横に並べる */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head h2 {
+  margin: 0;
+}
+
+/* ⓘ: 説明は押したときだけ出す（画面に説明文を直書きしない） */
+.info {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.info > summary {
+  list-style: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--quiet);
+  font:
+    italic 700 12px/18px Georgia,
+    serif;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+.info > summary::-webkit-details-marker {
+  display: none;
+}
+.info[open] > summary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.info-body {
+  position: fixed; /* 場所は開いたときに JS で決める（それまでは画面の外） */
+  left: -9999px;
+  top: 0;
+  z-index: 50;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 1.7;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.sites-box summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+
 /* 「AIを開く」のメニュー */
 .ai-menu {
   position: relative;

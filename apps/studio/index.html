@@ -28,10 +28,17 @@
 
         <!-- 作品一覧 -->
         <div class="panel" id="tab-projects" role="tabpanel">
-          <h2>作品一覧</h2>
-          <p class="note">
-            このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。
-          </p>
+          <div class="head">
+            <h2>作品一覧</h2>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。<br />「＋
+                新しい作品を作る」のあと、はじめてコードを「📋
+                貼り付けて実行」したときに作品ができます。
+              </div>
+            </details>
+          </div>
           <div class="row">
             <button type="button" class="primary" id="new-project">＋ 新しい作品を作る</button>
           </div>
@@ -54,24 +61,36 @@
             </details>
           </div>
 
-          <h2>今どうしたい？</h2>
+          <div class="head">
+            <h2>今どうしたい？</h2>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                いまの状況を選ぶと、書くところだけが出ます。説明書・コード・素材の一覧・これまでの流れは、AIに送る文章へ自動で入ります。<br />コードがまだないときは「新しく作る」だけ選べます。
+              </div>
+            </details>
+          </div>
           <div class="purposes" id="purpose-list" role="radiogroup"></div>
           <!-- 「素材に関する依頼」を選んだときだけ出す -->
           <div class="assets-area" id="assets-area" hidden>
-            <p class="note">
-              下の文章には、ライブラリの全素材の一覧が入ります。AI
-              がゲームに合う素材を選んで使い、使われた素材は「貼り付けて実行」のときに自動でこの作品に取り込まれます。
-            </p>
+            <div class="row">
+              <strong>素材</strong>
+              <details class="info">
+                <summary aria-label="説明を見る" title="説明">i</summary>
+                <div class="info-body">
+                  AIに送る文章には、ライブラリの全素材の一覧が入ります。AIはゲームに合う素材を名前から選んで使います。<br />コードで使われた素材は「📋
+                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタで「この作品に取り込む」と、AIに「使ってほしい素材」として伝わります。まだ使っていない素材は
+                  🗑 で外せます。
+                </div>
+              </details>
+              <span class="spacer"></span>
+              <button type="button" id="goto-library">🎨 素材を選ぶ</button>
+            </div>
             <details class="usable">
               <summary>取り込んだ素材<span id="usable-count"></span></summary>
               <ul class="asset-list" id="usable-list"></ul>
+              <p class="meta" id="usable-total"></p>
             </details>
-            <p class="meta" id="usable-total"></p>
-            <div class="row">
-              <button type="button" id="goto-library">
-                🎨 素材エディタで使ってほしい素材を選ぶ
-              </button>
-            </div>
           </div>
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row">
@@ -117,18 +136,27 @@
 
           <!-- 自分だけの素材: このブラウザの中で試すだけ。提出には入らない -->
           <div id="own-view" hidden>
-            <p class="note">
-              この作品に取り込んだ素材を、自分の素材で置き換えて試せます。ゲームの中では元の素材が自分の素材で上書きされ、提出するときは元の素材に戻ります。ファイルはこのブラウザの中だけに残ります。
-            </p>
-            <p class="meta">画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</p>
             <div class="row">
               <button type="button" id="own-add">＋ 新しく追加</button>
+              <details class="info">
+                <summary aria-label="説明を見る" title="説明">i</summary>
+                <div class="info-body">
+                  <b>自分の素材で置き換える</b>:
+                  この作品に取り込んだ素材を、自分の素材で上書きして試せます。AIと提出には元の素材として伝わり、提出した作品では元の素材に戻ります。<br /><b
+                    >＋ 新しく追加</b
+                  >: 置き換えずに入れます。<code>se-mine-1</code>
+                  などの専用の素材IDになり、AIには付けた名前で伝わります。提出した作品では、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
+                  png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
+                </div>
+              </details>
             </div>
             <p class="note" id="own-empty" hidden></p>
             <ul class="asset-list" id="asset-list"></ul>
             <p class="meta" id="asset-total"></p>
-            <h3>おすすめのサイト（CC0 の素材）</h3>
-            <ul class="sites" id="lib-sites"></ul>
+            <details class="sites-box">
+              <summary>おすすめのサイト（CC0 の素材）</summary>
+              <ul class="sites" id="lib-sites"></ul>
+            </details>
           </div>
         </div>
 
@@ -155,18 +183,29 @@
           <div id="submit-ready">
             <div class="form-grid">
               <span>メンバーID</span>
-              <div>
+              <div class="row">
                 <code id="member-id"></code>
-                <small
-                  >作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。（
-                  ）の中の学籍番号は、このページにだけ表示されます。間違っていたら右上から直せます。</small
-                >
+                <details class="info">
+                  <summary aria-label="説明を見る" title="説明">i</summary>
+                  <div class="info-body">
+                    作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。（
+                    ）の中の学籍番号は、このページにだけ表示されます。間違っていたら右上から直せます。
+                  </div>
+                </details>
               </div>
               <label for="game-id">作品ID</label>
               <div>
-                <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
+                <div class="row">
+                  <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
+                  <details class="info">
+                    <summary aria-label="説明を見る" title="説明">i</summary>
+                    <div class="info-body">
+                      作品ごとの名前（半角の小文字・数字・- で2〜30文字）。ふつうはコードの id
+                      から自動で入ります。同じ作品IDで出し直すと上書きになります。
+                    </div>
+                  </details>
+                </div>
                 <small id="game-id-note"></small>
-                <small>同じ作品IDで出し直すと上書きになります。</small>
               </div>
             </div>
             <ul class="checks" id="checks"></ul>
@@ -177,24 +216,33 @@
                 </button>
               </li>
               <li>
-                <button type="button" id="open-form">GitHub の提出フォームを開く</button>
-                <small>GitHub にログインしてから開きます。</small>
+                <span class="row">
+                  <button type="button" id="open-form">GitHub の提出フォームを開く</button>
+                  <details class="info">
+                    <summary aria-label="説明を見る" title="説明">i</summary>
+                    <div class="info-body">
+                      GitHub にログインしてから開きます。GitHub
+                      アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
+                    </div>
+                  </details>
+                </span>
               </li>
               <li>
                 フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
                 数分で自動チェックの結果がコメントされます。
               </li>
             </ol>
-            <p class="note">
-              GitHub
-              アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
-            </p>
           </div>
 
-          <h2>バックアップ</h2>
-          <p class="note">
-            作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（提出用ZIPと同じものです）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
-          </p>
+          <div class="head">
+            <h2>バックアップ</h2>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（自分だけの素材も入ります）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
+              </div>
+            </details>
+          </div>
           <div class="row">
             <button type="button" id="backup-zip">ZIPで保存</button>
             <label class="button"
@@ -202,21 +250,27 @@
             /></label>
           </div>
 
-          <h2>開発者向け</h2>
-          <p class="note" id="send-feedback-row" hidden>
-            <label class="inline"
-              ><input type="checkbox" id="send-feedback" checked />
-              AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る</label
-            >
-            （送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです。送り先はサークルの非公開のスプレッドシートです）
-          </p>
-          <details class="ideas" id="ideas-box">
-            <summary id="ideas-summary">AIからの改善案・相談（開発者向け）</summary>
-            <p class="note">
-              AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。
+          <div id="dev-section">
+            <div class="head">
+              <h2>開発者向け</h2>
+              <details class="info">
+                <summary aria-label="説明を見る" title="説明">i</summary>
+                <div class="info-body">
+                  AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。<br />自動で送るときに送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです。送り先はサークルの非公開のスプレッドシートです。
+                </div>
+              </details>
+            </div>
+            <p id="send-feedback-row" hidden>
+              <label class="inline"
+                ><input type="checkbox" id="send-feedback" checked />
+                AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る</label
+              >
             </p>
-            <ul id="ideas-list"></ul>
-          </details>
+            <details class="ideas" id="ideas-box">
+              <summary id="ideas-summary">AIからの改善案・相談（開発者向け）</summary>
+              <ul id="ideas-list"></ul>
+            </details>
+          </div>
         </div>
       </section>
 
@@ -257,13 +311,16 @@
             <div class="row">
               <button type="button" class="primary" id="request-open">部員に修正を依頼する</button>
               <button type="button" id="request-copy">相談の文章をコピー</button>
+              <details class="info">
+                <summary aria-label="説明を見る" title="説明">i</summary>
+                <div class="info-body">
+                  この内容は部員に自動で届きます（自動で送る設定のとき）。急ぎのときや詳しく相談したいときは「部員に修正を依頼する」から。GitHub
+                  アカウントがない人は「相談の文章をコピー」して部員に送ってください。
+                </div>
+              </details>
               <span class="spacer"></span>
               <button type="button" id="request-close">閉じる</button>
             </div>
-            <small
-              >この内容は部員に自動で届きます（自動で送る設定のとき）。急ぎのときや詳しく相談したいときは、ボタンから依頼してください。GitHub
-              アカウントがない人は「相談の文章をコピー」して部員に送ってください。</small
-            >
           </div>
           <p class="note" id="message-empty">
             AIが「今のエンジンではできない」と答えたときは、ここに説明が出ます。ゲームとコードは、最後に動いた版のままです。
@@ -300,6 +357,16 @@
         <div class="view" id="view-code">
           <div class="row">
             <span class="meta" id="code-meta"></span>
+            <span class="badge">閲覧専用</span>
+            <span class="spacer"></span>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                コードは見るだけで、ここでは書きかえられません（間違えて壊さないため）。直したいときは
+                AI に頼んで、新しいコードを「📋 貼り付けて実行」してください。Ctrl + Enter
+                で最初から動かせます。
+              </div>
+            </details>
           </div>
           <div class="editor">
             <pre class="gutter" id="gutter" aria-hidden="true">1</pre>
@@ -313,11 +380,6 @@
               readonly
             ></textarea>
           </div>
-          <p class="note">
-            コードは見るだけで、ここでは書きかえられません（間違えて壊さないため）。直したいときは
-            AI に頼んで、新しいコードを「📋 貼り付けて実行」してください。Ctrl + Enter
-            で最初から動かせます。
-          </p>
         </div>
       </section>
     </main>
