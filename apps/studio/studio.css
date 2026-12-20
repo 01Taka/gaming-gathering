@@ -368,7 +368,7 @@ small {
 }
 .asset {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px 1fr;
   gap: 10px;
   align-items: center;
   border: 1px solid var(--line);
@@ -397,8 +397,12 @@ small {
   gap: 6px;
   align-items: center;
 }
+.asset .name-row label {
+  white-space: nowrap;
+}
 .asset .name-row input {
   width: 12em;
+  min-width: 0;
   font-family: var(--mono);
 }
 .asset .name-row input.bad {
@@ -412,6 +416,7 @@ small {
   overflow-wrap: anywhere;
 }
 .asset .actions {
+  grid-column: 2;
   display: flex;
   gap: 6px;
 }
@@ -717,7 +722,7 @@ small {
   display: none;
 }
 
-/* AIに頼む */
+/* 開発エディタ */
 .purposes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

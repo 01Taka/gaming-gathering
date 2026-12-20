@@ -37,8 +37,8 @@ let draft = {
   assets: [], // { name, ext, size, dataUrl }
   gameId: "", // コードに id がないときだけ使う作品ID
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, at }
-  purpose: "", // 「AIに頼む」で選んでいる状況
-  prompts: {}, // 「AIに頼む」の入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
+  purpose: "", // 開発エディタで選んでいる状況
+  prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
   studentId: "",
 };
 
@@ -569,7 +569,7 @@ async function rememberVersion() {
   }
 }
 
-// ---------------- AIに頼む（プロンプトエディタ） ----------------
+// ---------------- 開発エディタ（プロンプトエディタ） ----------------
 
 /** いちばん大きい ver + 1（前の版に戻って作るときも、ver が重ならないように） */
 function nextVer() {
@@ -629,6 +629,7 @@ function renderPurposeForm() {
   const values = promptValues(purpose.id);
   const form = $("purpose-form");
   form.textContent = "";
+  $("assets-area").hidden = purpose.id !== "assets";
   for (const f of purpose.fields) {
     const wrap = document.createElement("div");
     wrap.className = "field";
@@ -823,7 +824,7 @@ function renderProjects() {
       e.stopPropagation();
       open();
     });
-    // カードのどこを押しても開く（編集中の作品なら「AIに頼む」に移動する）
+    // カードのどこを押しても開く（編集中の作品なら開発エディタに移動する）
     li.addEventListener("click", open);
     const del = document.createElement("button");
     del.type = "button";
@@ -1300,6 +1301,7 @@ function renderAssets() {
   $("asset-total").textContent = draft.assets.length
     ? `${draft.assets.length} 個・合計 ${formatSize(total)}（上限 ${formatSize(LIMITS.total)}）`
     : "まだ素材はありません。素材がなくても、絵文字と図形でゲームは作れます。";
+  updatePromptPreview(); // 送る文章の素材の一覧も変わる
 }
 
 function assetNamesText() {
