@@ -833,3 +833,18 @@ small {
   font-family: var(--mono);
   margin-right: 8px;
 }
+
+.need-id {
+  border: 2px solid var(--danger);
+  background: #fff4f4;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.need-id p {
+  margin: 0 0 8px;
+}
+.need-id[hidden],
+#submit-ready[hidden] {
+  display: none;
+}
