@@ -556,6 +556,58 @@ small {
   gap: 6px;
 }
 
+/* 「AIを開く」のメニュー */
+.ai-menu {
+  position: relative;
+}
+.ai-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ai-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-menu-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  padding: 4px;
+}
+.ai-menu-list a {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.ai-menu-list a:hover {
+  background: #eef4ff;
+}
+
+/* 貼り付け欄（クリップボードを読めないとき） */
+#paste-dialog {
+  width: min(560px, 90vw);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+}
+#paste-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+#paste-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 12px;
+  font-family: ui-monospace, monospace;
+}
+
 /* 選択肢つきの確認画面 */
 #choice-dialog {
   max-width: 520px;
@@ -751,6 +803,10 @@ small {
   color: var(--quiet);
   font-size: 12px;
   line-height: 1.5;
+}
+.purpose:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .purpose[aria-checked="true"] {
   border-color: var(--accent);
