@@ -12,7 +12,7 @@ import {
   checkPackage,
   parseRequest,
 } from "./rules.js";
-import { loadDraft, saveDraft } from "./store.js";
+import { addHistory, listHistory, loadDraft, saveDraft } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
@@ -132,7 +132,8 @@ function updateGutter() {
   gutterEl.textContent = text;
   gutterEl.scrollTop = codeEl.scrollTop;
   const meta = readMeta(codeEl.value);
-  $("code-meta").textContent = meta.title ? `「${meta.title}」 ${lines}行` : `${lines}行`;
+  const ver = meta.ver !== null ? ` ver ${meta.ver}` : "";
+  $("code-meta").textContent = meta.title ? `「${meta.title}」${ver} ${lines}行` : `${lines}行`;
 }
 
 function setCode(code) {
@@ -141,6 +142,7 @@ function setCode(code) {
   runState.changedSinceRun = true;
   updateGutter();
   scheduleSave();
+  refreshHistory();
 }
 
 /** ChatGPT の答えを丸ごと貼ったときは、```js … ``` の中だけを取り出す */
@@ -216,6 +218,93 @@ function handlePasted(text) {
   return true;
 }
 
+// ---------------- バージョン ----------------
+
+/** 履歴の作品名。作品ID がなければタイトル、それもなければ「(名前なし)」でまとめる */
+function historyKey() {
+  const meta = readMeta(draft.code);
+  return gameIdOf() || meta.title || "(名前なし)";
+}
+
+let historyItems = [];
+
+async function refreshHistory() {
+  try {
+    historyItems = await listHistory(historyKey());
+  } catch {
+    historyItems = [];
+  }
+  const select = $("history-select");
+  select.textContent = "";
+  if (historyItems.length === 0) {
+    const opt = document.createElement("option");
+    opt.textContent = "（実行するとここに残ります）";
+    opt.value = "";
+    select.append(opt);
+  }
+  for (const h of historyItems) {
+    const opt = document.createElement("option");
+    opt.value = String(h.seq);
+    const time = new Date(h.savedAt).toLocaleString("ja-JP", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    opt.textContent = `${h.ver !== null ? `ver ${h.ver}` : "ver なし"}　${h.title || ""}（${time}）`;
+    select.append(opt);
+  }
+  $("history-restore").disabled = historyItems.length === 0;
+  $("history-resume").disabled = historyItems.length === 0;
+}
+
+async function rememberVersion() {
+  const meta = readMeta(draft.code);
+  if (!draft.code.trim() || parseRequest(draft.code)) return;
+  try {
+    const added = await addHistory({
+      gameId: historyKey(),
+      ver: meta.ver,
+      title: meta.title,
+      code: draft.code,
+    });
+    if (added) refreshHistory();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function selectedHistory() {
+  const seq = Number($("history-select").value);
+  return historyItems.find((h) => h.seq === seq);
+}
+
+function resumeText(h) {
+  const next = h.ver !== null ? h.ver + 1 : 2;
+  // 説明書の最後の「準備OKと返事して」の行は、再開用の指示とぶつかるので外す
+  const guide = guideText
+    .split("\n")
+    .filter((line) => !line.startsWith("ここまでが説明書です"))
+    .join("\n")
+    .trimEnd();
+  return [
+    guide,
+    "",
+    "ここまでが説明書です。",
+    "",
+    "---",
+    "",
+    `## ここから再開してください（ver ${h.ver ?? "?"}）`,
+    "",
+    `下の game.js（ver ${h.ver ?? "?"}）から作業を再開します。まず内容を確認して「ver ${h.ver ?? "?"} から再開します。どう直しますか？」とだけ返事してください。次に game.js を出力するときは ver を ${next} にしてください。`,
+    "",
+    "```js",
+    h.code.trimEnd(),
+    "```",
+    ...(assetNamesText() ? ["", assetNamesText()] : []),
+  ].join("\n");
+}
+
 // ---------------- 実行 ----------------
 
 function stopGame() {
@@ -232,6 +321,7 @@ function runGame() {
     return;
   }
   hideRequest();
+  rememberVersion();
   stopGame();
   hideError();
   runState.ok = null;
@@ -726,6 +816,7 @@ async function init() {
   updateGutter();
   renderAssets();
   showTab("code");
+  refreshHistory();
   loadGuide();
 
   codeEl.addEventListener("input", () => {
@@ -775,9 +866,10 @@ async function init() {
       if (!text.trim()) throw new Error("empty");
       if (handlePasted(text)) runGame();
     } catch {
+      showTab("code");
       codeEl.focus();
       codeEl.select();
-      toast("Ctrl + A → Ctrl + V で貼り付けてから「▶ 実行」を押してください");
+      toast("Ctrl + V で貼り付けてから「↻ 最初から」を押してください");
     }
   });
   $("sample-select").addEventListener("change", async (e) => {
@@ -790,6 +882,18 @@ async function init() {
   });
 
   $("run").addEventListener("click", runGame);
+  $("history-restore").addEventListener("click", () => {
+    const h = selectedHistory();
+    if (!h) return;
+    if (!confirm(`ver ${h.ver ?? "なし"} のコードに戻しますか？（今のコードも履歴に残っています）`))
+      return;
+    setCode(h.code);
+    runGame();
+  });
+  $("history-resume").addEventListener("click", () => {
+    const h = selectedHistory();
+    if (h) copyText(resumeText(h));
+  });
   $("debug-toggle").addEventListener("change", (e) => {
     runState.frame?.contentWindow?.postMessage(
       { source: "gg-studio", type: "debug", on: e.target.checked },
@@ -799,12 +903,11 @@ async function init() {
   });
   $("snapshot").addEventListener("click", () => {
     if (!runState.frame) {
-      toast("「▶ 実行」でゲームを動かしてから押してください");
+      toast("「📋 貼り付けて実行」でゲームを動かしてから押してください");
       return;
     }
     runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
   });
-  $("stop").addEventListener("click", stopGame);
   $("fullscreen").addEventListener("click", () => {
     $("stage")
       .requestFullscreen?.()
