@@ -326,7 +326,7 @@ export function buildPrompt(purposeId, ctx) {
     case "assets":
       if (!ctx.assetsText)
         problems.push(
-          "素材が1つもありません。上の欄に画像・効果音・BGM を1つ以上追加してください。",
+          "使える素材がありません。「🎨 素材エディタで素材を選ぶ」から、ライブラリの素材を取り込んでください。",
         );
       if (assetMode(v) === "tell") {
         out.push(

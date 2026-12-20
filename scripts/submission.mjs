@@ -114,6 +114,13 @@ async function main() {
       );
     }
   }
+  // 作品で使えるのはライブラリ（library/）の素材だけ。ファイルの素材は受け付けない
+  // （フリー素材の多くは再配布が禁止されていて、公開リポジトリに置けないため）
+  if (result.assets.length) {
+    result.errors.push(
+      `素材のファイル（${result.assets.map((a) => `${a.name}.${a.ext}`).join("、")}）は提出できません。作品で使えるのはライブラリの素材だけです。制作ページの「提出用ZIPをダウンロード」で作り直してください（自分だけの素材は、代わりのライブラリ素材になります）。`,
+    );
+  }
   const meta = readMeta(result.code ?? "");
   if (meta.author && meta.author !== memberId) {
     result.warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
