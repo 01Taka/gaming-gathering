@@ -9,7 +9,8 @@ export const PURPOSES = [
   {
     id: "new",
     label: "新しく作る",
-    hint: "作りたいゲームを書くと、説明書といっしょに1回で送れます",
+    hint: "作りたいゲームを書いて送る",
+    detail: "作りたいゲームを書くと、説明書といっしょに1回で送れます",
     fields: [
       {
         key: "idea",
@@ -23,7 +24,8 @@ export const PURPOSES = [
   {
     id: "assets",
     label: "素材に関する依頼",
-    hint: "効果音などを入れてもらう。書かなければ、AIがゲームに合う音を素材の一覧から選ぶ",
+    hint: "効果音などを入れてもらう",
+    detail: "効果音などを入れてもらう。書かなければ、AIがゲームに合う音を素材の一覧から選ぶ",
     fields: [
       {
         key: "usage",
@@ -36,7 +38,9 @@ export const PURPOSES = [
   {
     id: "bug",
     label: "ゲームがバグった",
-    hint: "動くけれど思ったとおりにならないとき（何もないところで当たる・見えない・動かない など）",
+    hint: "思ったとおりに動かない",
+    detail:
+      "動くけれど思ったとおりにならないとき（何もないところで当たる・見えない・動かない など）",
     fields: [
       {
         key: "problem",
@@ -55,7 +59,9 @@ export const PURPOSES = [
   {
     id: "unstable",
     label: "AIの出力が不安定になった",
-    hint: "前に直したところが元に戻る・ルールを守らない・話が通じない、新しいチャットにしたら前の話を忘れていた、など",
+    hint: "直したところが戻る・話が通じない",
+    detail:
+      "前に直したところが元に戻る・ルールを守らない・話が通じない、新しいチャットにしたら前の話を忘れていた、など",
     fields: [
       {
         key: "problem",
@@ -67,7 +73,8 @@ export const PURPOSES = [
   {
     id: "revert",
     label: "前のバージョンに戻して作る",
-    hint: "前の版のアイデアのほうがよかったので、その版から作り直したいとき",
+    hint: "前の版から作り直したい",
+    detail: "前の版のアイデアのほうがよかったので、その版から作り直したいとき",
     fields: [
       { key: "ver", type: "version", label: "戻る版", required: true },
       {
@@ -81,7 +88,8 @@ export const PURPOSES = [
   {
     id: "newai",
     label: "新しいAIで途中から始める",
-    hint: "新しいチャットや別のAI（Gemini など）で、これまでの流れごと今の続きから作る",
+    hint: "別のチャットやAIで続きから",
+    detail: "新しいチャットや別のAI（Gemini など）で、これまでの流れごと今の続きから作る",
     fields: [
       {
         key: "wish",

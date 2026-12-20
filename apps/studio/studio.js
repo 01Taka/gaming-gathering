@@ -231,6 +231,11 @@ function setCode(code) {
   refreshHistory();
 }
 
+/** 「開発者向け」は、中に出すものがあるときだけ見せる */
+function updateDevSection() {
+  $("dev-section").hidden = $("ideas-box").hidden && $("send-feedback-row").hidden;
+}
+
 /** コードが空のあいだは「新しく作る」以外の状況と「最初から」を押せなくする */
 function updateEmptyState() {
   const empty = !draft.code.trim();
@@ -601,6 +606,7 @@ function collectIdeas() {
 function renderIdeas() {
   const ideas = collectIdeas();
   $("ideas-box").hidden = ideas.length === 0;
+  updateDevSection();
   $("ideas-summary").textContent = `AIからの改善案・相談（開発者向け）${ideas.length} 件`;
   const list = $("ideas-list");
   list.textContent = "";
@@ -695,6 +701,7 @@ function renderPrompt() {
     label.textContent = p.label;
     const hint = document.createElement("small");
     hint.textContent = p.hint;
+    btn.title = p.detail ?? "";
     btn.append(label, hint);
     btn.addEventListener("click", () => selectPurpose(p.id));
     list.append(btn);
@@ -1511,7 +1518,7 @@ function renderUsable() {
       ? ""
       : lib.failed
         ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
-        : "まだ取り込んだ素材はありません。下の文章を送ると、AI がライブラリの一覧から合う素材を選びます。使ってほしい素材があれば、🎨 素材エディタで取り込んでください。";
+        : "まだありません（AI が一覧から選びます）";
 }
 
 /** 素材エディタ全体を描き直す */
@@ -2009,7 +2016,7 @@ function renderAssets() {
       opts.append(undo);
       const hint = document.createElement("p");
       hint.className = "asset-hint";
-      hint.textContent = `ゲームでは「${t.name}」が、この素材で上書きされます。提出するときは元の「${t.name}」に戻ります。`;
+      hint.textContent = "ゲームの中だけ上書き（提出では元の素材）";
       li.append(opts, hint);
     }
     list.append(li);
@@ -2061,7 +2068,7 @@ function renderAssets() {
     opts.append(del);
     const hint = document.createElement("p");
     hint.className = "asset-hint";
-    hint.textContent = `ライブラリにない、新しく追加した素材です（コードでは ${mine.fallback}）。提出した作品では${kind === "sound" ? "鳴りません" : "透明になります"}。`;
+    hint.textContent = `新しく追加した素材（提出した作品では${kind === "sound" ? "鳴りません" : "透明"}）`;
     li.append(opts, hint);
     list.append(li);
   }
@@ -2085,8 +2092,7 @@ function renderAssets() {
     li.append(del);
     const hint = document.createElement("p");
     hint.className = "asset-hint";
-    hint.textContent =
-      "置き換える素材が決まっていない、前の作り方の素材です。使うときは、上の素材の「自分の素材で置き換える」から入れ直してください。";
+    hint.textContent = "置き換え先のない前の素材です。使うときは入れ直してください";
     li.append(hint);
     list.append(li);
   }
@@ -2094,7 +2100,7 @@ function renderAssets() {
 
   $("own-empty").hidden = targets.length > 0 || loose.length > 0 || slots.length > 0;
   $("own-empty").textContent =
-    `この作品に取り込んだ${GENRES[libUi.genre].label}がまだありません。AI に使ってもらうか、ライブラリで「この作品に取り込む」と、ここで自分の素材に置き換えられます。置き換えずに入れたいときは「＋ 新しく追加」を使ってください。`;
+    `置き換えられる${GENRES[libUi.genre].label}はまだありません（この作品に取り込むと、ここに出ます）。`;
   const count = draft.assets.length;
   const total = draft.assets.reduce((n, a) => n + a.size, 0);
   $("asset-total").textContent = count
@@ -2676,6 +2682,7 @@ async function init() {
   const sendOn = (await getSetting("sendFeedback").catch(() => undefined)) !== false;
   $("send-feedback").checked = sendOn;
   $("send-feedback-row").hidden = !feedbackEnabledBySite();
+  updateDevSection();
   $("send-feedback").addEventListener("change", async (e) => {
     await setSetting("sendFeedback", e.target.checked);
     if (e.target.checked) flush().catch(() => {});
@@ -2736,8 +2743,41 @@ async function init() {
   aiMenu.addEventListener("click", (e) => {
     if (e.target.closest("a")) aiMenu.open = false;
   });
+  // ⓘ の説明は、パネルの端で切れないように画面に対して置く
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      const d = e.target;
+      if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("info") || !d.open) return;
+      for (const other of document.querySelectorAll("details.info[open]")) {
+        if (other !== d) other.open = false;
+      }
+      const body = d.querySelector(".info-body");
+      const r = d.querySelector("summary").getBoundingClientRect();
+      const w = Math.min(340, window.innerWidth - 16);
+      body.style.width = `${w}px`;
+      body.style.left = `${Math.max(8, Math.min(r.left - 8, window.innerWidth - w - 8))}px`;
+      const below = r.bottom + 6;
+      body.style.top = `${below}px`;
+      // 下に入りきらなければ上に出す
+      const h = body.getBoundingClientRect().height;
+      if (below + h > window.innerHeight - 8) body.style.top = `${Math.max(8, r.top - 6 - h)}px`;
+    },
+    true,
+  );
+  // 画面が動いたら閉じる（置いた場所がずれるので）
+  document.addEventListener(
+    "scroll",
+    () => {
+      for (const d of document.querySelectorAll("details.info[open]")) d.open = false;
+    },
+    true,
+  );
+  // 「AIを開く」と ⓘ の説明は、外を押したら閉じる（ⓘ は1つずつ開く）
   document.addEventListener("click", (e) => {
-    if (aiMenu.open && !aiMenu.contains(e.target)) aiMenu.open = false;
+    for (const d of document.querySelectorAll("details.ai-menu[open], details.info[open]")) {
+      if (!d.contains(e.target)) d.open = false;
+    }
   });
 
   $("run").addEventListener("click", runGame);
