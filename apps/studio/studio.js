@@ -13,6 +13,7 @@ import {
   parseRequest,
   parseNotes,
 } from "./rules.js";
+import { enqueue, feedbackEnabledBySite, flush, makeItem } from "./feedback.js";
 import {
   addHistory,
   deleteProject,
@@ -34,6 +35,7 @@ let draft = {
   code: "",
   assets: [], // { name, ext, size, dataUrl }
   gameId: "", // コードに id がないときだけ使う作品ID
+  requests: [], // AI の「できない」答え（#GG-REQUEST）の開発者向けの部分 { text, ver, at }
   studentId: "",
 };
 
@@ -103,9 +105,9 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, assets, gameId } = draft;
+    const { key, code, assets, gameId, requests } = draft;
     if (!key) return;
-    await saveProject({ key, code, assets, gameId });
+    await saveProject({ key, code, assets, gameId, requests });
     $("save-status").textContent = "このブラウザに保存しました";
     projects = await listProjects();
     renderProjects();
@@ -190,6 +192,47 @@ function showRequest(req) {
   $("request-student").textContent = req.student || req.raw;
   $("request-box").hidden = false;
   showTab("code");
+  recordRequest(req);
+}
+
+/** 「できない」答えを作品に残し、開発者に送る */
+async function recordRequest(req) {
+  const text = (req.developer || req.raw).trim();
+  if (!text) return;
+  const key = text.replace(/\s+/g, " ");
+  if (!draft.requests.some((r) => r.text.replace(/\s+/g, " ") === key)) {
+    draft.requests.push({ text, ver: readMeta(draft.code).ver, at: Date.now() });
+    scheduleSave();
+    renderIdeas();
+  }
+  await sendFeedback([{ kind: "request", text, ver: readMeta(draft.code).ver }]);
+}
+
+// ---------------- 開発者への自動送信 ----------------
+
+/** 改善案・できないことを送信待ちに入れて送る（同じものは二度送らない） */
+async function sendFeedback(list) {
+  if (!feedbackEnabledBySite()) return;
+  try {
+    const meta = readMeta(draft.code);
+    const items = [];
+    for (const o of list) {
+      items.push(
+        await makeItem({
+          kind: o.kind,
+          gameId: gameIdOf(),
+          title: meta.title,
+          studentId: draft.studentId,
+          ver: o.ver,
+          text: o.text,
+        }),
+      );
+    }
+    await enqueue(items);
+    await flush();
+  } catch (err) {
+    console.warn(err);
+  }
 }
 
 function hideRequest() {
@@ -353,20 +396,32 @@ function collectIdeas() {
         entry.vers.push(h.ver);
     }
   }
+  for (const r of draft.requests ?? []) {
+    const key = `request:${r.text.replace(/\s+/g, " ").trim()}`;
+    if (!seen.has(key)) seen.set(key, { text: r.text, vers: [], request: true });
+    const entry = seen.get(key);
+    if (r.ver !== null && r.ver !== undefined && !entry.vers.includes(r.ver))
+      entry.vers.push(r.ver);
+  }
   return [...seen.values()];
 }
 
 function renderIdeas() {
   const ideas = collectIdeas();
   $("ideas-box").hidden = ideas.length === 0;
-  $("ideas-summary").textContent = `AIからの改善案（開発者向け）${ideas.length} 件`;
+  $("ideas-summary").textContent = `AIからの改善案・相談（開発者向け）${ideas.length} 件`;
   const list = $("ideas-list");
   list.textContent = "";
   for (const idea of ideas) {
     const li = document.createElement("li");
     const ver = document.createElement("span");
     ver.className = "meta";
-    ver.textContent = idea.vers.length ? `ver ${idea.vers.join(", ")}` : "";
+    ver.textContent = [
+      idea.request ? "できなかったこと（#GG-REQUEST）" : "",
+      idea.vers.length ? `ver ${idea.vers.join(", ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("・");
     const text = document.createElement("pre");
     text.textContent = idea.text;
     li.append(ver, text);
@@ -386,6 +441,8 @@ async function rememberVersion() {
       notes: parseNotes(draft.code),
     });
     if (added) refreshHistory();
+    const ideas = parseNotes(draft.code)?.ideas ?? [];
+    sendFeedback(ideas.map((text) => ({ kind: "idea", text, ver: meta.ver })));
   } catch (err) {
     console.error(err);
   }
@@ -497,6 +554,7 @@ async function openProject(p) {
     code: p.code ?? "",
     assets: p.assets ?? [],
     gameId: p.gameId ?? "",
+    requests: p.requests ?? [],
     studentId: draft.studentId,
   };
   codeEl.value = draft.code;
@@ -1111,6 +1169,14 @@ async function init() {
 
   projects = await listProjects().catch(() => []); // 古い下書きの引っ越しもここでする
   draft.studentId = (await getSetting("studentId").catch(() => "")) || "";
+  const sendOn = (await getSetting("sendFeedback").catch(() => undefined)) !== false;
+  $("send-feedback").checked = sendOn;
+  $("send-feedback-row").hidden = !feedbackEnabledBySite();
+  $("send-feedback").addEventListener("change", async (e) => {
+    await setSetting("sendFeedback", e.target.checked);
+    if (e.target.checked) flush().catch(() => {});
+  });
+  flush().catch(() => {}); // 前に送れなかったものを送る
   $("student-id").value = draft.studentId;
   const last = await getSetting("lastProject").catch(() => undefined);
   const start = projects.find((p) => p.key === last) ?? projects[0];

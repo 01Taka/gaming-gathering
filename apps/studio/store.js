@@ -5,13 +5,14 @@ const DB_NAME = "gg-studio";
 const SETTINGS = "drafts"; // 最初の版では下書きを入れていた場所。今は設定と、古い下書きの引っ越し元
 const PROJECTS = "projects";
 const HISTORY = "history";
+const OUTBOX = "outbox";
 const LEGACY_KEY = "current";
 /** 1つの作品につき残すバージョンの数 */
 const HISTORY_LIMIT = 100;
 
 function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 3);
+    const req = indexedDB.open(DB_NAME, 4);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SETTINGS)) db.createObjectStore(SETTINGS);
@@ -20,6 +21,9 @@ function open() {
       }
       if (!db.objectStoreNames.contains(PROJECTS)) {
         db.createObjectStore(PROJECTS, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(OUTBOX)) {
+        db.createObjectStore(OUTBOX, { keyPath: "fp" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -115,4 +119,20 @@ export async function addHistory(entry) {
     await run(HISTORY, "readwrite", (s) => s.delete(old.seq));
   }
   return true;
+}
+
+// ---------------- 開発者への送信（改善案・できないこと） ----------------
+
+/** @returns {Promise<{ fp: string, state: "pending" | "sent", item: object, at: number } | undefined>} */
+export function getOutbox(fp) {
+  return run(OUTBOX, "readonly", (s) => s.get(fp));
+}
+
+export function putOutbox(entry) {
+  return run(OUTBOX, "readwrite", (s) => s.put(entry));
+}
+
+export async function listPendingOutbox() {
+  const all = await run(OUTBOX, "readonly", (s) => s.getAll());
+  return all.filter((e) => e.state === "pending").sort((a, b) => a.at - b.at);
 }
