@@ -319,8 +319,7 @@ const PROMPT_MARKS = [
 function pasteMistake(text, { needCode = true } = {}) {
   const t = text.trim();
   const copied = copiedByStudio.find((c) => c.text === t);
-  const kind =
-    copied?.kind ?? (PROMPT_MARKS.some((m) => t.includes(m)) ? "prompt" : null);
+  const kind = copied?.kind ?? (PROMPT_MARKS.some((m) => t.includes(m)) ? "prompt" : null);
   const howTo =
     "ChatGPT の答えのコードの右上にある「コピー」ボタンを押してから、もう一度「📋 貼り付けて実行」を押してください。";
   if (kind === "prompt" || kind === "error")
