@@ -153,7 +153,8 @@ export function timelineText(history) {
  *   ver: number | null,     // 最新のコードの ver
  *   nextVer: number,        // 次に AI が付ける ver（いちばん大きい ver + 1）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
- *   requests: { text: string, summary?: string, ver?: number | null }[],
+ *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
+ *   engineVersion?: string, // 今のエンジンのバージョン
  *   revertTo?: { ver: number | null, code: string },
  * }} ctx
  * @returns {{ text: string, missing: string[], problems: string[] }}
@@ -213,9 +214,17 @@ export function buildPrompt(purposeId, ctx) {
       if (!ctx.code.trim())
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       const timeline = timelineText(ctx.history);
+      // 今と違うエンジンのときに分かった「できない」には、先頭にそのときのバージョンを付ける
+      // （開発者が機能を足して、今はできるようになっているかもしれないので）
+      const isOld = (r) => !ctx.engineVersion || r.engine !== ctx.engineVersion;
       const cannot = (ctx.requests ?? [])
-        .map((r) => `- ${r.summary || String(r.text).split("\n")[0]}`.slice(0, 200))
+        .map((r) => {
+          const what = r.summary || String(r.text).split("\n")[0];
+          const tag = isOld(r) ? `［エンジン ${r.engine || "不明"} のとき］` : "";
+          return `- ${tag}${what}`.slice(0, 200);
+        })
         .filter((t, i, a) => a.indexOf(t) === i);
+      const hasOld = (ctx.requests ?? []).some(isOld);
       if (purpose.id === "unstable") {
         out.push(
           "これまでの会話の内容と食い違うところがあれば、**この文章の内容を正しいもの**として扱ってください。",
@@ -243,10 +252,16 @@ export function buildPrompt(purposeId, ctx) {
       }
       if (cannot.length) {
         out.push(
-          "## 今のエンジンではできないと分かっていること（作ろうとしないでください）",
+          "## これまでに「今のエンジンではできない」と分かったこと（作ろうとしないでください）",
           "",
           ...cannot,
           "",
+          ...(hasOld
+            ? [
+                `※ ［エンジン ○○ のとき］が付いたものは、今のエンジン（${ctx.engineVersion || "不明"}）より前、API のアップデート前に分かった問題である可能性があります。今はできるようになっているかもしれません。「# ゲーム制作の説明書（AI向け）」の内容が、いつも最新で正しい情報です。説明書でできると書いてあることは作ってかまいません。`,
+                "",
+              ]
+            : []),
         );
       }
       out.push(`## 今の game.js（最新の ver ${ver}）`, "", codeBlock(ctx.code), "");

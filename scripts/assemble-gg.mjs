@@ -147,6 +147,19 @@ for (const name of ["index.html", "gallery.html"]) {
 // AIへの説明書: 目印のところにお手本の game.js を入れる
 const sampleCode = readFileSync(join(root, guideSample, "game.js"), "utf8");
 const guide = readFileSync(join(root, "apps", "studio", "guide.md"), "utf8");
+// エンジンのバージョン（packages/engine/src/index.ts の ENGINE_VERSION）。
+// 説明書と制作ページに入れて、古いエンジンのときの「できない」を見分けられるようにする
+const engineSrc = readFileSync(join(root, "packages", "engine", "src", "index.ts"), "utf8");
+const engineVersion = /const ENGINE_VERSION = "([^"]+)"/.exec(engineSrc)?.[1];
+if (!engineVersion) {
+  console.error("packages/engine/src/index.ts に ENGINE_VERSION が見つかりません。");
+  process.exit(1);
+}
+const versionMarker = /<!-- ENGINE_VERSION -->/;
+if (!versionMarker.test(guide)) {
+  console.error("apps/studio/guide.md に <!-- ENGINE_VERSION --> の目印がありません。");
+  process.exit(1);
+}
 const marker = /<!-- SAMPLE_GAME:.*?-->/;
 if (!marker.test(guide)) {
   console.error("apps/studio/guide.md に <!-- SAMPLE_GAME: ... --> の目印がありません。");
@@ -154,12 +167,15 @@ if (!marker.test(guide)) {
 }
 writeFileSync(
   join(studio, "guide.md"),
-  guide.replace(marker, () => "```js\n" + sampleCode.trimEnd() + "\n```"),
+  guide
+    .replace(marker, () => "```js\n" + sampleCode.trimEnd() + "\n```")
+    .replace(versionMarker, engineVersion),
 );
 
 const config = {
   repo,
   feedbackUrl,
+  engineVersion,
   samples: games.filter((g) => g.group === "samples"),
   games: games.filter((g) => g.group !== "samples"),
 };
