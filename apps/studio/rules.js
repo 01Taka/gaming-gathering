@@ -51,6 +51,7 @@ export function suggestAssetName(fileName) {
 
 /** game.js から title・author・id・ver を読み取る（実行はしない） */
 export function readMeta(code) {
+  code = stripNotes(String(code ?? ""));
   const pick = (key) => {
     const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
     return m ? m[2] : "";
@@ -165,4 +166,58 @@ export function parseRequest(text) {
   const m = /できないこと[:：]\s*(.+)/.exec(student);
   const summary = (m ? m[1] : student.split("\n")[0] || "").trim().slice(0, 60);
   return { student, developer, summary, raw };
+}
+
+// ---------------- AI のメモ（#GG-NOTES） ----------------
+
+const NOTES_RE = /\/\*\s*#GG-NOTES([\s\S]*?)\*\//;
+
+/** メモの部分を取り除く（タイトルなどを読むときに、メモの中の文字を拾わないように） */
+export function stripNotes(code) {
+  return String(code ?? "").replace(NOTES_RE, "");
+}
+
+const NONE_RE = /^(なし|特になし|ない|無し|-|ー|none)[。.]?$/i;
+
+/**
+ * game.js の先頭にある AI のメモを読み取る。
+ *
+ * /* #GG-NOTES
+ * 変更点:
+ * - 敵の弾を小さくした
+ * バグ修正: ver 2（敵に当たっても体力が減らなかった）
+ * 改善案:
+ * - 妥協した点: … / ほしい機能: …
+ * *\/
+ *
+ * @returns {{ changes: string[], bugfix: string, bugfixOf: number | null, ideas: string[] } | null}
+ */
+export function parseNotes(code) {
+  const m = NOTES_RE.exec(String(code ?? ""));
+  if (!m) return null;
+  const sections = { 変更点: [], バグ修正: [], 改善案: [] };
+  let current = null;
+  for (const rawLine of m[1].split("\n")) {
+    const line = rawLine.replace(/^\s*\*?\s?/, "").trimEnd();
+    const head = /^(変更点|バグ修正|改善案)\s*[:：]\s*(.*)$/.exec(line.trim());
+    if (head) {
+      current = sections[head[1]];
+      if (head[2].trim()) current.push(head[2].trim());
+      continue;
+    }
+    if (!current || !line.trim()) continue;
+    const item = /^\s*[-・*]\s*(.*)$/.exec(line);
+    if (item) current.push(item[1].trim());
+    else if (current.length) current[current.length - 1] += "\n" + line.trim();
+    else current.push(line.trim());
+  }
+  const clean = (list) => list.filter((t) => t && !NONE_RE.test(t.trim()));
+  const bugfix = clean(sections.バグ修正).join(" ");
+  const of = /ver\s*[:：]?\s*(\d+)/i.exec(bugfix);
+  return {
+    changes: clean(sections.変更点),
+    bugfix,
+    bugfixOf: bugfix && of ? Number(of[1]) : null,
+    ideas: clean(sections.改善案),
+  };
 }
