@@ -1,4 +1,4 @@
-// 「AIに頼む」（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
+// 開発エディタ（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
 /**
@@ -68,7 +68,7 @@ export const PURPOSES = [
   {
     id: "assets",
     label: "素材を追加",
-    hint: "「🎨 素材」に入れた画像・効果音・BGM を使ってもらう",
+    hint: "画像・効果音・BGM を入れて、ゲームで使ってもらう",
     fields: [
       {
         key: "usage",
@@ -273,7 +273,7 @@ export function buildPrompt(purposeId, ctx) {
 
     case "assets":
       if (!ctx.assetsText)
-        problems.push("まだ素材がありません。先に「🎨 素材」タブで画像や音を追加してください。");
+        problems.push("まだ素材がありません。上の欄に画像や音を追加してください。");
       out.push(
         ctx.assetsText || "## 素材一覧\n（まだありません）",
         "",

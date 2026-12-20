@@ -21,8 +21,7 @@
       <section class="work">
         <nav class="tabs" role="tablist">
           <button type="button" role="tab" data-tab="projects">📁 作品一覧</button>
-          <button type="button" role="tab" data-tab="prompt">💬 AIに頼む</button>
-          <button type="button" role="tab" data-tab="assets">🎨 素材</button>
+          <button type="button" role="tab" data-tab="prompt">🛠 開発エディタ</button>
           <button type="button" role="tab" data-tab="submit">📦 保存・提出</button>
         </nav>
 
@@ -30,7 +29,7 @@
         <div class="panel" id="tab-projects" role="tabpanel">
           <h2>作品一覧</h2>
           <p class="note">
-            このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・AIに頼む文章が残ります。
+            このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。
           </p>
           <div class="row">
             <button type="button" class="primary" id="new-project">＋ 新しい作品を作る</button>
@@ -38,7 +37,7 @@
           <ul class="projects" id="project-list"></ul>
         </div>
 
-        <!-- AIに頼む（プロンプトエディタ） -->
+        <!-- 開発エディタ（プロンプトエディタ） -->
         <div class="panel" id="tab-prompt" role="tabpanel">
           <div id="error-box" class="error-box" hidden>
             <p class="error-code" id="error-code">400</p>
@@ -56,6 +55,24 @@
 
           <h2>今どうしたい？</h2>
           <div class="purposes" id="purpose-list" role="radiogroup"></div>
+          <!-- 「素材を追加」を選んだときだけ出す -->
+          <div class="assets-area" id="assets-area" hidden>
+            <label class="drop" id="drop">
+              <input
+                type="file"
+                id="asset-input"
+                multiple
+                accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
+              />
+              <span>画像・効果音・BGM をここにドラッグ、またはクリックして選ぶ</span>
+              <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
+            </label>
+            <p class="note">
+              「名前」がコードの中で使う名前です（半角の小文字・数字・_ -）。名前は変えられます。
+            </p>
+            <ul class="asset-list" id="asset-list"></ul>
+            <p class="meta" id="asset-total"></p>
+          </div>
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
@@ -77,27 +94,6 @@
         </div>
 
         <!-- 素材 -->
-        <div class="panel" id="tab-assets" role="tabpanel">
-          <h2>画像・効果音・BGM</h2>
-          <label class="drop" id="drop">
-            <input
-              type="file"
-              id="asset-input"
-              multiple
-              accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
-            />
-            <span>ここにファイルをドラッグ、またはクリックして選ぶ</span>
-            <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
-          </label>
-          <p class="note">
-            「名前」がコードの中で使う名前です（半角の小文字・数字・_
-            -）。名前は変えられます。AIに使ってもらうときは「💬
-            AIに頼む」の「素材を追加」を選びます。
-          </p>
-          <ul class="asset-list" id="asset-list"></ul>
-          <p class="meta" id="asset-total"></p>
-        </div>
-
         <!-- 保存・提出 -->
         <div class="panel" id="tab-submit" role="tabpanel">
           <h2>提出する</h2>
