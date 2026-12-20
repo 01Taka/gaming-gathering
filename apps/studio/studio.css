@@ -529,6 +529,7 @@ small {
   background: rgb(0 0 0 / 40%);
 }
 #choice-dialog p {
+  white-space: pre-wrap;
   margin: 0 0 16px;
   line-height: 1.6;
 }
