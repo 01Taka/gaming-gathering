@@ -65,10 +65,20 @@
 
         var started = false;
         window.addEventListener("message", function (e) {
-          if (e.source !== parent || started) return;
+          if (e.source !== parent) return;
           var msg = e.data;
-          if (!msg || msg.source !== "gg-studio" || msg.type !== "run") return;
+          if (!msg || msg.source !== "gg-studio") return;
+          if (msg.type === "debug") {
+            GG.config({ debug: !!msg.on });
+            return;
+          }
+          if (msg.type === "snapshot") {
+            parent.postMessage({ source: "gg", type: "snapshot", data: GG.snapshot() }, "*");
+            return;
+          }
+          if (msg.type !== "run" || started) return;
           started = true;
+          GG.config({ debug: !!msg.debug });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる
           var s = document.createElement("script");

@@ -22,6 +22,8 @@ export class GGObject {
   data: Record<string, unknown> = {};
   private shape: Shape;
   private _alive = true;
+  /** エンジン内部用: 最後に g.hit で当たった時刻（当たり判定の表示に使う） */
+  _hitAt = -Infinity;
   private _color: string | number;
 
   constructor(kind: ObjectKind, shape: Shape, color: string | number) {
@@ -173,6 +175,27 @@ export class GGObject {
     }
   }
 
+  /** エンジン内部用: Phaser のオブジェクト（デバッグ表示・状態の書き出しに使う） */
+  _shape(): Shape {
+    return this.shape;
+  }
+
+  /** エンジン内部用: 状態一覧に出す短い名前 */
+  _label(): string {
+    switch (this.kind) {
+      case "emoji":
+        return `絵文字 ${this.text}`;
+      case "text":
+        return `文字「${this.text.slice(0, 20)}」`;
+      case "image":
+        return `画像 ${(this.shape as Phaser.GameObjects.Image).texture.key}`;
+      case "box":
+        return `四角（${String(this._color)}）`;
+      case "circle":
+        return `円（${String(this._color)}）`;
+    }
+  }
+
   destroy(): void {
     if (!this._alive) return;
     this._alive = false;
@@ -189,11 +212,19 @@ export class GGObject {
 
 export function hit(a: GGObject, b: GGObject): boolean {
   if (!a || !b || !a.alive || !b.alive || a === b) return false;
+  let result: boolean;
   if (a.kind === "circle" && b.kind === "circle") {
     const dx = a.x - b.x;
     const dy = a.y - b.y;
     const rr = a.r + b.r;
-    return dx * dx + dy * dy < rr * rr;
+    result = dx * dx + dy * dy < rr * rr;
+  } else {
+    result = Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
   }
-  return Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+  if (result) {
+    const now = performance.now();
+    a._hitAt = now;
+    b._hitAt = now;
+  }
+  return result;
 }

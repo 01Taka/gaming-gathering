@@ -165,6 +165,8 @@ GG.defineGame({
 
 - 敵や落下物は配列に入れて管理し、消えたものは `this.items = this.items.filter((o) => o.alive);` で取り除く。
 - 画面の端から出ないようにするには `obj.x = Math.max(40, Math.min(g.width - 40, obj.x));`。
+- **重なり順**: 何も指定しないと後から作ったものが手前に出る。背景になる大きな四角や画像は `setup` の最初に作るか、`obj.layer = -10` で奥に置く。キャラクターや文字が背景に隠れないようにする。
+- **当たり判定**: `g.hit` は見た目ではなく、それぞれを囲む四角（円どうしは円）で判定する。絵文字や画像には余白があるので、きびしすぎる・ゆるすぎるときは `g.distance(a, b) < 距離` で判定してもよい。
 - 点数表示は `this.scoreText = g.add.text({...})` で作り、`update` で `this.scoreText.text = "点数 " + this.score;` と更新する。
 
 ## お手本（このとおりに動く完成品）

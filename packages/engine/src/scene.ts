@@ -2,6 +2,7 @@ import Phaser from "phaser";
 
 import { playMusic, playSound, stopMusic } from "./audio";
 import { toColorNumber, toCssColor } from "./color";
+import { DebugView, describeObjects } from "./debug";
 import { GGObject, hit } from "./objects";
 import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
@@ -60,6 +61,7 @@ export class GGScene extends Phaser.Scene {
   private timeBar?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
   private api!: ReturnType<GGScene["buildApi"]>;
+  private debugView?: DebugView;
 
   constructor() {
     super("gg");
@@ -91,6 +93,12 @@ export class GGScene extends Phaser.Scene {
     });
 
     this.api = this.buildApi();
+    this.debugView = undefined;
+    runtime.snapshot = () => ({
+      phase: this.phase,
+      time: Math.round(this.elapsed * 10) / 10,
+      objects: describeObjects(this, this.objects),
+    });
 
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
@@ -128,6 +136,7 @@ export class GGScene extends Phaser.Scene {
       case "error":
         break;
     }
+    this.updateDebug();
   }
 
   // ---------- 入力 ----------
@@ -228,6 +237,15 @@ export class GGScene extends Phaser.Scene {
     // 「スタート！」は少しだけ残して消す
     const startText = this.ui[this.ui.length - 1];
     this.time.delayedCall(500, () => startText?.destroy());
+  }
+
+  private updateDebug() {
+    if (runtime.debug) {
+      this.debugView ??= new DebugView(this, UI_DEPTH - 1);
+      this.debugView.draw(this.objects);
+    } else {
+      this.debugView?.clear();
+    }
   }
 
   private updatePlay(dt: number) {
