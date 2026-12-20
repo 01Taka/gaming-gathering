@@ -67,8 +67,8 @@ export function validateCatalog(catalog, fileExists) {
       else if (list && !list.includes(a.group))
         bad(`group「${a.group}」が groups.${a.genre} にありません`);
     }
-    if (a.builtin !== undefined && typeof a.builtin !== "boolean")
-      bad("builtin は true か false です");
+    if (a.builtin !== undefined)
+      bad("builtin はなくなりました（素材は AI が一覧から選び、使われたものを自動で取り込みます）");
     const file = a.file || "";
     const type = ASSET_TYPES[extOf(file)];
     if (!genre || !file.startsWith(`${a.genre}/`) || file.includes("..")) {
@@ -92,6 +92,50 @@ export function libraryIdsIn(code, catalog) {
     if (known.has(m[1])) used.add(m[1]);
   }
   return [...used].sort();
+}
+
+/**
+ * コードに書かれているのに、ライブラリにない素材ID（AI が作ってしまった ID など）。
+ * 「se-」などで始まる文字列だけを見る
+ */
+export function unknownLibraryIdsIn(code, catalog) {
+  const known = new Set(catalog.assets.map((a) => a.id));
+  const unknown = new Set();
+  for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
+    if (!known.has(m[1])) unknown.add(m[1]);
+  }
+  return [...unknown].sort();
+}
+
+/**
+ * AI に送る素材一覧の行。番号だけ違う素材（se-ui-switch-1 〜 38 など）は1行にまとめる。
+ * 例: 「- se-impact-glass-heavy-0〜4: 衝撃（ガラス・強） 0〜4」
+ * @param {{ id: string, name: string }[]} assets 並べたい順
+ * @returns {string[]}
+ */
+export function compactAssetLines(assets) {
+  const runs = [];
+  for (const a of assets) {
+    const idm = /^(.*-)(\d+)$/.exec(a.id);
+    const nm = / (\d+)$/.exec(a.name);
+    const last = runs.at(-1);
+    if (idm && nm && Number(idm[2]) === Number(nm[1])) {
+      const n = Number(idm[2]);
+      const base = a.name.slice(0, -nm[0].length);
+      if (last && last.prefix === idm[1] && last.base === base && n === last.to + 1) {
+        last.to = n;
+        continue;
+      }
+      runs.push({ prefix: idm[1], base, from: n, to: n, a });
+      continue;
+    }
+    runs.push({ a });
+  }
+  return runs.map((r) =>
+    r.prefix === undefined || r.from === r.to
+      ? `- ${r.a.id}: ${r.a.name}`
+      : `- ${r.prefix}${r.from}〜${r.to}: ${r.base} ${r.from}〜${r.to}`,
+  );
 }
 
 /** ライブラリの素材を、ジャンルの順・名前の順に並べる */

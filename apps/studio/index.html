@@ -56,18 +56,22 @@
 
           <h2>今どうしたい？</h2>
           <div class="purposes" id="purpose-list" role="radiogroup"></div>
-          <!-- 「素材を追加」を選んだときだけ出す -->
+          <!-- 「素材に関する依頼」を選んだときだけ出す -->
           <div class="assets-area" id="assets-area" hidden>
             <p class="note">
-              この作品で使える素材です（はじめから使える素材と、取り込んだ素材）。画像や🔊を押すと名前をコピーできます。
+              下の文章には、ライブラリの全素材の一覧が入ります。AI
+              がゲームに合う素材を選んで使い、使われた素材は「貼り付けて実行」のときに自動でこの作品に取り込まれます。
             </p>
-            <ul class="asset-list" id="usable-list"></ul>
+            <details class="usable">
+              <summary>取り込んだ素材<span id="usable-count"></span></summary>
+              <ul class="asset-list" id="usable-list"></ul>
+            </details>
             <p class="meta" id="usable-total"></p>
             <div class="row">
-              <button type="button" id="goto-library">🎨 素材エディタで素材を選ぶ</button>
+              <button type="button" id="goto-library">
+                🎨 素材エディタで使ってほしい素材を選ぶ
+              </button>
             </div>
-            <!-- この切り替えで、下の入力欄と送る文章が変わる -->
-            <div class="seg" id="asset-mode" role="radiogroup" aria-label="素材に関する依頼"></div>
           </div>
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row">

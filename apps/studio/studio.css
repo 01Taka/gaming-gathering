@@ -509,11 +509,21 @@ small {
   margin: 0;
 }
 
-.toast {
+/* 知らせは下から積み重ねる（同時に出ても重ならない） */
+.toasts {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.toast {
   background: #1d2430;
   color: #fff;
   padding: 10px 18px;
