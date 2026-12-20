@@ -1,6 +1,14 @@
 import type Phaser from "phaser";
 
 import { toColorNumber, toCssColor } from "./color";
+import {
+  type Area,
+  areaOf,
+  areasHit,
+  type HitboxInput,
+  type HitboxSpec,
+  parseHitbox,
+} from "./hitbox";
 
 export type ObjectKind = "box" | "circle" | "text" | "emoji" | "image";
 
@@ -25,11 +33,31 @@ export class GGObject {
   /** エンジン内部用: 最後に g.hit で当たった時刻（当たり判定の表示に使う） */
   _hitAt = -Infinity;
   private _color: string | number;
+  private _hitbox: HitboxSpec;
 
   constructor(kind: ObjectKind, shape: Shape, color: string | number) {
     this.kind = kind;
     this.shape = shape;
     this._color = color;
+    this._hitbox = parseHitbox(undefined, kind === "circle" ? "circle" : "box");
+  }
+
+  /**
+   * 当たり判定の形と大きさ。
+   * 例: "circle" / 0.6（見た目の6割の四角）/ { shape: "capsule", size: 0.7 } / { shape: "box", w: 30, h: 40 }
+   */
+  get hitbox(): HitboxSpec {
+    return { ...this._hitbox };
+  }
+  set hitbox(v: HitboxInput) {
+    const defaultShape =
+      typeof v === "number" ? this._hitbox.shape : this.kind === "circle" ? "circle" : "box";
+    this._hitbox = parseHitbox(v, defaultShape);
+  }
+
+  /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みする） */
+  _area(): Area {
+    return areaOf(this._hitbox, this.x, this.y, this.w, this.h);
   }
 
   get alive(): boolean {
@@ -212,15 +240,7 @@ export class GGObject {
 
 export function hit(a: GGObject, b: GGObject): boolean {
   if (!a || !b || !a.alive || !b.alive || a === b) return false;
-  let result: boolean;
-  if (a.kind === "circle" && b.kind === "circle") {
-    const dx = a.x - b.x;
-    const dy = a.y - b.y;
-    const rr = a.r + b.r;
-    result = dx * dx + dy * dy < rr * rr;
-  } else {
-    result = Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
-  }
+  const result = areasHit(a._area(), b._area());
   if (result) {
     const now = performance.now();
     a._hitAt = now;

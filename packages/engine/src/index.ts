@@ -30,9 +30,9 @@ function defineGame(def: GameDefinition) {
   runtime.definition = def;
 }
 
-function config(opts: { mode?: EngineMode; player?: number; debug?: boolean }) {
+function config(opts: { mode?: EngineMode; player?: number; debug?: boolean | "only" }) {
   if (opts.mode) runtime.mode = opts.mode;
-  if (typeof opts.debug === "boolean") runtime.debug = opts.debug;
+  if (typeof opts.debug === "boolean" || opts.debug === "only") runtime.debug = opts.debug;
   if (typeof opts.player === "number") runtime.player = opts.player;
 }
 

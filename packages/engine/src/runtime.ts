@@ -7,8 +7,8 @@ export const runtime = {
   definition: null as GameDefinition | null,
   defineCount: 0,
   skipTitleOnce: false,
-  /** 当たり判定と重なり順を表示する（制作ページのスイッチ） */
-  debug: false,
+  /** 当たり判定と重なり順を表示する（制作ページのスイッチ）。"only" は当たり判定だけを表示 */
+  debug: false as boolean | "only",
   /** 状態の書き出し用。今動いているシーンが入れる */
   snapshot: null as (() => unknown) | null,
   images: new Map<string, HTMLImageElement>(),

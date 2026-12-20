@@ -52,7 +52,7 @@ npm run dev      # ビルドして http://localhost:4173/studio/ （制作ペー
 
 AIに作れないことを頼むと、AIは game.js のかわりに `#GG-REQUEST` で始まる答え（生徒向けの説明と代わりの案、開発者向けの詳細）を返します。これを制作ページに貼ると説明が表示され、「部員に修正を依頼する」で相談用の Issue（`[相談]`）を開けます。
 
-ゲーム画面の上の「当たり判定を表示」で、すべての物の判定の枠（ぶつかった瞬間は赤）と重なり順（layer）を表示できます。「画面の状態をAIに伝える」は、画面にある物の一覧と自動で見つけた注意（背景の下に隠れている、画面の外にいる など）をAIに貼れる文章にしてコピーします。
+ゲーム画面の上の「当たり判定」で、すべての物の判定の枠（ぶつかった瞬間は赤）と重なり順（layer）を見た目に重ねて、または見た目を隠して判定だけを表示できます。当たり判定の形と大きさは `g.add.*` の `hitbox`（`"box"` `"circle"` `"capsule"` `"none"`、`size` で見た目に対する割合、`w` `h` `r` でピクセル指定、`x` `y` でずらす）で決めます。「画面の状態をAIに伝える」は、画面にある物の一覧と自動で見つけた注意（背景の下に隠れている、画面の外にいる など）をAIに貼れる文章にしてコピーします。
 
 コードには `ver`（バージョン）があり、AI が出力のたびに1ずつ増やします。実行したコードはバージョンごとにブラウザに残り、「② コード」の「これまでのバージョン」から戻したり、説明書とそのコードをまとめた「ここから再開する文章」をコピーして新しいチャットで続きから作ったりできます。
 
@@ -78,7 +78,7 @@ AIに作れないことを頼むと、AIは game.js のかわりに `#GG-REQUEST
 
 - 作る: `g.add.box` `g.add.circle` `g.add.text` `g.add.emoji` `g.add.image`
 - 入力: `g.input.isDown(名前)` `g.input.pressed(名前)` `g.input.pointer`（名前は up/down/left/right/a/b）
-- 判定: `g.hit` `g.offscreen` `g.distance` `g.moveToward`
+- 判定: `g.hit`（`hitbox` の形どうし） `g.offscreen` `g.distance` `g.moveToward`
 - 時間: `g.time` `g.timeLeft` `g.wait` `g.every`
 - 音・演出: `g.sound.play` `g.music.play/stop` `g.shake` `g.flash` `g.setBackground`
 - 終了: `g.end({ cleared, stars })`
