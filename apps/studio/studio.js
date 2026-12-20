@@ -512,6 +512,12 @@ async function placePastedCode(code) {
 
 // ---------------- 実行 ----------------
 
+/** 当たり判定の表示: false / true（見た目に重ねる）/ "only"（判定だけ） */
+function debugMode() {
+  const v = $("debug-toggle").value;
+  return v === "only" ? "only" : v === "on";
+}
+
 function stopGame() {
   clearTimeout(runState.timer);
   if (runState.frame) runState.frame.remove();
@@ -568,7 +574,7 @@ window.addEventListener("message", (e) => {
         type: "run",
         code: draft.code,
         assets,
-        debug: $("debug-toggle").checked,
+        debug: debugMode(),
       },
       "*",
     );
@@ -618,12 +624,12 @@ function snapshotText(data) {
     "困っていること: （ここに書いてください）",
     "",
     "## 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
-    "当たり判定は、それぞれの物を囲む四角（円どうしは円）で、下の大きさがそのまま判定の大きさです。",
+    "当たり判定は、下の「当たり判定」の形と大きさです（hitbox で変えられます）。",
   ];
   for (const o of objects) {
     const hidden = !o.visible ? "・非表示" : o.alpha < 1 ? `・alpha ${o.alpha}` : "";
     lines.push(
-      `#${o.no} ${o.label}  位置(${o.x}, ${o.y}) 大きさ ${o.w}×${o.h} layer ${o.layer}${hidden}`,
+      `#${o.no} ${o.label}  位置(${o.x}, ${o.y}) 大きさ ${o.w}×${o.h} 当たり判定 ${o.hitbox ?? "-"} layer ${o.layer}${hidden}`,
     );
   }
   if ((data.objects || []).length > objects.length) {
@@ -1099,9 +1105,9 @@ async function init() {
     const h = selectedHistory();
     if (h) copyText(resumeText(h));
   });
-  $("debug-toggle").addEventListener("change", (e) => {
+  $("debug-toggle").addEventListener("change", () => {
     runState.frame?.contentWindow?.postMessage(
-      { source: "gg-studio", type: "debug", on: e.target.checked },
+      { source: "gg-studio", type: "debug", on: debugMode() },
       "*",
     );
     runState.frame?.focus();

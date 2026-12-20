@@ -3,6 +3,7 @@ import Phaser from "phaser";
 import { playMusic, playSound, stopMusic } from "./audio";
 import { toColorNumber, toCssColor } from "./color";
 import { DebugView, describeObjects } from "./debug";
+import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
 import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
@@ -242,7 +243,7 @@ export class GGScene extends Phaser.Scene {
   private updateDebug() {
     if (runtime.debug) {
       this.debugView ??= new DebugView(this, UI_DEPTH - 1);
-      this.debugView.draw(this.objects);
+      this.debugView.draw(this.objects, runtime.debug === "only");
     } else {
       this.debugView?.clear();
     }
@@ -388,8 +389,9 @@ export class GGScene extends Phaser.Scene {
     // g の各関数から scene を参照するため（g は生徒のコードに渡す普通のオブジェクト）
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const scene = this;
-    const track = (o: GGObject, opts: { layer?: unknown }) => {
+    const track = (o: GGObject, opts: { layer?: unknown; hitbox?: unknown }) => {
       scene.objects.push(o);
+      if (opts.hitbox !== undefined) o.hitbox = opts.hitbox as HitboxInput;
       // 重なり順。書かなければ 0（説明書では必ず書くようAIに頼んでいる）
       if (typeof opts.layer === "number" && Number.isFinite(opts.layer)) o.layer = opts.layer;
       return o;
@@ -417,6 +419,7 @@ export class GGScene extends Phaser.Scene {
             h?: number;
             color?: string | number;
             layer?: number;
+            hitbox?: HitboxInput;
           } = {},
         ) {
           const color = o.color ?? "white";
@@ -430,7 +433,14 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("box", shape, color), o);
         },
         circle(
-          o: { x?: number; y?: number; r?: number; color?: string | number; layer?: number } = {},
+          o: {
+            x?: number;
+            y?: number;
+            r?: number;
+            color?: string | number;
+            layer?: number;
+            hitbox?: HitboxInput;
+          } = {},
         ) {
           const color = o.color ?? "white";
           const shape = scene.add.circle(
@@ -449,6 +459,7 @@ export class GGScene extends Phaser.Scene {
             size?: number;
             color?: string;
             layer?: number;
+            hitbox?: HitboxInput;
           } = {},
         ) {
           const color = o.color ?? "white";
@@ -467,7 +478,16 @@ export class GGScene extends Phaser.Scene {
             .setResolution(2);
           return track(new GGObject("text", shape, color), o);
         },
-        emoji(o: { x?: number; y?: number; emoji?: string; size?: number; layer?: number } = {}) {
+        emoji(
+          o: {
+            x?: number;
+            y?: number;
+            emoji?: string;
+            size?: number;
+            layer?: number;
+            hitbox?: HitboxInput;
+          } = {},
+        ) {
           const size = num(o.size, 64);
           const shape = scene.add
             .text(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), String(o.emoji ?? "😀"), {
@@ -480,7 +500,15 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("emoji", shape, "white"), o);
         },
         image(
-          o: { x?: number; y?: number; name?: string; w?: number; h?: number; layer?: number } = {},
+          o: {
+            x?: number;
+            y?: number;
+            name?: string;
+            w?: number;
+            h?: number;
+            layer?: number;
+            hitbox?: HitboxInput;
+          } = {},
         ) {
           const name = String(o.name ?? "");
           if (!scene.textures.exists(name)) {

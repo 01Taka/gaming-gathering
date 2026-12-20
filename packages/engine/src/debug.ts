@@ -1,6 +1,7 @@
 // 制作ページ用: 目に見えない「当たり判定」と「重なり順」を見えるようにする
 import type Phaser from "phaser";
 
+import { type Area, areaBounds } from "./hitbox";
 import type { GGObject } from "./objects";
 
 const W = 1280;
@@ -31,35 +32,74 @@ function isAbove(scene: Phaser.Scene, a: GGObject, b: GGObject): boolean {
   return scene.children.getIndex(sa) > scene.children.getIndex(sb);
 }
 
+const SHAPE_NAMES = { box: "四角", circle: "円", capsule: "カプセル", none: "当たらない" };
+
+/** 当たり判定を人が読める短い文にする（状態の書き出し用） */
+export function describeArea(a: Area): string {
+  if (a.shape === "none") return 'なし（hitbox: "none"）';
+  if (a.shape === "circle") return `円 半径${Math.round(a.r)}`;
+  return `${SHAPE_NAMES[a.shape]} ${Math.round(a.w)}×${Math.round(a.h)}`;
+}
+
 export class DebugView {
   private gfx: Phaser.GameObjects.Graphics;
+  /** 「当たり判定だけ」のとき、見た目を隠す幕 */
+  private curtain: Phaser.GameObjects.Rectangle;
   private labels: Phaser.GameObjects.Text[] = [];
 
   constructor(
     private scene: Phaser.Scene,
     depth: number,
   ) {
+    this.curtain = scene.add
+      .rectangle(0, 0, W, H, 0x111418, 1)
+      .setOrigin(0, 0)
+      .setDepth(depth - 0.5)
+      .setVisible(false);
     this.gfx = scene.add.graphics().setDepth(depth);
   }
 
-  draw(objects: GGObject[]): void {
+  draw(objects: GGObject[], only = false): void {
     this.gfx.clear();
+    this.curtain.setVisible(only);
     for (const l of this.labels) l.setVisible(false);
     const now = performance.now();
     let i = 0;
     for (const o of objects) {
       if (!o.alive) continue;
+      const a = o._area();
+      if (a.shape === "none") continue;
+      // 「当たり判定だけ」のときは、見えていない物（visible: false）の判定は薄くする
+      const faint = only && (!o.visible || o.alpha < 0.05);
       const hot = now - o._hitAt < HIT_GLOW_MS;
       const color = hot ? 0xff1744 : 0x00e676;
-      this.gfx.lineStyle(hot ? 4 : 2, color, 1);
-      if (o.kind === "circle") this.gfx.strokeCircle(o.x, o.y, o.r);
-      else this.gfx.strokeRect(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h);
-      this.label(i++, o.x - o.w / 2 + 2, o.y - o.h / 2 + 2, `L${o.layer}`, color);
+      this.gfx.lineStyle(hot ? 4 : 2, color, faint ? 0.35 : 1);
+      if (only) this.gfx.fillStyle(color, faint ? 0.08 : 0.3);
+      this.shape(a, only);
+      const b = areaBounds(a);
+      const name = o.kind === "emoji" ? `${o.text} ` : "";
+      this.label(i++, b.left + 2, b.top + 2, `${name}L${o.layer}`, color);
+    }
+  }
+
+  private shape(a: Area, fill: boolean) {
+    const g = this.gfx;
+    if (a.shape === "circle") {
+      if (fill) g.fillCircle(a.x, a.y, a.r);
+      g.strokeCircle(a.x, a.y, a.r);
+    } else if (a.shape === "box") {
+      if (fill) g.fillRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h);
+      g.strokeRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h);
+    } else if (a.shape === "capsule") {
+      const r = Math.min(a.w, a.h) / 2;
+      if (fill) g.fillRoundedRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, r);
+      g.strokeRoundedRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, r);
     }
   }
 
   clear(): void {
     this.gfx.clear();
+    this.curtain.setVisible(false);
     for (const l of this.labels) l.setVisible(false);
   }
 
@@ -116,6 +156,7 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
       y: Math.round(o.y),
       w: Math.round(o.w),
       h: Math.round(o.h),
+      hitbox: describeArea(o._area()),
       layer: o.layer,
       visible: o.visible,
       alpha: Math.round(o.alpha * 100) / 100,

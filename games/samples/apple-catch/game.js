@@ -10,7 +10,14 @@ GG.defineGame({
   background: "#87ceeb",
 
   setup(g) {
-    this.basket = g.add.emoji({ x: g.width / 2, y: 640, emoji: "🧺", size: 80, layer: 30 });
+    this.basket = g.add.emoji({
+      x: g.width / 2,
+      y: 640,
+      emoji: "🧺",
+      size: 80,
+      layer: 30,
+      hitbox: 0.8,
+    });
     this.items = [];
     this.caught = 0;
     this.lives = 3;
@@ -33,6 +40,7 @@ GG.defineGame({
         emoji: isBomb ? "💣" : "🍎",
         size: 56,
         layer: 20,
+        hitbox: { shape: "circle", size: 0.7 }, // 絵文字の余白のぶん、判定を小さくする
       });
       item.vy = g.random(250, 420) + g.time * 6; // 時間がたつほど速くなる
       item.data.bomb = isBomb;

@@ -69,7 +69,7 @@
           var msg = e.data;
           if (!msg || msg.source !== "gg-studio") return;
           if (msg.type === "debug") {
-            GG.config({ debug: !!msg.on });
+            GG.config({ debug: msg.on === "only" ? "only" : !!msg.on });
             return;
           }
           if (msg.type === "snapshot") {
@@ -78,7 +78,7 @@
           }
           if (msg.type !== "run" || started) return;
           started = true;
-          GG.config({ debug: !!msg.debug });
+          GG.config({ debug: msg.debug === "only" ? "only" : !!msg.debug });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる
           var s = document.createElement("script");

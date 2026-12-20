@@ -209,7 +209,12 @@
           <button type="button" id="run">↻ 最初から</button>
           <button type="button" id="fullscreen">大きく表示</button>
           <label class="inline toggle"
-            ><input type="checkbox" id="debug-toggle" /> 当たり判定を表示</label
+            >当たり判定
+            <select id="debug-toggle">
+              <option value="off">表示しない</option>
+              <option value="on">見た目に重ねる</option>
+              <option value="only">判定だけ表示</option>
+            </select></label
           >
           <button type="button" id="snapshot">画面の状態をAIに伝える</button>
           <span class="spacer"></span>
@@ -224,8 +229,8 @@
           操作: 矢印キー / WASD ・ a = スペース / Z / Enter ・ b = X / Shift ・ マウス
         </p>
         <p class="note">
-          「当たり判定を表示」: 緑の枠が当たり判定、赤はぶつかった瞬間、L
-          の数字は重なり順（layer）です。
+          「当たり判定」: 緑の枠が当たり判定、赤はぶつかった瞬間、L
+          の数字は重なり順（layer）です。「判定だけ表示」にすると見た目を隠して当たり判定だけを出します。
           「見えない」「変なところで当たる」ときは、「画面の状態をAIに伝える」でコピーした文章に困っていることを書き足して
           ChatGPT に送ってください。
         </p>
