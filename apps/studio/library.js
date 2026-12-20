@@ -146,16 +146,6 @@ export function sortLibrary(assets) {
   );
 }
 
-/**
- * アップロードした素材のジャンルを決める（本人があとで直せる）。
- * 音は長さ（10秒以上なら BGM）、画像は大きさ（画面に近い横長なら背景）で決める
- */
-export function guessGenre(kind, { width = 0, height = 0, duration = 0 } = {}) {
-  if (kind === "sound") return duration >= 10 ? "bgm" : "se";
-  const ratio = height ? width / height : 0;
-  return width >= 960 && height >= 480 && ratio >= 1.4 && ratio <= 2.1 ? "bg" : "icon";
-}
-
 /** スプライトシートの分け方から、コマの数を出す */
 export function gridSize(width, height, { w, h, margin = 0, spacing = 0 }) {
   if (!(w > 0 && h > 0)) return { cols: 0, rows: 0 };

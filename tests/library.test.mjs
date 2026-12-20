@@ -10,7 +10,6 @@ import {
   detectGrid,
   GENRES,
   gridSize,
-  guessGenre,
   libraryIdsIn,
   unknownLibraryIdsIn,
   validateCatalog,
@@ -122,13 +121,6 @@ assert.deepEqual(
 );
 
 console.log(`library: OK（素材 ${catalog.assets.length} 件）`);
-
-// ---- ジャンルの見当 ----
-assert.equal(guessGenre("sound", { duration: 1.2 }), "se");
-assert.equal(guessGenre("sound", { duration: 30 }), "bgm");
-assert.equal(guessGenre("image", { width: 1280, height: 720 }), "bg");
-assert.equal(guessGenre("image", { width: 64, height: 64 }), "icon");
-assert.equal(guessGenre("image", { width: 2048, height: 256 }), "icon"); // 横に長いシート
 
 // ---- スプライトシート ----
 // 32×32 のコマが 4×2、すき間 2px、余白 1px のシート（中身はコマの真ん中 20×20）

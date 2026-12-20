@@ -118,18 +118,10 @@
           <!-- 自分だけの素材: このブラウザの中で試すだけ。提出には入らない -->
           <div id="own-view" hidden>
             <p class="note">
-              自分の素材を、ライブラリの素材の代わりに表示して試せます。コードには「代わりの素材」の名前を使い、提出のときはその素材になります。ファイルはこのブラウザの中だけに残ります。
+              この作品に取り込んだ素材を、自分の素材で置き換えて試せます。ゲームの中では元の素材が自分の素材で上書きされ、提出するときは元の素材に戻ります。ファイルはこのブラウザの中だけに残ります。
             </p>
-            <label class="drop" id="drop">
-              <input
-                type="file"
-                id="asset-input"
-                multiple
-                accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
-              />
-              <span>画像・効果音・BGM をここにドラッグ、またはクリックして追加</span>
-              <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
-            </label>
+            <p class="meta">画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</p>
+            <p class="note" id="own-empty" hidden></p>
             <ul class="asset-list" id="asset-list"></ul>
             <p class="meta" id="asset-total"></p>
             <h3>おすすめのサイト（CC0 の素材）</h3>
