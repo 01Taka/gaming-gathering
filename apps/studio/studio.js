@@ -217,12 +217,39 @@ function updateGutter() {
 }
 
 function setCode(code) {
+  // 「新しい作品を作る」のあとは、はじめてコードを貼ったときに作品を作る
+  if (!draft.key && code.trim()) {
+    draft.key = newProjectKey();
+    setSetting("lastProject", draft.key).catch(() => {});
+  }
   codeEl.value = code;
   draft.code = code;
   runState.changedSinceRun = true;
   updateGutter();
+  updateEmptyState();
   scheduleSave();
   refreshHistory();
+}
+
+/** コードが空のあいだは「新しく作る」以外の状況と「最初から」を押せなくする */
+function updateEmptyState() {
+  const empty = !draft.code.trim();
+  $("run").disabled = empty;
+  for (const btn of document.querySelectorAll("#purpose-list .purpose")) {
+    btn.disabled = empty && btn.dataset.purpose !== "new";
+  }
+}
+
+/** ゲームの画面に「貼り付けて実行」の案内を出す（コードがないとき） */
+function showStageEmpty() {
+  stopGame();
+  hideError();
+  const stage = $("stage");
+  stage.textContent = "";
+  const p = document.createElement("p");
+  p.className = "stage-empty";
+  p.textContent = "AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここでゲームが動きます";
+  stage.append(p);
 }
 
 /** ChatGPT の答えを丸ごと貼ったときは、```js … ``` の中だけを取り出す */
@@ -625,11 +652,16 @@ function nextVer() {
 }
 
 function currentPurpose() {
+  if (!draft.code.trim()) return purposeById("new");
   if (draft.purpose) return purposeById(draft.purpose);
   return purposeById(draft.code.trim() ? "bug" : "new");
 }
 
+/** 「新しく作る」の入力は、作品に関係なく共通（作品はコードを貼ったときにできるので） */
+let newPromptValues = {};
+
 function promptValues(id) {
+  if (id === "new") return newPromptValues;
   draft.prompts ??= {};
   draft.prompts[id] ??= {};
   return draft.prompts[id];
@@ -637,7 +669,8 @@ function promptValues(id) {
 
 function setPromptValue(id, key, value) {
   promptValues(id)[key] = value;
-  scheduleSave();
+  if (id === "new") setSetting("newPrompt", newPromptValues).catch(() => {});
+  else scheduleSave();
   updatePromptPreview();
 }
 
@@ -666,6 +699,7 @@ function renderPrompt() {
     btn.addEventListener("click", () => selectPurpose(p.id));
     list.append(btn);
   }
+  updateEmptyState();
   renderPurposeForm();
 }
 
@@ -766,7 +800,7 @@ function renderPurposeForm() {
     form.append(wrap);
   }
   // 「ChatGPT を開く」は新しいチャットになるので、新しく始めるときだけ出す
-  $("open-chatgpt").hidden = !["new", "newai"].includes(purpose.id);
+  $("open-ai").hidden = !["new", "newai"].includes(purpose.id);
   updatePromptPreview();
 }
 
@@ -919,7 +953,15 @@ async function openProject(p) {
   refreshHistory();
   renderProjects();
   renderPrompt();
-  setSetting("lastProject", p.key).catch(() => {});
+  if (p.key) setSetting("lastProject", p.key).catch(() => {});
+  // コードがあれば、開いたときにそのまま動かす（再読み込みのあとも）
+  if (draft.code.trim()) runGame();
+  else showStageEmpty();
+}
+
+/** 新しい作品を始める。作品として保存するのは、はじめてコードを貼ったとき */
+async function startNewDraft() {
+  await openProject({ key: "", purpose: "new" });
 }
 
 async function createProject({ code = "", assets = [], library = [], gameId = "" } = {}) {
@@ -943,7 +985,7 @@ async function removeProject(p) {
   projects = await listProjects();
   if (p.key === draft.key) {
     if (projects[0]) await openProject(projects[0]);
-    else await createProject();
+    else await startNewDraft();
   } else {
     renderProjects();
   }
@@ -1051,6 +1093,10 @@ function stopGame() {
 function runGame() {
   const old = playingHistory();
   const code = old ? old.code : draft.code;
+  if (!code.trim()) {
+    showStageEmpty();
+    return;
+  }
   const req = parseRequest(code);
   if (req) {
     showRequest(req);
@@ -1307,6 +1353,7 @@ async function syncLibraryFromCode(code) {
   const have = new Set(draft.library ?? []);
   const added = libraryIdsIn(code, lib).filter((id) => !have.has(id));
   const unknown = unknownLibraryIdsIn(code, lib);
+  renderUsable(); // 使われているかどうか（🗑 を出すか）が変わる
   if (added.length) {
     draft.library = [...have, ...added];
     scheduleSave();
@@ -1404,9 +1451,11 @@ function renderUsable() {
   list.textContent = "";
   const over = overrides();
   const usable = usableLibrary();
+  const used = new Set(libraryIdsIn(draft.code, lib));
   for (const a of usable) {
     const li = document.createElement("li");
     li.className = "asset";
+    li.dataset.id = a.id;
     const mine = over.get(a.id);
     li.append(thumbButton(a.kind, mine ? mine.dataUrl : libUrl(a), a.name));
     const name = document.createElement("span");
@@ -1419,6 +1468,24 @@ function renderUsable() {
       : GENRES[a.genre].label;
     li.append(name, meta);
     if (a.kind === "sound") li.append(playButton(mine ? mine.dataUrl : libUrl(a), a.name));
+    // コードでまだ使われていない素材は、取り込みをやめられる（使われている素材は外すと AI に伝わらなくなるので出さない）
+    if (!used.has(a.id)) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "icon danger";
+      del.textContent = "🗑";
+      del.title = "取り込みをやめる（コードではまだ使われていません）";
+      del.setAttribute("aria-label", `${a.name} の取り込みをやめる`);
+      del.addEventListener("click", () => {
+        draft.library = (draft.library ?? []).filter((id) => id !== a.id);
+        runState.changedSinceRun = true;
+        scheduleSave();
+        renderUsable();
+        updatePromptPreview();
+        toast(`「${a.name}」の取り込みをやめました`);
+      });
+      li.append(del);
+    }
     list.append(li);
   }
   // 新しく追加した自分の素材（枠）
@@ -2586,7 +2653,6 @@ async function importZip(file) {
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
   showTab("prompt");
-  runGame();
 }
 
 // ---------------- 起動 ----------------
@@ -2618,61 +2684,15 @@ async function init() {
   renderIdentity();
   const last = await getSetting("lastProject").catch(() => undefined);
   const start = projects.find((p) => p.key === last) ?? projects[0];
+  newPromptValues = (await getSetting("newPrompt").catch(() => null)) || {};
   if (start) await openProject(start);
-  else await createProject();
+  else await startNewDraft();
   showTab(projects.length > 1 ? "projects" : "prompt");
   loadGuide();
   if (!MEMBER_ID_RE.test(draft.memberId)) askStudentId();
 
-  codeEl.addEventListener("input", () => {
-    draft.code = codeEl.value;
-    runState.changedSinceRun = true;
-    updateGutter();
-    scheduleSave();
-  });
   codeEl.addEventListener("scroll", () => {
     gutterEl.scrollTop = codeEl.scrollTop;
-  });
-  codeEl.addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text") ?? "";
-    // 制作ページで作った「AI に送る文章」などを貼ろうとしたときは止める
-    const own = pasteMistake(text, { needCode: false });
-    if (own) {
-      e.preventDefault();
-      warnPasteMistake(own);
-      return;
-    }
-    // AIの「できない」答えを貼ったときは、コードを変えずに相談欄を出す
-    if (parseRequest(text)) {
-      e.preventDefault();
-      showRequest(parseRequest(text));
-      return;
-    }
-    // コード全体を貼り替えたときは、作品IDを確かめてから入れる
-    const replacingAll =
-      codeEl.value.trim() === "" ||
-      (codeEl.selectionStart === 0 && codeEl.selectionEnd === codeEl.value.length);
-    if (replacingAll && /GG\s*\.\s*defineGame/.test(text)) {
-      e.preventDefault();
-      placePastedCode(extractCode(text));
-      return;
-    }
-    // 答えを丸ごと貼ったときだけ、コードの部分を取り出す
-    if (
-      text.includes("```") &&
-      codeEl.selectionStart === 0 &&
-      codeEl.selectionEnd === codeEl.value.length
-    ) {
-      e.preventDefault();
-      setCode(extractCode(text));
-    }
-  });
-  codeEl.addEventListener("keydown", (e) => {
-    if (e.key === "Tab" && !e.shiftKey) {
-      e.preventDefault();
-      codeEl.setRangeText("  ", codeEl.selectionStart, codeEl.selectionEnd, "end");
-      codeEl.dispatchEvent(new Event("input"));
-    }
   });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -2681,20 +2701,43 @@ async function init() {
     }
   });
 
+  const pasteAndRun = async (text) => {
+    runState.playSeq = null; // 貼り付けたら最新の版を遊ぶ
+    $("play-version").value = "";
+    renderPlayBanner();
+    if (await handlePasted(text)) runGame();
+  };
   $("paste-run").addEventListener("click", async () => {
+    let text = "";
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text.trim()) throw new Error("empty");
-      runState.playSeq = null; // 貼り付けたら最新の版を遊ぶ
-      $("play-version").value = "";
-      renderPlayBanner();
-      if (await handlePasted(text)) runGame();
+      text = await navigator.clipboard.readText();
     } catch {
-      showView("code");
-      codeEl.focus();
-      codeEl.select();
-      toast("Ctrl + V で貼り付けてから「↻ 最初から」を押してください");
+      text = "";
     }
+    if (text.trim()) {
+      pasteAndRun(text);
+      return;
+    }
+    // クリップボードを読めないブラウザでは、貼り付け用の欄を出す（コードの画面は閲覧専用なので）
+    $("paste-box").value = "";
+    $("paste-dialog").showModal();
+    $("paste-box").focus();
+  });
+  $("paste-box").addEventListener("paste", (e) => {
+    const text = e.clipboardData?.getData("text") ?? "";
+    if (!text.trim()) return;
+    e.preventDefault();
+    $("paste-dialog").close();
+    pasteAndRun(text);
+  });
+  $("paste-cancel").addEventListener("click", () => $("paste-dialog").close());
+  // 「AIを開く」: 選んだら閉じる。外を押しても閉じる
+  const aiMenu = $("open-ai");
+  aiMenu.addEventListener("click", (e) => {
+    if (e.target.closest("a")) aiMenu.open = false;
+  });
+  document.addEventListener("click", (e) => {
+    if (aiMenu.open && !aiMenu.contains(e.target)) aiMenu.open = false;
   });
 
   $("run").addEventListener("click", runGame);
@@ -2793,10 +2836,11 @@ async function init() {
     if (file) importZip(file);
   });
   $("new-project").addEventListener("click", async () => {
-    await createProject();
-    draft.purpose = "new";
+    if (draft.key) await startNewDraft();
     showTab("prompt");
-    toast("新しい作品を作りました。作りたいゲームを書いて、文章をコピーしましょう");
+    toast(
+      "作りたいゲームを書いて文章をコピーし、AI のコードを「📋 貼り付けて実行」すると作品ができます",
+    );
   });
 }
 

@@ -76,14 +76,14 @@
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
-            <a
-              class="button"
-              id="open-chatgpt"
-              href="https://chatgpt.com/"
-              target="_blank"
-              rel="noopener"
-              >ChatGPT を開く</a
-            >
+            <details class="ai-menu" id="open-ai">
+              <summary class="button">AIを開く ▾</summary>
+              <div class="ai-menu-list">
+                <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>
+                <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>
+                <a href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a>
+              </div>
+            </details>
             <span class="spacer"></span>
             <span class="meta" id="prompt-length"></span>
           </div>
@@ -308,13 +308,15 @@
               spellcheck="false"
               autocomplete="off"
               autocapitalize="off"
-              aria-label="game.js のコード"
-              placeholder="ここに ChatGPT が出したコードを貼り付けます"
+              aria-label="game.js のコード（閲覧専用）"
+              placeholder="AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここにコードが表示されます"
+              readonly
             ></textarea>
           </div>
           <p class="note">
-            Ctrl + Enter
-            で、今のコードを最初から動かせます。コードは自動でこのブラウザに保存されます。
+            コードは見るだけで、ここでは書きかえられません（間違えて壊さないため）。直したいときは
+            AI に頼んで、新しいコードを「📋 貼り付けて実行」してください。Ctrl + Enter
+            で最初から動かせます。
           </p>
         </div>
       </section>
@@ -343,6 +345,15 @@
           >右上の表示からいつでも変えられます。部員からメンバーIDを受け取った人は、学籍番号の代わりにそのメンバーIDを入れてください。</small
         >
       </form>
+    </dialog>
+
+    <!-- クリップボードを読めないときの貼り付け欄 -->
+    <dialog id="paste-dialog">
+      <p>AIのコードを、下の欄に貼り付けてください（Ctrl + V）。貼り付けるとすぐに動きます。</p>
+      <textarea id="paste-box" rows="6" aria-label="AIのコードの貼り付け欄"></textarea>
+      <div class="row">
+        <button type="button" id="paste-cancel">やめる</button>
+      </div>
     </dialog>
 
     <dialog id="choice-dialog">
