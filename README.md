@@ -18,6 +18,7 @@ festival/2027.js      文化祭で流すセットと順番
 scripts/assemble-gg.mjs  公開サイトと文化祭用フォルダを組み立てるスクリプト
 scripts/submission.mjs   提出（Issue フォーム）をチェックして PR を作るスクリプト（GitHub Actions 用）
 .github/              提出フォーム（Issue テンプレート）と、提出・公開の GitHub Actions
+docs/                 開発の引き継ぎ資料（設計・設計の意図・PR の一覧・残りの課題）。docs/README.md から読む
 docs/know-how/        Phaser とブラウザの音まわりのノウハウ（エンジン開発者向け）
 ```
 
