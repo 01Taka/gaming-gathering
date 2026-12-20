@@ -456,7 +456,7 @@ function selectedHistory() {
 function resumeText(h) {
   const next = h.ver !== null ? h.ver + 1 : 2;
   // 説明書の最後の「準備OKと返事して」の行は、再開用の指示とぶつかるので外す
-  const guide = guideText
+  const guide = personalGuide()
     .split("\n")
     .filter((line) => !line.startsWith("ここまでが説明書です"))
     .join("\n")
@@ -997,12 +997,68 @@ function assetNamesText() {
 
 // ---------------- 説明書 ----------------
 
+// ---------------- 学籍番号 ----------------
+
+/** 学籍番号を変える（ブラウザに保存し、提出欄・右上の表示・説明書にも反映する） */
+function setStudentId(value, { fromField = false } = {}) {
+  draft.studentId = String(value ?? "").trim();
+  if (!fromField) $("student-id").value = draft.studentId;
+  setSetting("studentId", draft.studentId).catch(() => {});
+  const ok = STUDENT_ID_RE.test(draft.studentId);
+  const badge = $("student-badge");
+  badge.textContent = ok ? `学籍番号: ${draft.studentId}` : "⚠ 学籍番号が未入力";
+  badge.classList.toggle("missing", !ok);
+  if (guideText) $("guide-text").textContent = personalGuide();
+  renderChecks();
+}
+
+/** 学籍番号を聞く画面を出す */
+function askStudentId() {
+  const dialog = $("student-dialog");
+  const input = $("student-dialog-input");
+  input.value = draft.studentId;
+  $("student-dialog-error").hidden = true;
+  dialog.showModal();
+  input.focus();
+}
+
+function initStudentDialog() {
+  const dialog = $("student-dialog");
+  const input = $("student-dialog-input");
+  const error = $("student-dialog-error");
+  $("student-form").addEventListener("submit", (e) => {
+    const v = input.value.trim();
+    if (!STUDENT_ID_RE.test(v)) {
+      e.preventDefault();
+      error.textContent = v
+        ? "半角の英字と数字だけで、4〜20文字にしてください（例: s1234567）"
+        : "学籍番号を入れてください。今入れないときは「あとで入力する」を押します。";
+      error.hidden = false;
+      input.focus();
+      return;
+    }
+    setStudentId(v);
+    toast("学籍番号を保存しました");
+  });
+  input.addEventListener("input", () => (error.hidden = true));
+  $("student-dialog-later").addEventListener("click", () => dialog.close());
+}
+
+/** 説明書の author を本人の学籍番号にしたもの（AI が最初から正しい作者を書くように） */
+function personalGuide() {
+  if (!STUDENT_ID_RE.test(draft.studentId)) return guideText;
+  return guideText.replace(
+    /author:\s*"s0000000",.*$/m,
+    `author: "${draft.studentId}", // 作者の学籍番号（このまま使う）`,
+  );
+}
+
 let guideText = "";
 async function loadGuide() {
   try {
     const res = await fetch("guide.md");
     guideText = await res.text();
-    $("guide-text").textContent = guideText;
+    $("guide-text").textContent = personalGuide();
   } catch {
     $("guide-text").textContent = "説明書を読み込めませんでした。ページを再読み込みしてください。";
   }
@@ -1163,6 +1219,7 @@ async function importZip(file) {
 // ---------------- 起動 ----------------
 
 async function init() {
+  initStudentDialog();
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
   }
@@ -1177,13 +1234,14 @@ async function init() {
     if (e.target.checked) flush().catch(() => {});
   });
   flush().catch(() => {}); // 前に送れなかったものを送る
-  $("student-id").value = draft.studentId;
+  setStudentId(draft.studentId);
   const last = await getSetting("lastProject").catch(() => undefined);
   const start = projects.find((p) => p.key === last) ?? projects[0];
   if (start) await openProject(start);
   else await createProject();
   showTab(projects.length > 1 ? "projects" : draft.code.trim() ? "code" : "ai");
   loadGuide();
+  if (!STUDENT_ID_RE.test(draft.studentId)) askStudentId();
 
   codeEl.addEventListener("input", () => {
     draft.code = codeEl.value;
@@ -1303,7 +1361,8 @@ async function init() {
 
   $("copy-guide").addEventListener("click", () => {
     const extra = assetNamesText();
-    copyText(extra ? `${guideText.trimEnd()}\n\n${extra}\n` : guideText);
+    const guide = personalGuide();
+    copyText(extra ? `${guide.trimEnd()}\n\n${extra}\n` : guide);
   });
   $("copy-asset-names").addEventListener("click", () => {
     const text = assetNamesText();
@@ -1327,11 +1386,10 @@ async function init() {
     addFiles([...e.dataTransfer.files]);
   });
 
-  $("student-id").addEventListener("input", (e) => {
-    draft.studentId = e.target.value.trim();
-    renderChecks();
-    setSetting("studentId", draft.studentId).catch(() => {});
-  });
+  $("student-id").addEventListener("input", (e) =>
+    setStudentId(e.target.value, { fromField: true }),
+  );
+  $("student-badge").addEventListener("click", () => askStudentId());
   $("game-id").addEventListener("input", (e) => {
     if (e.target.readOnly) return;
     draft.gameId = e.target.value.trim();

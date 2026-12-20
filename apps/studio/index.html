@@ -11,6 +11,7 @@
       <a class="logo" href="../">Gaming Gathering</a>
       <span class="page-name">制作ページ</span>
       <span id="save-status" class="save-status" aria-live="polite"></span>
+      <button type="button" id="student-badge" class="student-badge"></button>
       <nav class="top-links">
         <a href="../gallery.html">ギャラリー</a>
       </nav>
@@ -244,6 +245,27 @@
         </p>
       </section>
     </main>
+
+    <dialog id="student-dialog">
+      <form method="dialog" id="student-form">
+        <h2>学籍番号を入れてください</h2>
+        <p>
+          作品の作者として使います。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
+        </p>
+        <input
+          id="student-dialog-input"
+          autocomplete="off"
+          placeholder="例: s1234567"
+          aria-label="学籍番号"
+        />
+        <p class="error" id="student-dialog-error" hidden></p>
+        <div class="row">
+          <button type="submit" class="primary" id="student-dialog-ok">はじめる</button>
+          <button type="button" id="student-dialog-later">あとで入力する</button>
+        </div>
+        <small>「④ 保存・提出」や右上からいつでも変えられます。</small>
+      </form>
+    </dialog>
 
     <dialog id="choice-dialog">
       <p id="choice-message"></p>
