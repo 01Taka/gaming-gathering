@@ -23,7 +23,7 @@
      "genre": "se",
      "group": "アクション・シューティング",
      "kind": "sound",
-     "file": "se/coin.ogg",
+     "file": "se/rpg/coin.ogg",
      "tags": ["アイテム", "取る"],
      "source": "https://opengameart.org/content/...",
      "author": "作者の名前",
@@ -43,3 +43,10 @@
 ## ビルドでの使われ方
 
 作品の `game.js` の中の文字列に出てくるライブラリの素材ID（`"se-coin"` など）を見つけて、そのファイルだけを作品の `assets.js` に入れます。作品の `assets/` に置く必要はありません。
+
+## 名前と置き場所の決まり
+
+- `name` は元のファイル名（英語）を日本語に訳しただけのものにする。用途の推測は書かない。番号違いがあるときは末尾に番号を付ける（例 `impactGlass_heavy_002` → `衝撃（ガラス・強） 2`）。
+- `tags` には元のファイル名を入れる。検索で英語名でも見つかる。
+- ファイルは配布元のパックごとのフォルダに元の名前のまま置く（例 `se/impact/impactGlass_heavy_002.ogg`）。`group` もパック名から決める。
+- ID は `se-<パック>-<ファイル名を小文字とハイフンにしたもの>`（例 `se-impact-impact-glass-heavy-2`）。
