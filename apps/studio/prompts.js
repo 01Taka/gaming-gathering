@@ -67,14 +67,21 @@ export const PURPOSES = [
   },
   {
     id: "assets",
-    label: "素材を追加",
-    hint: "画像・効果音・BGM を入れて、ゲームで使ってもらう",
+    label: "素材に関する依頼",
+    hint: "画像・効果音・BGM を入れて、AIに覚えてもらう・ゲームで使ってもらう",
+    // mode: "tell"（使える素材をAIに伝えるだけ）/ "request"（素材に関する依頼を作る）
+    modes: [
+      { id: "tell", label: "使える素材をAIに伝える" },
+      { id: "request", label: "素材に関する依頼を作成" },
+    ],
     fields: [
       {
         key: "usage",
         label: "素材をどう使う？",
         required: true,
-        placeholder: "例: player を主人公の絵に、coin を星を取ったときの音に、bgm をずっと流す",
+        showIf: (v) => assetMode(v) === "request",
+        placeholder:
+          "例: 「主人公」をプレイヤーの絵に、「コインの音」を星を取ったときに、「BGM1」をずっと流す",
       },
     ],
   },
@@ -91,6 +98,16 @@ export const PURPOSES = [
     ],
   },
 ];
+
+/** 「素材に関する依頼」で選んでいるほう（既定は「使える素材をAIに伝える」） */
+export function assetMode(values) {
+  return values?.mode === "request" ? "request" : "tell";
+}
+
+/** 今の入力で出す欄（showIf があれば、それが true のときだけ） */
+export function visibleFields(purpose, values) {
+  return purpose.fields.filter((f) => !f.showIf || f.showIf(values ?? {}));
+}
 
 export function purposeById(id) {
   return PURPOSES.find((p) => p.id === id) ?? PURPOSES[0];
@@ -144,7 +161,7 @@ export function timelineText(history) {
 export function buildPrompt(purposeId, ctx) {
   const purpose = purposeById(purposeId);
   const v = ctx.values ?? {};
-  const missing = purpose.fields
+  const missing = visibleFields(purpose, v)
     .filter((f) => f.required && !String(v[f.key] ?? "").trim())
     .map((f) => f.label);
   const problems = [];
@@ -273,11 +290,26 @@ export function buildPrompt(purposeId, ctx) {
 
     case "assets":
       if (!ctx.assetsText)
-        problems.push("まだ素材がありません。上の欄に画像や音を追加してください。");
+        problems.push(
+          "素材が1つもありません。上の欄に画像・効果音・BGM を1つ以上追加してください。",
+        );
+      if (assetMode(v) === "tell") {
+        out.push(
+          ctx.assetsText || "## 素材一覧\n（まだありません）",
+          "",
+          "これからこのゲームで使える素材です。覚えておいてください。今は game.js を出力しないでください。",
+          "返事は次の形だけにしてください。",
+          "",
+          "分かりました。次の素材を覚えました。",
+          "- 名前（素材ID）",
+          "使いたいときは、名前と一緒に教えてください。",
+        );
+        break;
+      }
       out.push(
         ctx.assetsText || "## 素材一覧\n（まだありません）",
         "",
-        "## 素材の使い方",
+        "## 素材についてやりたいこと",
         String(v.usage ?? "").trim(),
         "",
         `この素材を使うように game.js を直して、全文を出力してください。${verRule}`,

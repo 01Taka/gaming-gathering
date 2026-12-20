@@ -57,6 +57,7 @@
           <div class="purposes" id="purpose-list" role="radiogroup"></div>
           <!-- 「素材を追加」を選んだときだけ出す -->
           <div class="assets-area" id="assets-area" hidden>
+            <div class="seg" id="asset-mode" role="radiogroup" aria-label="素材に関する依頼"></div>
             <label class="drop" id="drop">
               <input
                 type="file"
@@ -64,11 +65,12 @@
                 multiple
                 accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.ogg,.wav,.m4a"
               />
-              <span>画像・効果音・BGM をここにドラッグ、またはクリックして選ぶ</span>
+              <span>画像・効果音・BGM をここにドラッグ、またはクリックして追加</span>
               <small>画像: png jpg gif webp（2MBまで） / 音: mp3 ogg wav m4a（5MBまで）</small>
             </label>
             <p class="note">
-              「名前」がコードの中で使う名前です（半角の小文字・数字・_ -）。名前は変えられます。
+              素材ID（img001
+              など）は自動で付き、コードではこの素材IDを使います。名前は自由に付けられます。画像や🔊を押すと名前をコピーできます。
             </p>
             <ul class="asset-list" id="asset-list"></ul>
             <p class="meta" id="asset-total"></p>
@@ -87,6 +89,7 @@
             <span class="spacer"></span>
             <span class="meta" id="prompt-length"></span>
           </div>
+          <p class="prompt-problem" id="prompt-problem" hidden></p>
           <details>
             <summary>送る文章を見る</summary>
             <pre id="prompt-preview" class="guide-text"></pre>
