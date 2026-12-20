@@ -663,7 +663,7 @@ function renderPurposeForm() {
           msgs.push(`⚠ この版にはバグがあります（${brokenVersion(chosen)}）。`);
         if (chosen && playing && playing.seq !== chosen.seq) {
           msgs.push(
-            `⚠ 今プレイ画面で遊んでいるのは ver ${playing.ver ?? "なし"} です。戻る版（ver ${chosen.ver ?? "なし"}）と違います。どちらに戻るか確かめてください。`,
+            `⚠ 今プレイ画面で遊んでいるのは ver ${playing.ver ?? "なし"} ですが、選択しているバージョンは ver ${chosen.ver ?? "なし"} です。`,
           );
         }
         warn.textContent = msgs.join(" ");
@@ -720,7 +720,8 @@ function renderPurposeForm() {
     }
     form.append(wrap);
   }
-  $("prompt-next").textContent = purpose.next;
+  // 「ChatGPT を開く」は新しいチャットになるので、新しく始めるときだけ出す
+  $("open-chatgpt").hidden = !["new", "newai"].includes(purpose.id);
   updatePromptPreview();
 }
 
@@ -1647,6 +1648,7 @@ async function init() {
   });
   $("copy-prompt").addEventListener("click", copyPrompt);
   $("debug-toggle").addEventListener("change", () => {
+    $("debug-legend").hidden = $("debug-toggle").value === "off";
     runState.frame?.contentWindow?.postMessage(
       { source: "gg-studio", type: "debug", on: debugMode() },
       "*",

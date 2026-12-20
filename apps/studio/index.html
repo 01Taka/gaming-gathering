@@ -58,13 +58,17 @@
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
-            <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener"
+            <a
+              class="button"
+              id="open-chatgpt"
+              href="https://chatgpt.com/"
+              target="_blank"
+              rel="noopener"
               >ChatGPT を開く</a
             >
             <span class="spacer"></span>
             <span class="meta" id="prompt-length"></span>
           </div>
-          <p class="note" id="prompt-next"></p>
           <details>
             <summary>送る文章を見る</summary>
             <pre id="prompt-preview" class="guide-text"></pre>
@@ -175,11 +179,11 @@
           </div>
         </div>
         <nav class="views" role="tablist">
+          <button type="button" role="tab" data-view="game">ゲーム</button>
+          <button type="button" role="tab" data-view="code">コード</button>
           <button type="button" role="tab" data-view="message">
             メッセージ<span class="dot" id="message-dot" hidden></span>
           </button>
-          <button type="button" role="tab" data-view="game">ゲーム</button>
-          <button type="button" role="tab" data-view="code">コード</button>
         </nav>
 
         <div class="view" id="view-message">
@@ -226,11 +230,11 @@
           <p class="keys">
             操作: 矢印キー / WASD ・ a = スペース / Z / Enter ・ b = X / Shift ・ マウス
           </p>
-          <p class="note">
-            「当たり判定」: 緑の枠が当たり判定、赤はぶつかった瞬間、L
-            の数字は重なり順（layer）です。思ったとおりに動かないときは「💬
-            AIに頼む」の「ゲームがバグった」を選びます。
-          </p>
+          <ul class="note debug-legend" id="debug-legend" hidden>
+            <li>緑の枠: 当たり判定</li>
+            <li>赤の枠: ぶつかった瞬間の当たり判定</li>
+            <li>L1・L2 など: 重なり順（大きいほど上にある）</li>
+          </ul>
         </div>
 
         <div class="view" id="view-code">
