@@ -3,7 +3,7 @@ GG.defineGame({
   api: 1,
   title: "ふうせんわり",
   id: "balloon-pop",
-  ver: 1,
+  slug: "balloon-pop",
   author: "sample",
   howToPlay: "のぼっていく ふうせんを クリックして わろう！ 15こでクリア",
   timeLimit: 30,

@@ -121,6 +121,11 @@ export async function addHistory(entry) {
   return true;
 }
 
+/** 記録した版を書き換える（タイトルや安全な名前だけを直したとき） */
+export function putHistory(entry) {
+  return run(HISTORY, "readwrite", (s) => s.put(entry));
+}
+
 // ---------------- 開発者への送信（改善案・できないこと） ----------------
 
 /** @returns {Promise<{ fp: string, state: "pending" | "sent", item: object, at: number } | undefined>} */

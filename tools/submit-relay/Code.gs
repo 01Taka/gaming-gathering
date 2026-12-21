@@ -27,6 +27,7 @@ const LOG_HEADERS = [
   "結果",
   "PR",
   "結果の日時",
+  "タイトル", // 部員が読むため（照合には使わない）。前からのシートの右はしに足す
 ];
 const MAX_TEXT = 4000;
 
@@ -170,13 +171,14 @@ function handleSubmit(body) {
     "",
     "",
     "",
+    clean(body.title, 100),
   ]);
   return { ok: true, ticket, first };
 }
 
 /**
  * 作品の移動（学籍番号を直したとき）:
- * { action: "move", passphrase, studentId, fromMemberId, memberId, gameId, key }
+ * { action: "move", passphrase, studentId, fromMemberId, memberId, gameId, key, title }
  * 前のIDの鍵が合えば、GitHub Actions で作品のフォルダを新しいIDへ移す。鍵は結果が届いたときに移す。
  */
 function handleMove(body) {
@@ -216,6 +218,7 @@ function handleMove(body) {
       "もう移してあります",
       "",
       new Date(),
+      clean(body.title, 100),
     ]);
     return { ok: true, ticket };
   }
@@ -252,6 +255,7 @@ function handleMove(body) {
     "",
     "",
     "",
+    clean(body.title, 100),
   ]);
   return { ok: true, ticket };
 }

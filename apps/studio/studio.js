@@ -9,6 +9,11 @@ import {
   checkPackage,
   parseRequest,
   parseNotes,
+  NEW_GAME_ID_RE,
+  newGameId,
+  sanitizeSlug,
+  setMetaFields,
+  workFolderName,
 } from "./rules.js";
 import { enqueue, feedbackEnabledBySite, flush, makeItem } from "./feedback.js";
 import {
@@ -16,6 +21,7 @@ import {
   deleteProject,
   getSetting,
   listHistory,
+  putHistory,
   listProjects,
   newProjectKey,
   saveProject,
@@ -156,7 +162,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, assets, library, assetSeq, gameId, requests, purpose, prompts } = draft;
-    const { submitKey, submittedAs, lastSubmit } = draft;
+    const { submitKey, submittedAs, lastSubmit, basedOn } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -171,6 +177,7 @@ async function saveNow() {
       submitKey,
       submittedAs,
       lastSubmit,
+      basedOn,
     });
     $("save-status").textContent = "このブラウザに保存しました";
     projects = await listProjects();
@@ -392,7 +399,7 @@ function openRequestForm(req) {
 const PROMPT_MARKS = [
   "ここまでが説明書です",
   "game.js を実行したら次のエラーが出ました",
-  "game.js を出力するときは ver を",
+  "game.js を出力するときは、メモ（#GG-NOTES）も書いてください",
   "のコードは使いません。",
 ];
 
@@ -649,20 +656,41 @@ async function rememberVersion() {
   const meta = readMeta(draft.code);
   if (!draft.code.trim() || parseRequest(draft.code)) return;
   try {
-    const added = await addHistory({
-      gameId: historyKey(),
-      ver: meta.ver,
-      title: meta.title,
-      code: draft.code,
-      notes: parseNotes(draft.code),
-      engine: site.engineVersion || "", // このときのエンジンのバージョン
-    });
+    // どの版をもとにしたかは制作ページが覚えている（AI には書かせない）
+    const basePrev = draft.basedOn?.ver === meta.ver ? draft.basedOn.prev : null;
+    const notes = parseNotes(draft.code, basePrev);
+    // タイトルや安全な名前を作品の欄で直しただけなら、同じ版の記録を書き換える（版は増やさない）
+    const same = historyItems.find(
+      (h) => h.ver !== null && h.ver === meta.ver && sameExceptNames(h.code, draft.code),
+    );
+    let added;
+    if (same) {
+      if (same.code !== draft.code) {
+        await putHistory({ ...same, title: meta.title, code: draft.code });
+        added = true;
+      }
+    } else {
+      added = await addHistory({
+        gameId: historyKey(),
+        ver: meta.ver,
+        title: meta.title,
+        code: draft.code,
+        notes,
+        engine: site.engineVersion || "", // このときのエンジンのバージョン
+      });
+    }
     if (added) refreshHistory();
-    const ideas = parseNotes(draft.code)?.ideas ?? [];
+    const ideas = notes?.ideas ?? [];
     sendFeedback(ideas.map((text) => ({ kind: "idea", text, ver: meta.ver })));
   } catch (err) {
     console.error(err);
   }
+}
+
+/** 作品ID・タイトル・安全な名前の行だけが違う（中身は同じ版） */
+function sameExceptNames(a, b) {
+  const blank = (code) => setMetaFields(code, { id: "", title: "", slug: "" });
+  return blank(a) === blank(b);
 }
 
 // ---------------- 開発エディタ（プロンプトエディタ） ----------------
@@ -840,7 +868,7 @@ function promptResult() {
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
-    nextVer: nextVer(),
+    newGameId: draft.code.trim() ? gameIdOf() : pendingGameId(),
     history: [...historyItems].reverse(),
     requests: draft.requests ?? [],
     engineVersion: site.engineVersion || "",
@@ -887,9 +915,42 @@ function copyPrompt() {
 
 // ---------------- 作品一覧 ----------------
 
-function projectIdOf(p) {
-  const id = readMeta(p.code).id;
-  return GAME_ID_RE.test(id) ? id : p.gameId;
+/**
+ * 作品の作品ID。今は制作ページが作って p.gameId に持つ（コードの id も同じ値に書き戻す）。
+ * 前の作品は AI が決めた id がコードにあるので、そちらを使う（そのまま古い形の ID として使い続ける）
+ */
+function idOfProject(p) {
+  const id = readMeta(p.code ?? "").id;
+  return GAME_ID_RE.test(id) ? id : (p.gameId ?? "");
+}
+
+// ---------------- 新しい作品の作品ID ----------------
+
+/** 「新しく作る」の依頼文に入れる作品ID。その依頼文から作品ができるまで同じ値を使う */
+let pendingId = "";
+
+function pendingGameId() {
+  if (!pendingId || projects.some((p) => idOfProject(p) === pendingId)) {
+    pendingId = uniqueGameId();
+    setSetting("pendingGameId", pendingId).catch(() => {});
+  }
+  return pendingId;
+}
+
+/** このブラウザのほかの作品とぶつからない、新しい作品ID */
+function uniqueGameId() {
+  const used = new Set(projects.map(idOfProject));
+  let id;
+  do id = newGameId();
+  while (used.has(id) || id === pendingId);
+  return id;
+}
+
+/** 先に作った作品ID で作品ができたら、次の「新しく作る」用に作り直す */
+function usePendingId(id) {
+  if (id !== pendingId) return;
+  pendingId = "";
+  pendingGameId();
 }
 
 function renderProjects() {
@@ -914,7 +975,6 @@ function renderProjects() {
       minute: "2-digit",
     });
     const parts = [];
-    if (projectIdOf(p)) parts.push(`ID: ${projectIdOf(p)}`);
     if (meta.ver !== null) parts.push(`ver ${meta.ver}`);
     parts.push(`素材 ${(p.assets ?? []).length} 個`, `更新 ${when}`);
     sub.textContent = parts.join("・");
@@ -961,16 +1021,23 @@ async function openProject(p) {
     assets: p.assets ?? [],
     library: p.library ?? [],
     assetSeq: p.assetSeq ?? {},
-    gameId: p.gameId ?? "",
+    gameId: idOfProject(p),
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
     submitKey: p.submitKey ?? "",
     submittedAs: p.submittedAs ?? null,
     lastSubmit: p.lastSubmit ?? null,
+    basedOn: p.basedOn ?? null,
     studentId: draft.studentId,
     memberId: draft.memberId,
   };
+  // 作品ID がない前の作品には、ここで付けてコードにも書き戻す
+  if (draft.code.trim() && !draft.gameId) draft.gameId = uniqueGameId();
+  if (draft.code.trim() && readMeta(draft.code).id !== draft.gameId) {
+    draft.code = setMetaFields(draft.code, { id: draft.gameId });
+    scheduleSave();
+  }
   runState.playSeq = null;
   codeEl.value = draft.code;
   runState.changedSinceRun = true;
@@ -1002,7 +1069,8 @@ async function createProject({
   submitKey = "",
   submittedAs = null,
 } = {}) {
-  const p = { key: newProjectKey(), code, assets, library, gameId, submitKey, submittedAs };
+  const p = { key: newProjectKey(), code, assets, library, submitKey, submittedAs };
+  p.gameId = gameId || idOfProject(p) || uniqueGameId();
   await saveProject(p);
   projects = await listProjects();
   await openProject(projects.find((o) => o.key === p.key) ?? p);
@@ -1053,63 +1121,121 @@ function ask(message, choices) {
   });
 }
 
-function replaceId(code, id) {
-  return code.replace(/(\bid\s*:\s*)(["'`])(?:\\.|(?!\2).)*\2/, `$1"${id}"`);
-}
-
 /**
- * 貼り付けたコードを今の作品に入れてよいか確かめる。
+ * 貼り付けたコードを今の作品に入れてよいか確かめて、入れる。
+ * 作品ID・安全な名前・ver は制作ページが決めて、コードに書き戻す（AI が書いた値は使わない。
+ * タイトルと安全な名前は、AI が変えていれば取り込む）。
  * @returns {Promise<boolean>} コードを入れたら true（そのあと実行する）
  */
 async function placePastedCode(code) {
-  const newId = readMeta(code).id;
-  const curId = readMeta(draft.code).id;
-  const newValid = GAME_ID_RE.test(newId);
-  const curValid = GAME_ID_RE.test(curId) && draft.code.trim() !== "";
-  const existing = newValid
-    ? projects.find((p) => p.key !== draft.key && projectIdOf(p) === newId)
-    : undefined;
+  const pasted = readMeta(code);
+  const hasWork = Boolean(draft.key && draft.code.trim());
+  // 今の作品の ID。まだ作品がないときは「新しく作る」の依頼文で渡した ID
+  const curId = hasWork ? draft.gameId : pendingGameId();
+  const newId = pasted.id;
 
-  if (!newValid || newId === curId || (!curValid && !existing)) {
-    setCode(code);
-    return true;
+  if (GAME_ID_RE.test(newId) && newId !== curId) {
+    const existing = projects.find((p) => p.key !== draft.key && idOfProject(p) === newId);
+    // まだ作品がなく、ほかの作品のコードでもないときは、AI が ID を写し間違えたとみなして直す
+    if (hasWork || existing) {
+      const choice = await askIdMismatch({ newId, hasWork, existing });
+      if (choice === "cancel") return false;
+      if (choice === "open") {
+        await openProject(existing);
+        toast(
+          `「${readMeta(existing.code).title || newId}」を開きました。貼り付けるときは、もう一度「貼り付けて実行」を押してください`,
+        );
+        return false;
+      }
+      if (choice === "new") {
+        const id = hasWork ? uniqueGameId() : curId;
+        const fixed = fillMeta(code, { id, prev: readMeta(""), ver: 1 });
+        if (hasWork) await createProject({ code: fixed, gameId: id });
+        else putCode(fixed, id, { ver: 1, prev: null });
+        usePendingId(id);
+        return true;
+      }
+      // "import": 今の作品に取り込む（下へ）
+    }
   }
 
-  const title = readMeta(code).title || newId;
+  const prevMeta = readMeta(draft.code);
+  const ver = hasWork ? (sameAsNow(code) ? prevMeta.ver : nextVer()) : 1;
+  const base = hasWork ? pasteBase() : null;
+  const fixed = fillMeta(code, {
+    id: curId,
+    prev: hasWork ? prevMeta : readMeta(""),
+    ver,
+    notice:
+      hasWork && newId && newId !== curId ? `作品IDを ${curId} に書き換えて取り込みました` : "",
+  });
+  putCode(fixed, curId, ver === prevMeta.ver && hasWork ? draft.basedOn : { ver, prev: base });
+  if (!hasWork) usePendingId(curId);
+  return true;
+}
+
+/** 作品ID が違うときに聞く（ほかの作品を開く・新しい作品・今の作品に取り込む・キャンセル） */
+function askIdMismatch({ newId, hasWork, existing }) {
+  const otherTitle = existing ? readMeta(existing.code).title || newId : "";
+  const curTitle = readMeta(draft.code).title || "今の作品";
   const choices = [];
-  if (existing) {
-    choices.push({
-      value: "open",
-      label: `「${readMeta(existing.code).title || newId}」を開いて貼り付ける`,
-      primary: true,
-    });
-  } else {
-    choices.push({ value: "new", label: "新しい作品として作る", primary: true });
-  }
-  if (curValid)
-    choices.push({ value: "rewrite", label: `今の作品（${curId}）の続きとして貼り付ける` });
-  choices.push({ value: "cancel", label: "貼り付けをやめる" });
+  if (existing) choices.push({ value: "open", label: `「${otherTitle}」を開く`, primary: true });
+  choices.push({ value: "new", label: "新しい作品として始める", primary: !existing });
+  if (hasWork) choices.push({ value: "import", label: `「${curTitle}」に取り込む` });
+  choices.push({ value: "cancel", label: "キャンセル" });
+  const whose = existing
+    ? `このブラウザにある「${otherTitle}」のコードのようです（作品ID ${newId}）。`
+    : `作品ID（${newId}）が違います。`;
+  const message = hasWork
+    ? `貼り付けたコードは、今開いている「${curTitle}」とは別の作品のものです。${whose}どうしますか？`
+    : `貼り付けたコードは、${whose}どうしますか？`;
+  return ask(message, choices);
+}
 
-  const message = curValid
-    ? `貼り付けたコードの作品ID（${newId}「${title}」）が、今開いている作品（${curId}）と違います。どうしますか？`
-    : `貼り付けたコードの作品ID（${newId}）は、作品一覧の「${readMeta(existing.code).title || newId}」と同じです。どうしますか？`;
-  const choice = await ask(message, choices);
+/** 貼り付けたコードが、作品ID・名前・ver を除いて今のコードと同じ（貼り直しただけ） */
+function sameAsNow(code) {
+  const blank = (c) => setMetaFields(c, { id: "", title: "", slug: "", ver: 0 });
+  return blank(code) === blank(draft.code);
+}
 
-  if (choice === "open") {
-    await openProject(existing);
-    setCode(code);
-    return true;
+/** 今回のコードの元にした版: 「前のバージョンに戻して作る」ならその版、ほかは今の最新 */
+function pasteBase() {
+  if (currentPurpose().id === "revert") {
+    const seq = promptValues("revert").ver;
+    const to = historyItems.find((h) => String(h.seq) === seq);
+    if (to) return to.ver;
   }
-  if (choice === "new") {
-    await createProject({ code });
-    return true;
-  }
-  if (choice === "rewrite") {
-    setCode(replaceId(code, curId));
-    toast(`作品IDを ${curId} に書き換えて貼り付けました`);
-    return true;
-  }
-  return false;
+  return readMeta(draft.code).ver;
+}
+
+/**
+ * 作品ID・安全な名前・ver を書き戻す。タイトルと安全な名前は、AI が変えていれば取り込んで知らせる。
+ * AI が消していたら、今の値を書き戻す。
+ */
+function fillMeta(code, { id, prev, ver, notice = "" }) {
+  const pasted = readMeta(code);
+  const title = pasted.title || prev.title;
+  const slug = sanitizeSlug(pasted.slug || prev.slug);
+  const notices = notice ? [notice] : [];
+  if (prev.title && pasted.title && pasted.title !== prev.title)
+    notices.push(`タイトルを「${prev.title}」から「${pasted.title}」に変えました`);
+  if (prev.slug && pasted.slug && slug !== sanitizeSlug(prev.slug))
+    notices.push(`安全な名前を ${sanitizeSlug(prev.slug)} から ${slug} に変えました`);
+  if (notices.length) toast(notices.join("。"));
+  return setMetaFields(code, {
+    title: pasted.title ? undefined : title || undefined,
+    id,
+    slug,
+    ver,
+  });
+}
+
+/** コードを作品に入れる（作品がまだなければ、ここで作品ができる） */
+function putCode(code, id, basedOn) {
+  draft.gameId = id;
+  draft.basedOn = basedOn;
+  setCode(code);
+  syncGameIdField();
 }
 
 // ---------------- 実行 ----------------
@@ -1303,13 +1429,6 @@ function errorTextForAi() {
     "",
     `エラー: ${err.message}`,
   ];
-  const ver = readMeta(runState.code || draft.code).ver;
-  if (ver !== null)
-    lines.splice(
-      1,
-      0,
-      `（ver ${ver} の game.js です。次に出力するときは ver を ${nextVer()} にしてください）`,
-    );
   if (err.line) {
     lines.push(`場所: ${err.line} 行目`);
     const text = (runState.code || draft.code).split("\n")[err.line - 1];
@@ -2481,22 +2600,43 @@ async function loadGuide() {
 
 // ---------------- 提出・バックアップ ----------------
 
-/** 作品ID。コードの id（AIが決める）を優先し、なければ手で入れたもの */
+/** 作品ID（制作ページが作品を作るときに付ける。前の作品は AI が決めた id） */
 function gameIdOf() {
-  const id = readMeta(draft.code).id;
-  return GAME_ID_RE.test(id) ? id : draft.gameId;
+  return draft.gameId || idOfProject(draft);
 }
 
-/** 作品IDの欄: コードに id があれば自動で入れて、書き換えられないようにする */
+/** 提出するフォルダ・ZIP の名前（ID-安全な名前。前の作品は作品ID のまま） */
+function folderNameOf() {
+  return workFolderName(gameIdOf(), readMeta(draft.code).slug);
+}
+
+/** 作品の欄（タイトル・安全な名前）をコードに合わせる */
 function syncGameIdField() {
-  const id = readMeta(draft.code).id;
-  const input = $("game-id");
-  const fromCode = GAME_ID_RE.test(id);
-  input.readOnly = fromCode;
-  input.value = fromCode ? id : draft.gameId;
-  $("game-id-note").textContent = fromCode
-    ? "コードの id から自動で入ります（AIが決めた名前）。"
-    : "コードに id がないので、半角の小文字・数字・- で2〜30文字で入れてください。";
+  const meta = readMeta(draft.code);
+  const id = gameIdOf();
+  const noCode = !draft.code.trim();
+  for (const name of ["game-title", "game-slug"]) $(name).disabled = noCode;
+  if (document.activeElement !== $("game-title")) $("game-title").value = meta.title;
+  if (document.activeElement !== $("game-slug")) $("game-slug").value = meta.slug;
+  $("game-id").textContent = id || "まだありません";
+  $("game-id-note").textContent = noCode
+    ? "コードを貼ると入ります。"
+    : NEW_GAME_ID_RE.test(id)
+      ? ""
+      : `前の形の作品ID なので、フォルダ名は作品ID（${id}）のままです。`;
+}
+
+/** 作品の欄で直したタイトル・安全な名前をコードに書き戻す（版は増やさない） */
+function applyNames(fields) {
+  if (!draft.code.trim()) return;
+  const code = setMetaFields(draft.code, fields);
+  if (code === draft.code) return;
+  draft.code = code;
+  codeEl.value = code;
+  updateGutter();
+  scheduleSave();
+  rememberVersion();
+  renderChecks();
 }
 
 /**
@@ -2565,8 +2705,8 @@ function renderChecks() {
   syncGameIdField();
   const gameId = gameIdOf();
   if (!GAME_ID_RE.test(gameId))
-    add("ng", "作品IDを入れてください（半角の小文字・数字・- で2〜30文字）");
-  else add("ok", `作品ID: ${gameId}`);
+    add("ng", "作品ID がありません（コードを貼り付けて実行してください）");
+  else add("ok", `提出するフォルダの名前: ${folderNameOf()}`);
 
   for (const a of ownAssetsUsedByCode()) {
     add(
@@ -2611,7 +2751,7 @@ function downloadSubmission() {
     return;
   }
   download(
-    `${draft.memberId}-${gameIdOf()}.zip`,
+    `${draft.memberId}-${folderNameOf()}.zip`,
     makeZip(packageFiles({ forSubmit: true })),
     "application/zip",
   );
@@ -2639,7 +2779,7 @@ function openForm() {
 function downloadBackup() {
   const date = new Date().toISOString().slice(0, 10);
   download(
-    `backup-${gameIdOf() || "game"}-${date}.zip`,
+    `backup-${folderNameOf() || "game"}-${date}.zip`,
     makeZip(packageFiles()),
     "application/zip",
   );
@@ -2783,6 +2923,7 @@ async function moveProjects(list) {
       memberId: draft.memberId,
       gameId: p.submittedAs.gameId,
       key: p.submitKey,
+      title: readMeta(p.code).title,
     });
     if (!r.ok) {
       alert(`「${title}」を移せませんでした。\n${r.message}`);
@@ -3179,11 +3320,16 @@ async function init() {
   );
 
   $("student-badge").addEventListener("click", () => askStudentId());
-  $("game-id").addEventListener("input", (e) => {
-    if (e.target.readOnly) return;
-    draft.gameId = e.target.value.trim();
-    renderChecks();
-    scheduleSave();
+  $("game-title").addEventListener("change", (e) => {
+    const title = e.target.value.trim();
+    if (title) applyNames({ title });
+    syncGameIdField();
+  });
+  $("game-slug").addEventListener("change", (e) => {
+    const slug = sanitizeSlug(e.target.value);
+    e.target.value = slug;
+    applyNames({ slug });
+    syncGameIdField();
   });
   // ワンクリック提出があるときは、ZIP と GitHub の手順は「別の方法」としてたたむ
   const oneClick = oneClickEnabled();

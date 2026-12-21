@@ -11,7 +11,14 @@ import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
 
 import { MEMBER_ID_RE } from "../apps/studio/member-id.js";
-import { checkPackage, GAME_ID_RE, LIMITS, readMeta } from "../apps/studio/rules.js";
+import {
+  checkPackage,
+  GAME_ID_RE,
+  LIMITS,
+  NEW_GAME_ID_RE,
+  readMeta,
+  workFolderName,
+} from "../apps/studio/rules.js";
 import { readZip } from "../apps/studio/zip.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,16 +57,70 @@ function jstYear() {
   return new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
 }
 
-/** 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>）を、年を問わず探す。今の作業ツリーの中で */
+/**
+ * 作品のフォルダの名前が、この作品ID のものか。
+ * 名前は <作品ID>（前の形）か <作品ID>-<安全な名前>（制作ページが作った ID）。
+ * 安全な名前は変わることがあるので、ID の部分で照合する
+ */
+function folderOf(name, gameId) {
+  if (name === gameId) return true;
+  return (
+    NEW_GAME_ID_RE.test(gameId) &&
+    /^-[a-z-]+$/.test(name.slice(gameId.length)) &&
+    name.startsWith(gameId)
+  );
+}
+
+/** 作品ID の部分で照合する正規表現の部分（PR のファイル一覧などで使う） */
+function folderRe(gameId) {
+  return NEW_GAME_ID_RE.test(gameId) ? `${escapeRe(gameId)}(?:-[a-z-]+)?` : escapeRe(gameId);
+}
+
+/**
+ * 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>[-<安全な名前>]）を、年を問わず探す。今の作業ツリーの中で。
+ * 名前が「ID-」で始まるだけのフォルダは、中の game.js の id も確かめる（前の形の作品ID とまちがえないように）
+ */
 function findWorkFolder(memberId, gameId) {
   const gamesDir = join(root, "games");
   if (!existsSync(gamesDir)) return null;
   for (const year of readdirSync(gamesDir).sort()) {
     if (!/^\d{4}$/.test(year)) continue;
-    const rel = `games/${year}/${memberId}/${gameId}`;
-    if (existsSync(join(root, rel, "game.js"))) return rel;
+    const dir = join(gamesDir, year, memberId);
+    if (!existsSync(dir)) continue;
+    const names = readdirSync(dir)
+      .filter((n) => folderOf(n, gameId))
+      .sort();
+    for (const name of names) {
+      const file = join(dir, name, "game.js");
+      if (!existsSync(file)) continue;
+      if (name === gameId || readMeta(readFileSync(file, "utf8")).id === gameId)
+        return `games/${year}/${memberId}/${name}`;
+    }
   }
   return null;
+}
+
+/** 文化祭のセット（festival/*.js）に書いてある作品の場所を、olds から target に書き換える */
+function rewriteFestival(olds, target) {
+  const changed = [];
+  const festivalDir = join(root, "festival");
+  if (!olds.length || !existsSync(festivalDir)) return changed;
+  const newRef = target.slice("games/".length);
+  for (const name of readdirSync(festivalDir)) {
+    if (!name.endsWith(".js")) continue;
+    const file = join(festivalDir, name);
+    const text = readFileSync(file, "utf8");
+    let next = text;
+    for (const old of olds) {
+      const oldRef = old.slice("games/".length);
+      next = next.split(`"${oldRef}"`).join(`"${newRef}"`).split(`'${oldRef}'`).join(`'${newRef}'`);
+    }
+    if (next !== text) {
+      writeFileSync(file, next);
+      changed.push(`festival/${name}`);
+    }
+  }
+  return changed;
 }
 
 async function openPr(branch) {
@@ -181,7 +242,29 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
   }
 
   await checkoutWorkBranch(branch, mainSha);
-  const folder = findWorkFolder(memberId, gameId) ?? `games/${jstYear()}/${memberId}/${gameId}`;
+  // フォルダの名前は <作品ID>-<安全な名前>（前の形の作品ID は <作品ID> のまま）
+  const found = findWorkFolder(memberId, gameId);
+  const parent = found ? found.slice(0, found.lastIndexOf("/")) : `games/${jstYear()}/${memberId}`;
+  let folder = `${parent}/${workFolderName(gameId, work.meta.slug)}`;
+  // 名前が作品ID そのものの前のフォルダは、名前を変えない
+  if (found && found === `${parent}/${gameId}`) folder = found;
+  // ほかの作品のフォルダとぶつかるときは、作品ID だけの名前にする（ふつうは起きない）
+  if (folder !== found && existsSync(join(root, folder, "game.js"))) {
+    const other = readMeta(readFileSync(join(root, folder, "game.js"), "utf8")).id;
+    if (other !== gameId) folder = found ?? `${parent}/${gameId}`;
+  }
+  const paths = [folder];
+  const notes = [];
+  // 安全な名前が変わったときは、前のフォルダの名前を変える（文化祭のセットの場所も書き換える）
+  if (found && found !== folder) {
+    git("mv", "--", found, folder);
+    paths.push(found);
+    notes.push(`安全な名前が変わったので、フォルダの名前を \`${found}\` から変えました`);
+    for (const f of rewriteFestival([found], folder)) {
+      paths.push(f);
+      notes.push(`文化祭のセット（${f}）の場所も書き換えました`);
+    }
+  }
   const dir = join(root, folder);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -194,7 +277,7 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       : `制作ページからの提出です（受付番号 ${origin.ticket}）。`;
   const pr = await publish({
     branch,
-    paths: [folder],
+    paths,
     commit: `作品の提出: ${label}（${memberId}）`,
     title: `作品の提出: ${label}（${memberId}）`,
     body: [
@@ -202,6 +285,7 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       "",
       `- 場所: \`${folder}\``,
       `- タイトル: ${work.meta.title || "(なし)"}`,
+      ...notes.map((n) => `- ${n}`),
       ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
       "",
       "管理者は遊んで確かめてからマージしてください。マージするとギャラリーに載ります。",
@@ -225,11 +309,12 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   // まだマージされていない、前のIDでの提出
   const fromPr = await openPr(fromBranch);
   let pending = null;
+  let pendingName = gameId; // まだマージされていない提出のフォルダの名前
   // 前のIDの PR が、さらに前のIDのフォルダを消すものだったとき（マージされないうちに2回移した）、その場所
   const earlier = [];
   if (fromPr) {
     const files = await api("GET", `/repos/${repo}/pulls/${fromPr.number}/files?per_page=100`);
-    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${escapeRe(gameId)})/game\\.js$`);
+    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${folderRe(gameId)})/game\\.js$`);
     for (const f of files) {
       const gone =
         f.status === "removed" ? f.filename : f.status === "renamed" ? f.previous_filename : "";
@@ -238,12 +323,15 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     }
 
     git("fetch", "--depth=1", "origin", `refs/heads/${fromBranch}`);
-    const re = new RegExp(`^games/\\d{4}/${escapeRe(from)}/${escapeRe(gameId)}/game\\.js$`);
+    const re = new RegExp(`^games/\\d{4}/${escapeRe(from)}/(${folderRe(gameId)})/game\\.js$`);
     const path = git("ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "games")
       .split("\n")
       .find((f) => re.test(f));
     // 中身はそのまま使うので、git() のように前後の空白を削らない
-    if (path) pending = execFileSync("git", ["show", `FETCH_HEAD:${path}`], { cwd: root });
+    if (path) {
+      pending = execFileSync("git", ["show", `FETCH_HEAD:${path}`], { cwd: root });
+      pendingName = re.exec(path)[1];
+    }
   }
 
   await checkoutWorkBranch(toBranch, mainSha);
@@ -263,7 +351,9 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   } else {
     if (olds.length) {
       const [first, ...rest] = olds;
-      target = `games/${first.split("/")[1]}/${to}/${gameId}`;
+      // 名前は、まだマージされていない提出があればそちら（安全な名前を変えたかもしれないので）
+      const name = pending !== null ? pendingName : first.split("/")[3];
+      target = `games/${first.split("/")[1]}/${to}/${name}`;
       mkdirSync(dirname(join(root, target)), { recursive: true });
       git("mv", "--", first, target);
       for (const old of rest) {
@@ -272,7 +362,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
       }
     }
     if (pending !== null) {
-      target ??= `games/${jstYear()}/${to}/${gameId}`;
+      target ??= `games/${jstYear()}/${to}/${pendingName}`;
       mkdirSync(join(root, target), { recursive: true });
       writeFileSync(join(root, target, "game.js"), pending);
       notes.push("まだマージされていなかった提出の中身も入れました");
@@ -292,22 +382,9 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
 
   // 文化祭のセットに入っていれば、場所を書き換える（games/ からの場所が書いてある）
   const changed = [target, ...olds];
-  const newRef = target.slice("games/".length);
-  const festivalDir = join(root, "festival");
-  for (const name of olds.length && existsSync(festivalDir) ? readdirSync(festivalDir) : []) {
-    if (!name.endsWith(".js")) continue;
-    const file = join(festivalDir, name);
-    const text = readFileSync(file, "utf8");
-    let next = text;
-    for (const old of olds) {
-      const oldRef = old.slice("games/".length);
-      next = next.split(`"${oldRef}"`).join(`"${newRef}"`).split(`'${oldRef}'`).join(`'${newRef}'`);
-    }
-    if (next !== text) {
-      writeFileSync(file, next);
-      changed.push(`festival/${name}`);
-      notes.push(`文化祭のセット（festival/${name}）の場所も書き換えました`);
-    }
+  for (const f of rewriteFestival(olds, target)) {
+    changed.push(f);
+    notes.push(`文化祭のセット（${f}）の場所も書き換えました`);
   }
 
   const label = readMeta(code).title || gameId;
