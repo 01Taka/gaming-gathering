@@ -55,9 +55,9 @@ export class GGObject {
     this._hitbox = parseHitbox(v, defaultShape);
   }
 
-  /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みする） */
+  /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みし、angle で回る） */
   _area(): Area {
-    return areaOf(this._hitbox, this.x, this.y, this.w, this.h);
+    return areaOf(this._hitbox, this.x, this.y, this.w, this.h, this.shape.angle);
   }
 
   get alive(): boolean {
@@ -86,7 +86,8 @@ export class GGObject {
       const c = this.shape as Phaser.GameObjects.Arc;
       return c.radius * 2 * Math.abs(c.scaleX);
     }
-    return (this.shape as Phaser.GameObjects.Image).displayWidth;
+    // 左右反転（横の倍率がマイナス）でも大きさはプラスにする
+    return Math.abs((this.shape as Phaser.GameObjects.Image).displayWidth);
   }
   set w(v: number) {
     if (this.kind === "box") {
@@ -106,7 +107,7 @@ export class GGObject {
       return r.height * Math.abs(r.scaleY);
     }
     if (this.kind === "circle") return this.w;
-    return (this.shape as Phaser.GameObjects.Image).displayHeight;
+    return Math.abs((this.shape as Phaser.GameObjects.Image).displayHeight);
   }
   set h(v: number) {
     if (this.kind === "box") {
@@ -163,10 +164,11 @@ export class GGObject {
   }
 
   get scale(): number {
-    return this.shape.scaleX;
+    return Math.abs(this.shape.scaleX);
   }
   set scale(v: number) {
     this.shape.setScale(v);
+    this.applyTextFlip();
   }
 
   get alpha(): number {
@@ -193,14 +195,27 @@ export class GGObject {
 
   /** 左右反転（画像・絵文字向け） */
   get flip(): boolean {
-    return this.kind === "image" || this.kind === "emoji" || this.kind === "text"
-      ? (this.shape as Phaser.GameObjects.Image).flipX
-      : false;
+    if (this.kind === "emoji" || this.kind === "text") return this._textFlip;
+    return this.kind === "image" ? (this.shape as Phaser.GameObjects.Image).flipX : false;
   }
   set flip(v: boolean) {
-    if (this.kind === "image" || this.kind === "emoji" || this.kind === "text") {
+    if (this.kind === "emoji" || this.kind === "text") {
+      this._textFlip = Boolean(v);
+      this.applyTextFlip();
+    } else if (this.kind === "image") {
       (this.shape as Phaser.GameObjects.Image).setFlipX(v);
     }
+  }
+
+  /**
+   * 文字・絵文字の左右反転は、横の倍率をマイナスにして行う。
+   * Phaser の文字の flipX は高解像度（setResolution）のぶん反転の軸がずれ、見た目が当たり判定から横にずれるため。
+   */
+  private _textFlip = false;
+  private applyTextFlip() {
+    if (this.kind !== "emoji" && this.kind !== "text") return;
+    const sx = Math.abs(this.shape.scaleX);
+    this.shape.scaleX = this._textFlip ? -sx : sx;
   }
 
   /** エンジン内部用: Phaser のオブジェクト（デバッグ表示・状態の書き出しに使う） */

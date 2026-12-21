@@ -1,7 +1,7 @@
 // 制作ページ用: 目に見えない「当たり判定」と「重なり順」を見えるようにする
 import type Phaser from "phaser";
 
-import { type Area, areaBounds } from "./hitbox";
+import { type Area, areaBounds, outline } from "./hitbox";
 import type { GGObject } from "./objects";
 
 const W = 1280;
@@ -87,14 +87,17 @@ export class DebugView {
     if (a.shape === "circle") {
       if (fill) g.fillCircle(a.x, a.y, a.r);
       g.strokeCircle(a.x, a.y, a.r);
-    } else if (a.shape === "box") {
-      if (fill) g.fillRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h);
-      g.strokeRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h);
-    } else if (a.shape === "capsule") {
-      const r = Math.min(a.w, a.h) / 2;
-      if (fill) g.fillRoundedRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, r);
-      g.strokeRoundedRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, r);
+      return;
     }
+    // 四角・カプセルは、回転したあとの外形の点をつないで描く
+    const pts = outline(a);
+    if (pts.length === 0) return;
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts.slice(1)) g.lineTo(p.x, p.y);
+    g.closePath();
+    if (fill) g.fillPath();
+    g.strokePath();
   }
 
   clear(): void {

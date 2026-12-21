@@ -76,12 +76,12 @@ GG.defineGame({
 
 - タイトル、カウントダウン、残り時間バー、結果画面（クリア/失敗、星0〜3）はエンジンが出す。`g.end({ cleared, stars })` で終わる。
 - `g.add.box/circle/text/emoji/image` には `layer`（書かなければ0）と `hitbox` を書ける。
-  - `hitbox`: `"box"`/`"circle"`/`"capsule"`/`"none"`、数字（見た目に対する割合）、`{ shape, size, w, h, r, x, y }`。`g.hit` はどの形の組み合わせでも判定する。回転は効かない。
+  - `hitbox`: `"box"`/`"circle"`/`"capsule"`/`"none"`、数字（見た目に対する割合）、`{ shape, size, w, h, r, x, y }`。`g.hit` はどの形の組み合わせでも判定する。回転（`angle`）すると判定も見た目といっしょに回る（四角は分離軸、円は四角の向きに直して比べる）。
 - デバッグ表示: `GG.config({ debug })` で当たり判定の枠と layer を描く（表示しない / 見た目に重ねる / 判定だけ表示）。`GG.snapshot()` は画面の物の一覧と、隠れている・画面外などの注意を返す。
 - エラー画面（`overlay.ts`）: 白い画面に大きな番号と一言、「修正依頼をコピー」。
   - **400**: 読み込めない（文法エラーなど）。**500**: 遊んでいる途中で止まった。
   - 詳しい内容は「くわしく」の中。制作ページが版の番号つきの依頼文を `{type:"error-text"}` で渡すので、画面のボタンも制作ページのボタンも同じ文章をコピーする。
-- `ENGINE_VERSION`（`index.ts`、今は `0.1.0`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
+- `ENGINE_VERSION`（`index.ts`、今は `0.2.1`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
 - モード（`GG.config({ mode })`）: `studio`（制作ページ。エラーと準備完了を親へ通知）、`festival`（文化祭。結果を親へ渡す）。
 
 ## 5. AI への説明書（`apps/studio/guide.md`）
