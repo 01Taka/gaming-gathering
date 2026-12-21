@@ -28,7 +28,15 @@ const LOG_HEADERS = [
   "PR",
   "チェックが終わった日時",
   "タイトル", // 部員が読むため（照合には使わない）。前からのシートの右はしに足す
+  "起動テスト", // 提出のとき、ゲームを実際に動かしたチェックの結果（空 = まだ）: OK / 固まった / 起動できない / とばした
 ];
+// 起動テストの結果（GitHub Actions から）と、シートに書く言葉
+const LAUNCH_LABELS = {
+  ok: "OK",
+  hang: "固まった",
+  "boot-error": "起動できない",
+  skipped: "とばした",
+};
 const MAX_TEXT = 4000;
 
 // 提出の決まり（apps/studio/member-id.js・rules.js と同じ）
@@ -79,6 +87,7 @@ function doPost(e) {
     if (body.action === "submit") return json(handleSubmit(body));
     if (body.action === "move") return json(handleMove(body));
     if (body.action === "report") return json(handleReport(body));
+    if (body.action === "launch") return json(handleLaunch(body));
     return json(fail("invalid", "知らない action です"));
   } catch (err) {
     console.error(err);
@@ -270,7 +279,7 @@ function handleStatus(body) {
   if (!found) return fail("notfound", "受付番号が見つかりません");
   const r = found.values;
   // 学籍番号の列が残っている（setup 前の）シートでも読めるように、見出しで位置を合わせる
-  const heads = sheet.getRange(1, 1, 1, r.length).getValues()[0];
+  const heads = sheet.getRange(1, 1, 1, r.length).getValues()[0].map(String);
   const at = Math.max(heads.indexOf("チェックの状態"), heads.indexOf("状態")); // 「状態」は前の版の見出し
   const i = at >= 0 ? at : 6;
   return {
@@ -279,6 +288,10 @@ function handleStatus(body) {
     state: String(r[i]),
     message: String(r[i + 1]),
     prUrl: String(r[i + 2]),
+    // 起動テストの結果（"" はまだ）。提出だけ。前の版の見出しのシートでは返さない
+    ...(heads.includes("起動テスト") && String(r[2]) === "提出"
+      ? { launch: launchState(String(r[heads.indexOf("起動テスト")])) }
+      : {}),
   };
 }
 
@@ -300,6 +313,36 @@ function handleReport(body) {
   const r = found.values;
   if (String(r[2]) === "移動" && (state === "ok" || state === "same")) {
     moveKey(String(r[5]), String(r[3]), String(r[4]));
+  }
+  return { ok: true };
+}
+
+/** シートの言葉 → 起動テストの結果（制作ページに返す形） */
+function launchState(label) {
+  for (const [state, text] of Object.entries(LAUNCH_LABELS)) if (text === label) return state;
+  return "";
+}
+
+/**
+ * 起動テストの結果（GitHub Actions から。PR を作ったあとに届く）:
+ * { action: "launch", secret, ticket, state: ok | hang | boot-error | skipped, message }
+ */
+function handleLaunch(body) {
+  const conf = config();
+  if (!conf.secret || body.secret !== conf.secret) return fail("secret", "secret が違います");
+  const sheet = logSheet();
+  const found = findLogRow(sheet, String(body.ticket || ""));
+  if (!found) return fail("notfound", "受付番号が見つかりません");
+  const label = LAUNCH_LABELS[body.state] || LAUNCH_LABELS.skipped;
+  sheet.getRange(found.index, LOG_HEADERS.indexOf("起動テスト") + 1).setValue(label);
+  // 止める結果や注意は、チェックのメッセージの後ろに足す（生徒の画面にも出る）
+  const extra = String(body.message || "").trim();
+  if (extra) {
+    const col = LOG_HEADERS.indexOf("チェックのメッセージ") + 1;
+    const now = String(found.values[col - 1] || "").trim();
+    sheet
+      .getRange(found.index, col)
+      .setValue(clean([now, extra].filter(Boolean).join("\n"), MAX_TEXT));
   }
   return { ok: true };
 }

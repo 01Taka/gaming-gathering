@@ -114,13 +114,19 @@
     frame = document.createElement("iframe");
     frame.id = "frame";
     frame.title = "game";
-    frame.setAttribute("allow", "autoplay");
+    // 作品のコードが制作ページの保存データ（下書き・学籍番号）に触れないよう、sandbox の中で動かす。
+    // 別オリジン扱いになるので、作品が無限ループで固まっても、この画面（自動スキップの見張り）は止まらない。
+    // ファイルを直接開いた（file://）文化祭PCでは付けない: sandbox の中からは作品のファイルを読めなくなるため。
+    // file:// ではもともとファイルごとに別オリジン扱いで、制作ページの保存データもないので、困らない
+    if (location.protocol !== "file:")
+      frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
+    frame.setAttribute("allow", "autoplay; gamepad");
     frame.onload = function () {
       frame.focus();
       try {
         frame.contentWindow.focus();
       } catch (_e) {
-        // 別オリジン扱いのときは iframe 自体のフォーカスで十分
+        // sandbox の中は別オリジン扱い。iframe 自体のフォーカスで十分
       }
     };
     frame.src = "runner.html?game=" + encodeURIComponent(path) + "&player=" + currentPlayer();

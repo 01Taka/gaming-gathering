@@ -30,8 +30,16 @@ function defineGame(def: GameDefinition) {
   runtime.definition = def;
 }
 
-function config(opts: { mode?: EngineMode; player?: number; debug?: boolean | "only" }) {
+function config(opts: {
+  mode?: EngineMode;
+  player?: number;
+  debug?: boolean | "only";
+  speed?: number;
+}) {
   if (opts.mode) runtime.mode = opts.mode;
+  // 起動テスト用。1〜4倍だけ受け付ける
+  if (typeof opts.speed === "number" && opts.speed >= 1 && opts.speed <= 4)
+    runtime.speed = opts.speed;
   if (typeof opts.debug === "boolean" || opts.debug === "only") runtime.debug = opts.debug;
   if (typeof opts.player === "number") runtime.player = opts.player;
 }

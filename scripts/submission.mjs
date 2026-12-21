@@ -4,6 +4,10 @@
 //   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）
 // 中継は作品の鍵を確かめてから呼ぶので、ここでは鍵を見ない。結果は中継に知らせる（GG_RELAY_URL）。
 // Issue の本文と作品の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
+// 作品を実際に動かす起動テスト（scripts/launch-test.mjs）は、書き込みの権限もトークンもない別のジョブで並べて動かす
+// （生徒を待たせないよう、PR はテストを待たずに作る）。そのジョブはこのスクリプトを GG_STAGE=extract で呼び、
+// game.js を取り出すだけにする。テストの結果（GG_LAUNCH_RESULT）は、両方が終わってから GG_STAGE=launch-report で
+// PR・Issue・中継に知らせる。
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,6 +35,11 @@ const defaultBranch = event.repository.default_branch;
 const relayUrl = (process.env.GG_RELAY_URL || "").trim();
 const relaySecret = process.env.GG_RELAY_SECRET || "";
 const TICKET_RE = /^t[0-9a-z]{6,20}$/;
+const PR_URL_RE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/;
+// 起動テストの結果（別のジョブから。なければ空）
+const launchResult = (process.env.GG_LAUNCH_RESULT || "").trim();
+// 起動テストで止まった PR に付けるラベル（マージしない印）
+const LAUNCH_NG_LABEL = "起動テストで止まった";
 
 async function api(method, path, body) {
   const res = await fetch(`${apiBase}${path}`, {
@@ -212,6 +221,103 @@ function checkWork(files, memberId, formGameId) {
   return { errors, warnings, code: result.code, gameId, meta };
 }
 
+/**
+ * 起動テスト（ブラウザで実際に動かした結果）を読む。
+ * 固まった（無限ループ）・起動できない → failed。遊んでいる途中のエラーとテストできなかったときは注意
+ * @returns {{ state: "ok" | "hang" | "boot-error" | "skipped", failed: boolean, lines: string[] }}
+ */
+function readLaunchTest() {
+  let r = null;
+  try {
+    r = launchResult ? JSON.parse(launchResult) : null;
+  } catch {
+    r = null;
+  }
+  const text = (v) => String(v ?? "").slice(0, 500);
+  if (!r || !["ok", "hang", "boot-error", "skipped"].includes(r.state)) {
+    return { state: "skipped", failed: false, lines: ["起動テストの結果がありませんでした"] };
+  }
+  const lines = [];
+  if (r.state === "hang") lines.push(text(r.message));
+  else if (r.state === "boot-error") lines.push(`ゲームを起動できませんでした: ${text(r.message)}`);
+  else if (r.state === "skipped") lines.push(`起動テストをとばしました（${text(r.message)}）`);
+  else if (r.message) lines.push(text(r.message));
+  const played = Array.isArray(r.errors) ? r.errors.slice(0, 3) : [];
+  for (const e of played) lines.push(`遊んでいる途中でエラーが出ました: ${text(e)}`);
+  return { state: r.state, failed: r.state === "hang" || r.state === "boot-error", lines };
+}
+
+/** 起動テストの結果を、PR・Issue・中継に知らせる（PR を作ったあと。GG_STAGE=launch-report） */
+async function launchReport() {
+  const ticket = TICKET_RE.test(event.inputs?.ticket ?? "") ? event.inputs.ticket : "";
+  if (ticket) {
+    await api("DELETE", `/repos/${repo}/git/refs/heads/inbox/${ticket}`).catch((err) =>
+      console.warn(`inbox/${ticket} を消せませんでした`, err.message),
+    );
+  }
+  // チェックで止めた・失敗したときは、起動テストの結果は知らせない（提出がないので）
+  const submitState = process.env.GG_SUBMIT_STATE || "";
+  if (submitState !== "ok" && submitState !== "same") {
+    console.log(`提出の結果が ${submitState || "(なし)"} なので、起動テストの結果は知らせません`);
+    return;
+  }
+  const t = readLaunchTest();
+  const prUrl = (process.env.GG_PR_URL || "").trim();
+  const prNumber = PR_URL_RE.exec(prUrl)?.[1];
+  const body = [
+    t.failed
+      ? "❌ **起動テストで止まりました。マージしないでください。**"
+      : "✅ **起動テスト: 固まらずに動きました。**",
+    "",
+    "ゲームをヘッドレスの Chrome で文化祭と同じ形で動かし、ボタンを押しながら最後まで遊ばせたチェックです（倍速）。",
+    ...(t.lines.length ? ["", ...t.lines.map((l) => `- ${l}`)] : []),
+  ].join("\n");
+  if (prNumber) {
+    await api("POST", `/repos/${repo}/issues/${prNumber}/comments`, { body });
+    if (t.failed) {
+      await api("POST", `/repos/${repo}/issues/${prNumber}/labels`, { labels: [LAUNCH_NG_LABEL] });
+    } else {
+      // 出し直して直ったときは、前の印を外す
+      await api(
+        "DELETE",
+        `/repos/${repo}/issues/${prNumber}/labels/${encodeURIComponent(LAUNCH_NG_LABEL)}`,
+      ).catch(() => {});
+    }
+  }
+  if (event.issue) {
+    await issueComment(
+      event.issue.number,
+      t.failed
+        ? [
+            "❌ **提出した作品が、起動テストで止まりました。**",
+            "",
+            ...t.lines.map((l) => `- ${l}`),
+            "",
+            "直したら、このIssueを編集して新しいZIPを貼り直してください。",
+          ].join("\n")
+        : "✅ 起動テスト（ゲームを実際に動かすチェック）も通りました。",
+    );
+  }
+  if (ticket) {
+    await relayPost({
+      action: "launch",
+      ticket,
+      state: t.state,
+      // 生徒の画面にも出るので、止めた理由と注意だけ
+      message: t.lines.length ? ["起動テスト:", ...t.lines].join("\n") : "",
+    });
+  }
+}
+
+/** 次のジョブ（起動テストの報告）に、提出の結果を渡す */
+function setOutput(result) {
+  const file = process.env.GITHUB_OUTPUT;
+  if (!file || !result) return;
+  const state = ["ok", "same", "ng", "error"].includes(result.state) ? result.state : "error";
+  const pr = PR_URL_RE.test(result.prUrl ?? "") ? result.prUrl : "";
+  writeFileSync(file, `state=${state}\npr=${pr}\n`, { flag: "a" });
+}
+
 // ---------------- 提出 ----------------
 
 /**
@@ -292,7 +398,11 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       ...(origin.kind === "issue" ? ["", `Closes #${origin.number}`] : []),
     ].join("\n"),
   });
-  if (!pr) return { state: "same", errors, warnings, folder };
+  if (!pr) {
+    // 中身が同じ: PR が開いていれば、起動テストの結果はその PR に書く
+    const open = await openPr(branch);
+    return { state: "same", errors, warnings, folder, prUrl: open?.html_url };
+  }
   return { state: "ok", errors, warnings, prUrl: pr.html_url, folder };
 }
 
@@ -428,25 +538,29 @@ function relayMessage(result) {
   return result.warnings.join("\n");
 }
 
-async function report(ticket, result) {
+/** 中継（Apps Script）に知らせる。GG_RELAY_URL がなければログだけ */
+async function relayPost(body) {
   if (!relayUrl) {
-    console.log("GG_RELAY_URL がないので、結果を中継に知らせません:", result);
+    console.log("GG_RELAY_URL がないので、中継に知らせません:", body);
     return;
   }
   const res = await fetch(relayUrl, {
     method: "POST",
     headers: { "content-type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({
-      action: "report",
-      secret: relaySecret,
-      ticket,
-      state: result.state,
-      message: result.message ?? relayMessage(result),
-      prUrl: result.prUrl ?? "",
-    }),
+    body: JSON.stringify({ ...body, secret: relaySecret }),
   });
   const data = await res.json().catch(() => null);
-  if (!data?.ok) throw new Error(`中継に結果を知らせられませんでした: ${JSON.stringify(data)}`);
+  if (!data?.ok) throw new Error(`中継に知らせられませんでした: ${JSON.stringify(data)}`);
+}
+
+function report(ticket, result) {
+  return relayPost({
+    action: "report",
+    ticket,
+    state: result.state,
+    message: result.message ?? relayMessage(result),
+    prUrl: result.prUrl ?? "",
+  });
 }
 
 function issueComment(number, text) {
@@ -487,7 +601,7 @@ async function downloadZip(text) {
         "ZIPファイルが見つかりません。ZIPをフォームの「ZIPファイル」欄にドラッグしてください。",
     };
   let res = await fetch(m[0]);
-  if (res.status === 404 || res.status === 403) {
+  if ((res.status === 404 || res.status === 403) && token) {
     res = await fetch(m[0], { headers: { authorization: `Bearer ${token}` } });
   }
   if (!res.ok) return { error: `ZIPをダウンロードできませんでした（${res.status}）` };
@@ -527,6 +641,7 @@ async function fromIssue(mainSha) {
     origin: { kind: "issue", number: issue.number },
     mainSha,
   });
+  setOutput(result);
   if (result.state === "ng")
     return issueComment(issue.number, failMessage(result.errors, result.warnings));
   if (result.state === "same")
@@ -540,6 +655,7 @@ async function fromIssue(mainSha) {
       "✅ **チェックを通りました。**",
       "",
       `提出の PR: ${result.prUrl}`,
+      "これから、ゲームを実際に動かす起動テストをします（1〜2分。結果はここに書きます）。",
       "先輩が遊んで確かめてからマージします。マージされるとギャラリーに載ります。",
       ...(result.warnings.length ? ["", "注意:", ...result.warnings.map((w) => `- ${w}`)] : []),
       "",
@@ -561,30 +677,51 @@ async function fromRelay(inputs, mainSha) {
   }
   if (mode !== "submit") throw new Error(`知らない mode です: ${mode}`);
 
-  // 中継が inbox/<受付番号> ブランチに置いた submission.json を読む（読んだらブランチは消す）
-  const inbox = `inbox/${ticket}`;
-  let payload;
-  try {
-    git("fetch", "--depth=1", "origin", `refs/heads/${inbox}`);
-    payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
-  } finally {
-    await api("DELETE", `/repos/${repo}/git/refs/heads/${inbox}`).catch((err) =>
-      console.warn(`${inbox} を消せませんでした`, err.message),
-    );
-  }
-  if (payload.memberId !== member || payload.gameId !== game || typeof payload.code !== "string") {
-    throw new Error("受け付けた中身と入力が合いません");
-  }
   return submitWork({
     memberId: member,
     formGameId: game,
-    files: [{ name: "game.js", data: new TextEncoder().encode(payload.code) }],
+    files: [{ name: "game.js", data: new TextEncoder().encode(readInbox(inputs)) }],
     origin: { kind: "studio", ticket },
     mainSha,
   });
 }
 
+/**
+ * 中継が inbox/<受付番号> ブランチに置いた submission.json の game.js を読む
+ * （起動テストのジョブも同じものを読むので、ブランチは最後の report ジョブで消す）
+ */
+function readInbox({ ticket, member, game }) {
+  git("fetch", "--depth=1", "origin", `refs/heads/inbox/${ticket}`);
+  const payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
+  if (payload.memberId !== member || payload.gameId !== game || typeof payload.code !== "string") {
+    throw new Error("受け付けた中身と入力が合いません");
+  }
+  return payload.code;
+}
+
+/**
+ * 起動テストのジョブ用: 提出された game.js を取り出してファイルに書くだけ（PR もコメントも作らない）。
+ * 取り出せないときは何も書かない（チェックの本番のほうが理由を伝える）
+ */
+async function extract(outFile) {
+  let code = null;
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    const inputs = event.inputs ?? {};
+    if (inputs.mode !== "submit" || !TICKET_RE.test(inputs.ticket ?? "")) return;
+    code = readInbox(inputs);
+  } else {
+    const fields = parseForm(event.issue?.body ?? "");
+    const dl = await downloadZip(fields["ZIPファイル"] ?? "");
+    if (dl.error) return;
+    const files = await readZip(dl.bytes, { maxTotal: LIMITS.total + 1024 * 1024 });
+    code = checkPackage(files).code;
+  }
+  if (typeof code === "string" && code.trim()) writeFileSync(outFile, code);
+}
+
 async function main() {
+  if (process.env.GG_STAGE === "extract") return extract(process.env.GG_EXTRACT_TO || "game.js");
+  if (process.env.GG_STAGE === "launch-report") return launchReport();
   git("config", "user.name", "github-actions[bot]");
   git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
   const mainSha = git("rev-parse", "HEAD");
@@ -604,13 +741,14 @@ async function main() {
     };
   }
   console.log(result);
+  if (inputs.mode === "submit") setOutput(result);
   await report(inputs.ticket, result);
   if (result.state === "error") process.exitCode = 1;
 }
 
 main().catch(async (err) => {
   console.error(err);
-  if (event.issue) {
+  if (event.issue && !process.env.GG_STAGE) {
     try {
       await issueComment(
         event.issue.number,

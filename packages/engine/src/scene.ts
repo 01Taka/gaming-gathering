@@ -114,7 +114,8 @@ export class GGScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number) {
-    const dt = Math.min(deltaMs / 1000, 1 / 20);
+    // speed は起動テストの倍速（ふつうは 1）。タイトル・制限時間・g.wait なども同じ速さで進む
+    const dt = Math.min(deltaMs / 1000, 1 / 20) * runtime.speed;
     this.phaseTime += dt;
     this.readInput();
 

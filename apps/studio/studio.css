@@ -1192,3 +1192,37 @@ button.link:hover {
   border-color: var(--accent);
   background: #eef4ff;
 }
+
+/* 提出の段階（提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み / 提出失敗） */
+.submit-steps {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+.submit-steps li {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--quiet);
+  background: #fff;
+}
+.submit-steps li.done {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.submit-steps li.now {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.submit-steps li.failed {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+  font-weight: 700;
+}

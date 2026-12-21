@@ -8,7 +8,7 @@
     "dev": "npm run gg:build && vite preview --outDir dist/site --open /studio/",
     "build": "tsc -b && npm run gg:build",
     "lint": "eslint .",
-    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/rules.test.mjs && node --experimental-strip-types --no-warnings tests/hitbox.test.mjs",
+    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node --experimental-strip-types --no-warnings tests/hitbox.test.mjs",
     "format": "prettier --write .",
     "gg:engine": "vite build --config packages/engine/vite.config.ts",
     "gg:build": "npm run gg:engine && node scripts/assemble-gg.mjs"
@@ -22,6 +22,7 @@
     "eslint": "^10.13.0",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "globals": "^17.13.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.9.10",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",

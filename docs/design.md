@@ -27,7 +27,7 @@
        │          └────────────→ Google スプレッドシート（Apps Script）
        │ 提出用ZIP + Issue フォーム「[提出]」
        ↓
- Actions: submission.yml → scripts/submission.mjs（ZIP をチェック、実行はしない）
+ Actions: submission.yml → submit（scripts/submission.mjs。ZIP をチェックして PR。実行はしない）＋ 並べて launch（scripts/launch-test.mjs。権限なしでブラウザで倍速で動かす）→ report（結果を PR・中継へ）
        → games/<年>/<メンバーID>/<作品ID>-<安全な名前>/ を足す PR → 部員がマージ
        ↓
  Actions: pages.yml → npm test → build → GitHub Pages（トップ・ギャラリー・制作ページ）
@@ -202,7 +202,8 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 ## 9. 提出（`submission.yml`、`scripts/submission.mjs`）
 
 1. 制作ページで提出用 ZIP（`game.js` + `assets/` + `gg.json`）を作り、Issue フォーム「[提出]」を開く（メンバーID・作品ID が入る）。生徒が ZIP を添付する。
-2. Actions が ZIP を取り、形と大きさと文法をチェックする（**実行はしない**。Issue の本文はコマンドに埋め込まない）。
+2. Actions が ZIP を取り、形と大きさと文法をチェックする（PR を作るジョブでは**実行しない**。Issue の本文はコマンドに埋め込まない）。
+   - それと並べて、書き込みの権限もトークンもない別のジョブ（`launch`）が game.js を取り出し、ヘッドレスの Chrome で文化祭と同じ形で**倍速**で動かす（`scripts/launch-test.mjs`。ボタンを適当に押しながら、終わるまで）。PR は待たずに作り、結果はあとで `report` ジョブが PR（固まったらラベル「起動テストで止まった」）・Issue・中継に知らせる。8 秒以上返事がない（無限ループ）か、起動できなければ「提出失敗」。制作ページは 提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み / 提出失敗 で見せる（PR #56、taka01）。
 3. `games/<年（JST）>/<メンバーID>/<作品ID>-<安全な名前>/` に足す PR を作り、Issue に結果をコメント。作品IDは `game.js` の `gameId` が優先。
    - フォルダは作品ID の部分で照合する（名前が ID そのもの、または `ID-` で始まり中の `gameId` が同じもの）。安全な名前が変わっていたら `git mv` で名前を変え、`festival/*.js` の場所も書き換える。
    - 制作ページが作る作品ID は数字を1つ以上ふくむ（前の形の読める ID「shooting」などと見分けるため）。前の形の ID はフォルダ名も ID のまま。
