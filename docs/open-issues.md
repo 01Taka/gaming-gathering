@@ -36,4 +36,5 @@
 - 自動送信の受け口（Apps Script）はサークル専用の Google アカウントにある。URL はリポジトリの変数 `GG_FEEDBACK_URL`。Google に複数アカウントでログインしていると Apps Script の URL が失敗するので、確かめるときはシークレットウィンドウで。
 - 初回だけ必要な GitHub の設定（Pages の Source を GitHub Actions に、Actions に PR 作成を許可）は README にある。
 - `npm run build` は `dist/site` を消して作り直す。
+- 生徒の作品（`games/<年>/`）は Prettier の対象外（`.prettierignore`）。AI が書いたコードなので書式はそろえない。サンプルはそろえる。
 - 古い設計書（Claude の Artifact「サークルゲーム開発プラットフォーム 設計案」）は PR #6 より前の内容。今はこの docs/ が正です。
