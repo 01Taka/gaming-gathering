@@ -68,7 +68,11 @@ export async function waitResult(ticket, { timeoutMs = 6 * 60 * 1000, intervalMs
     await sleep(intervalMs);
     const r = await askStatus(ticket);
     if (r.ok && !isPending(r.state)) return r;
-    if (!r.ok && r.code !== "network") return r;
+    if (!r.ok && r.code !== "network") {
+      // 原因を調べるときのために、問い合わせた受付番号をコンソールに残す
+      console.warn("結果の問い合わせに失敗しました", { ticket, r });
+      return r;
+    }
   }
   return { ok: true, state: "受付", timeout: true };
 }
