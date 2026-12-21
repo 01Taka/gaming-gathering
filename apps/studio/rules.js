@@ -288,6 +288,8 @@ const NONE_RE = /^(なし|特になし|ない|無し|-|ー|none)[。.]?$/i;
  * game.js の先頭にある AI のメモを読み取る。
  *
  * /* #GG-NOTES
+ * メッセージ:
+ * - 敵の速さは決まっていなかったので、だんだん速くなるようにしました
  * 前回のバージョン: 2
  * 変更点:
  * - 敵の弾を小さくした
@@ -302,16 +304,18 @@ const NONE_RE = /^(なし|特になし|ない|無し|-|ー|none)[。.]?$/i;
  * 古いメモに書いてあればそちらを使う。
  * @param {string} code
  * @param {number | null} [basePrev] 元にした版の ver
- * @returns {{ prev: number | null, changes: string[], bugfixes: string[], bugfix: string, bugfixOf: number | null, ideas: string[] } | null}
+ * @returns {{ prev: number | null, changes: string[], bugfixes: string[], bugfix: string, bugfixOf: number | null, ideas: string[], messages: string[] } | null}
  */
 export function parseNotes(code, basePrev = null) {
   const m = NOTES_RE.exec(String(code ?? ""));
   if (!m) return null;
-  const sections = { 前回のバージョン: [], 変更点: [], バグ修正: [], 改善案: [] };
+  const sections = { メッセージ: [], 前回のバージョン: [], 変更点: [], バグ修正: [], 改善案: [] };
   let current = null;
   for (const rawLine of m[1].split("\n")) {
     const line = rawLine.replace(/^\s*\*?\s?/, "").trimEnd();
-    const head = /^(前回のバージョン|変更点|バグ修正|改善案)\s*[:：]\s*(.*)$/.exec(line.trim());
+    const head = /^(メッセージ|前回のバージョン|変更点|バグ修正|改善案)\s*[:：]\s*(.*)$/.exec(
+      line.trim(),
+    );
     if (head) {
       current = sections[head[1]];
       if (head[2].trim()) current.push(head[2].trim());
@@ -341,5 +345,7 @@ export function parseNotes(code, basePrev = null) {
     bugfix: bugfixes.join("、"),
     bugfixOf: bugfixes.length || oldStyle ? fixedFrom : null,
     ideas: clean(sections.改善案),
+    // AI から作っている人へ（自分で決めたこと・確かめてほしいことなど）。メッセージ欄にログとして出す
+    messages: clean(sections.メッセージ),
   };
 }

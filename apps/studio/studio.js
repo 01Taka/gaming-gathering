@@ -64,7 +64,7 @@ let draft = {
   assets: [],
   library: [], // 取り込んだライブラリ素材の ID
   gameId: "", // コードに id がないときだけ使う作品ID
-  requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, engine, at }
+  requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
   // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
@@ -308,7 +308,7 @@ function showRequest(req) {
   hideError();
   $("request-student").textContent = req.student || req.raw;
   $("request-box").hidden = false;
-  $("message-empty").hidden = true;
+  updateMessageEmpty();
   showView("message");
   recordRequest(req);
 }
@@ -321,6 +321,7 @@ async function recordRequest(req) {
   if (!draft.requests.some((r) => r.text.replace(/\s+/g, " ") === key)) {
     draft.requests.push({
       text,
+      student: req.student || "", // メッセージ欄のログに出す（生徒向けの説明）
       summary: req.summary,
       ver: readMeta(draft.code).ver,
       engine: site.engineVersion || "", // このときのエンジンのバージョン
@@ -328,6 +329,7 @@ async function recordRequest(req) {
     });
     scheduleSave();
     renderIdeas();
+    renderMessageLog();
   }
   await sendFeedback([{ kind: "request", text, ver: readMeta(draft.code).ver }]);
 }
@@ -363,8 +365,68 @@ async function sendFeedback(list) {
 
 function hideRequest() {
   $("request-box").hidden = true;
-  $("message-empty").hidden = false;
-  $("message-dot").hidden = true;
+  updateMessageEmpty();
+}
+
+function updateMessageEmpty() {
+  $("message-empty").hidden = !$("request-box").hidden || !$("message-log").hidden;
+}
+
+/**
+ * メッセージ欄のログ: AI のメッセージ（#GG-NOTES の「メッセージ」）と「できない」答えを、
+ * 今の作品の全部の版から新しい順に出す
+ */
+function renderMessageLog() {
+  const list = $("message-log");
+  list.textContent = "";
+  const entries = [];
+  for (const h of historyItems) {
+    const items = h.notes?.messages ?? [];
+    if (items.length) entries.push({ kind: "message", at: h.savedAt ?? 0, ver: h.ver, items });
+  }
+  for (const r of draft.requests ?? []) {
+    const text = r.student || (r.summary ? `できないこと: ${r.summary}` : r.text);
+    entries.push({ kind: "request", at: r.at ?? 0, ver: r.ver, text });
+  }
+  entries.sort((a, b) => b.at - a.at);
+  for (const e of entries) {
+    const li = document.createElement("li");
+    li.className = e.kind;
+    const meta = document.createElement("p");
+    meta.className = "meta";
+    const hasVer = e.ver !== null && e.ver !== undefined;
+    meta.textContent = [
+      e.kind === "request" ? "🚫 AIの答え: 今のエンジンではできない" : "💬 AIからのメッセージ",
+      hasVer ? (e.kind === "request" ? `ver ${e.ver} のあと` : `ver ${e.ver}`) : "",
+      e.at
+        ? new Date(e.at).toLocaleString("ja-JP", {
+            month: "numeric",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "",
+    ]
+      .filter(Boolean)
+      .join("・");
+    li.append(meta);
+    if (e.items) {
+      const ul = document.createElement("ul");
+      for (const t of e.items) {
+        const item = document.createElement("li");
+        item.textContent = t;
+        ul.append(item);
+      }
+      li.append(ul);
+    } else {
+      const pre = document.createElement("pre");
+      pre.textContent = e.text;
+      li.append(pre);
+    }
+    list.append(li);
+  }
+  list.hidden = !entries.length;
+  updateMessageEmpty();
 }
 
 function requestText(req) {
@@ -486,7 +548,11 @@ let historyItems = [];
 async function refreshHistory() {
   try {
     historyItems = await listHistory(historyKey());
-    for (const h of historyItems) if (h.notes === undefined) h.notes = parseNotes(h.code);
+    for (const h of historyItems) {
+      if (h.notes === undefined) h.notes = parseNotes(h.code);
+      // メッセージの見出しができる前に記録した版は、ここで読み直す
+      else if (h.notes && !h.notes.messages) h.notes.messages = parseNotes(h.code)?.messages ?? [];
+    }
   } catch {
     historyItems = [];
   }
@@ -510,6 +576,7 @@ async function refreshHistory() {
   if (select.value === "") runState.playSeq = null;
   renderPlayBanner();
   renderIdeas();
+  renderMessageLog();
   if (draft.purpose === "revert") renderPurposeForm();
   else updatePromptPreview(); // コードが入ると「まだコードがありません」が消える
 }
@@ -679,7 +746,13 @@ async function rememberVersion() {
         engine: site.engineVersion || "", // このときのエンジンのバージョン
       });
     }
-    if (added) refreshHistory();
+    if (added) {
+      await refreshHistory();
+      // 新しいメッセージが来たら、メッセージのタブに印を付ける（画面は切り替えない）
+      const tab = document.querySelector('[data-view="message"]');
+      const onMessage = tab?.getAttribute("aria-selected") === "true";
+      if (notes?.messages?.length && !onMessage) $("message-dot").hidden = false;
+    }
     const ideas = notes?.ideas ?? [];
     sendFeedback(ideas.map((text) => ({ kind: "idea", text, ver: meta.ver })));
   } catch (err) {

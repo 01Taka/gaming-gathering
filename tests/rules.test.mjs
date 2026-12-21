@@ -109,6 +109,18 @@ assert.equal(parseNotes(notes, 4).bugfixOf, 4);
 assert.equal(parseNotes(notes).prev, null);
 assert.equal(parseNotes("/* #GG-NOTES\n前回のバージョン: 2\n変更点: なし\n*/", 4).prev, 2);
 
+// メッセージ（AI から作っている人へ）。なし・見出しがない古いメモは空
+const withMsg = parseNotes(
+  "/* #GG-NOTES\nメッセージ:\n- 敵の速さは自分で決めました\n  遊んで確かめてください\n- 色は青にしました\n変更点: なし\n*/",
+);
+assert.deepEqual(withMsg.messages, [
+  "敵の速さは自分で決めました\n遊んで確かめてください",
+  "色は青にしました",
+]);
+assert.deepEqual(withMsg.changes, []);
+assert.deepEqual(parseNotes("/* #GG-NOTES\nメッセージ: なし\n変更点: なし\n*/").messages, []);
+assert.deepEqual(parseNotes(notes).messages, []);
+
 // ゲームの中の { id: "enemy" } は作品ID ではない（書き換えない）
 const inner =
   'GG.defineGame({\n  api: 1,\n  title: "t",\n  setup(g) {\n    g.add.box({ id: "enemy", ver: 2 });\n  },\n});';
