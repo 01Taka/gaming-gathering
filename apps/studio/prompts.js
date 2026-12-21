@@ -199,7 +199,7 @@ export function buildPrompt(purposeId, ctx) {
         "",
         String(v.idea ?? "").trim(),
         "",
-        `上の説明書のルールを守って、このゲームの game.js を作ってください。作品ID（id）は "${ctx.newGameId ?? ""}" にしてください。`,
+        `上の説明書のルールを守って、このゲームの game.js を作ってください。作品ID（gameId）は "${ctx.newGameId ?? ""}" にしてください。`,
       );
       break;
 

@@ -689,7 +689,7 @@ async function rememberVersion() {
 
 /** 作品ID・タイトル・安全な名前の行だけが違う（中身は同じ版） */
 function sameExceptNames(a, b) {
-  const blank = (code) => setMetaFields(code, { id: "", title: "", slug: "" });
+  const blank = (code) => setMetaFields(code, { gameId: "", title: "", slug: "" });
   return blank(a) === blank(b);
 }
 
@@ -1035,7 +1035,7 @@ async function openProject(p) {
   // 作品ID がない前の作品には、ここで付けてコードにも書き戻す
   if (draft.code.trim() && !draft.gameId) draft.gameId = uniqueGameId();
   if (draft.code.trim() && readMeta(draft.code).id !== draft.gameId) {
-    draft.code = setMetaFields(draft.code, { id: draft.gameId });
+    draft.code = setMetaFields(draft.code, { gameId: draft.gameId });
     scheduleSave();
   }
   runState.playSeq = null;
@@ -1194,7 +1194,7 @@ function askIdMismatch({ newId, hasWork, existing }) {
 
 /** 貼り付けたコードが、作品ID・名前・ver を除いて今のコードと同じ（貼り直しただけ） */
 function sameAsNow(code) {
-  const blank = (c) => setMetaFields(c, { id: "", title: "", slug: "", ver: 0 });
+  const blank = (c) => setMetaFields(c, { gameId: "", title: "", slug: "", ver: 0 });
   return blank(code) === blank(draft.code);
 }
 
@@ -1224,7 +1224,7 @@ function fillMeta(code, { id, prev, ver, notice = "" }) {
   if (notices.length) toast(notices.join("。"));
   return setMetaFields(code, {
     title: pasted.title ? undefined : title || undefined,
-    id,
+    gameId: id,
     slug,
     ver,
   });

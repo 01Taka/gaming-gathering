@@ -2,7 +2,7 @@
 GG.defineGame({
   api: 1,
   title: "いん石よけ",
-  id: "meteor-dodge",
+  gameId: "meteor-dodge",
   slug: "meteor-dodge",
   author: "sample",
   howToPlay: "↑ ↓ ← → でロケットを動かして、いん石をよけきろう！",

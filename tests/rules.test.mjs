@@ -63,7 +63,7 @@ GG.defineGame({
   setup(g) {},
 });
 `;
-const filled = setMetaFields(code, { id: "k7q2xm4p", slug: "cat-fish", ver: 3 });
+const filled = setMetaFields(code, { gameId: "k7q2xm4p", slug: "cat-fish", ver: 3 });
 assert.deepEqual(readMeta(filled), {
   title: "ねこと魚",
   author: "2026-kind-gull",
@@ -73,9 +73,14 @@ assert.deepEqual(readMeta(filled), {
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
 assert.ok(
-  filled.includes('title: "ねこと魚",\n  id: "k7q2xm4p",\n  slug: "cat-fish",\n  ver: 3,\n'),
+  filled.includes('title: "ねこと魚",\n  gameId: "k7q2xm4p",\n  slug: "cat-fish",\n  ver: 3,\n'),
 );
-const again = setMetaFields(filled, { id: "zzzzzzzz", title: 'a "b"', ver: 4, slug: undefined });
+const again = setMetaFields(filled, {
+  gameId: "zzzzzzzz",
+  title: 'a "b"',
+  ver: 4,
+  slug: undefined,
+});
 assert.deepEqual(readMeta(again), {
   title: 'a "b"',
   author: "2026-kind-gull",
@@ -84,11 +89,11 @@ assert.deepEqual(readMeta(again), {
   ver: 4,
 });
 // 書き戻しを2回しても同じ
-assert.equal(setMetaFields(filled, { id: "k7q2xm4p", slug: "cat-fish", ver: 3 }), filled);
+assert.equal(setMetaFields(filled, { gameId: "k7q2xm4p", slug: "cat-fish", ver: 3 }), filled);
 // title がないときは api の下に足す
 assert.ok(
-  setMetaFields("GG.defineGame({\n  api: 1,\n  setup(g) {},\n});", { id: "k7q2xm4p" }).includes(
-    'api: 1,\n  id: "k7q2xm4p",\n',
+  setMetaFields("GG.defineGame({\n  api: 1,\n  setup(g) {},\n});", { gameId: "k7q2xm4p" }).includes(
+    'api: 1,\n  gameId: "k7q2xm4p",\n',
   ),
 );
 
@@ -105,8 +110,22 @@ const inner =
   'GG.defineGame({\n  api: 1,\n  title: "t",\n  setup(g) {\n    g.add.box({ id: "enemy", ver: 2 });\n  },\n});';
 assert.equal(readMeta(inner).id, "");
 assert.equal(readMeta(inner).ver, null);
-const innerFilled = setMetaFields(inner, { id: "k7q2xm4p", ver: 1 });
+const innerFilled = setMetaFields(inner, { gameId: "k7q2xm4p", ver: 1 });
 assert.ok(innerFilled.includes('g.add.box({ id: "enemy", ver: 2 })'));
 assert.equal(readMeta(innerFilled).id, "k7q2xm4p");
+
+// 前の形の id: は読めて、書き戻すときに gameId: に名前を変える（場所はそのまま）
+const legacy =
+  'GG.defineGame({\n  api: 1,\n  id: "flappy-bird",\n  title: "t",\n  setup(g) {\n    g.add.box({ id: "enemy" });\n  },\n});';
+assert.equal(readMeta(legacy).id, "flappy-bird");
+const renamed = setMetaFields(legacy, { gameId: "flappy-bird" });
+assert.ok(renamed.includes('api: 1,\n  gameId: "flappy-bird",\n  title: "t",'));
+assert.ok(renamed.includes('g.add.box({ id: "enemy" })'));
+assert.ok(!/\bid:\s*"flappy/.test(renamed));
+// gameId があれば id より優先
+assert.equal(
+  readMeta('GG.defineGame({ gameId: "k7q2xm4p", id: "x" , setup(g) {} });').id,
+  "k7q2xm4p",
+);
 
 console.log("rules: ok");

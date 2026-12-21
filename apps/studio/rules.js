@@ -48,7 +48,7 @@ export function suggestAssetName(fileName) {
   return cleaned;
 }
 
-/** game.js から title・author・id・slug・ver を読み取る（実行はしない） */
+/** game.js から title・author・作品ID（gameId。前の形は id）・slug・ver を読み取る（実行はしない） */
 export function readMeta(code) {
   code = metaPart(stripNotes(String(code ?? ""))).meta;
   const pick = (key) => {
@@ -60,7 +60,8 @@ export function readMeta(code) {
   return {
     title: pick("title"),
     author: pick("author"),
-    id: pick("id"),
+    // 作品ID の項目名は gameId（ゲームの中の { id: … } とまちがえないように）。前のコードは id
+    id: pick("gameId") || pick("id"),
     slug: pick("slug"),
     ver: ver ? Number(ver[1]) : null,
   };
@@ -124,8 +125,9 @@ export function workFolderName(id, slug) {
 }
 
 /**
- * GG.defineGame の中の id・slug・ver を書き換える（なければ api の行の後ろに足す）。
+ * GG.defineGame の中の gameId・title・slug・ver を書き換える（なければ足す）。
  * 値に undefined を渡した項目はさわらない。メモ（#GG-NOTES）の中は書き換えない。
+ * gameId を書くとき、前の形の id: の行があれば gameId: に名前を変える。
  */
 export function setMetaFields(code, fields) {
   code = String(code ?? "");
@@ -135,6 +137,8 @@ export function setMetaFields(code, fields) {
   const parts = metaPart(code.slice(head.length));
   let rest = parts.meta;
   let after = -1; // 足した行の終わり（続けて足すときは、その下に並べる）
+  if (fields.gameId !== undefined && !/\bgameId\s*:/.test(rest))
+    rest = rest.replace(/(^|[\s{,])id(\s*:\s*["'`])/, "$1gameId$2");
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined || value === null) continue;
     const literal = key === "ver" ? String(value) : JSON.stringify(String(value));
@@ -146,13 +150,13 @@ export function setMetaFields(code, fields) {
       rest = rest.replace(re, (_m, pre) => pre + literal);
       continue;
     }
-    // ない項目は、title・id・slug・ver のうち最後にある行の下（なければ api の行の下、GG.defineGame({ の直後）に足す
+    // ない項目は、title・gameId・slug・ver のうち最後にある行の下（なければ api の行の下、GG.defineGame({ の直後）に足す
     const metaLine = (k) =>
       k === "ver"
         ? /\bver\s*:\s*\d+\s*,[^\n]*\n/.exec(rest)
         : new RegExp(`\\b${k}\\s*:\\s*(["'\`])(?:\\\\.|(?!\\1).)*\\1\\s*,[^\\n]*\\n`).exec(rest);
     const anchor =
-      ["ver", "slug", "id", "title"].map(metaLine).find(Boolean) ??
+      ["ver", "slug", "gameId", "title"].map(metaLine).find(Boolean) ??
       /\bapi\s*:\s*\d+\s*,[^\n]*\n/.exec(rest) ??
       /GG\s*\.\s*defineGame\s*\(\s*\{[^\n]*\n/.exec(rest);
     const at = after >= 0 ? after : anchor ? anchor.index + anchor[0].length : -1;
