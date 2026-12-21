@@ -23,10 +23,10 @@ const LOG_HEADERS = [
   "メンバーID",
   "作品ID",
   "移動元",
-  "状態",
-  "結果",
+  "チェックの状態", // 受付 → ok / same（変更なし）/ ng（チェックで止めた）/ error（途中で失敗）
+  "チェックのメッセージ", // 自動チェック（GitHub Actions）が返した文。ng の理由・注意・失敗のわけ。生徒の画面にも出る
   "PR",
-  "結果の日時",
+  "チェックが終わった日時",
   "タイトル", // 部員が読むため（照合には使わない）。前からのシートの右はしに足す
 ];
 const MAX_TEXT = 4000;
@@ -270,7 +270,8 @@ function handleStatus(body) {
   if (!found) return fail("notfound", "受付番号が見つかりません");
   const r = found.values;
   // 学籍番号の列が残っている（setup 前の）シートでも読めるように、見出しで位置を合わせる
-  const at = sheet.getRange(1, 1, 1, r.length).getValues()[0].indexOf("状態");
+  const heads = sheet.getRange(1, 1, 1, r.length).getValues()[0];
+  const at = Math.max(heads.indexOf("チェックの状態"), heads.indexOf("状態")); // 「状態」は前の版の見出し
   const i = at >= 0 ? at : 6;
   return {
     ok: true,
