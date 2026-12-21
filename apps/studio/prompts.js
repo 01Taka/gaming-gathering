@@ -115,6 +115,7 @@ export function guideBody(guide) {
     .split("\n")
     .filter((line) => !line.startsWith("ここまでが説明書です"))
     .join("\n")
+    .replace(/(\n-{3,}\s*)+$/, "") // 前の説明書の終わりの区切り線
     .trimEnd();
 }
 
@@ -168,6 +169,7 @@ export function timelineText(history, engineVersion) {
  *   code: string,           // 最新のコード
  *   ver: number | null,     // 最新のコードの ver（制作ページが数える。AI には付けさせない）
  *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
+ *   memberId?: string,      // 作者のメンバーID（あれば「新しく作る」の作品の情報に入れる）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
  *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
  *   engineVersion?: string, // 今のエンジンのバージョン
@@ -188,18 +190,28 @@ export function buildPrompt(purposeId, ctx) {
 
   switch (purpose.id) {
     case "new":
+      // 並び: 説明書 → 区切り → この作品の情報（写す値）→ 作りたいゲーム → お願い（1回目だけの決まり）
       out.push(
         guideBody(ctx.guide),
         "",
-        "ここまでが説明書です。",
-        "",
         "---",
+        "",
+        "ここまでが説明書です。ここからが今回のお願いです。",
+        "",
+        "## この作品の情報",
+        "",
+        `- 作品ID（gameId）: "${ctx.newGameId ?? ""}"（このまま写す）`,
+        ...(ctx.memberId ? [`- 作者（author）: "${ctx.memberId}"`] : []),
         "",
         "## 作りたいゲーム",
         "",
         String(v.idea ?? "").trim(),
         "",
-        `上の説明書のルールを守って、このゲームの game.js を作ってください。作品ID（gameId）は "${ctx.newGameId ?? ""}" にしてください。`,
+        "## お願い",
+        "",
+        "上の説明書のルールを守って、このゲームの game.js を作ってください。",
+        "- 1回目なので、title と slug はゲームの内容から決め、メモの「変更点」と「バグ修正」は「なし」にしてください（改善案はあれば書く）。",
+        "- 素材はまだないので、絵文字・図形・内蔵の効果音で作ってください。",
       );
       break;
 

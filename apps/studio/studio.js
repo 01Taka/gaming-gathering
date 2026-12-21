@@ -869,6 +869,7 @@ function promptResult() {
     code: draft.code,
     ver: readMeta(draft.code).ver,
     newGameId: draft.code.trim() ? gameIdOf() : pendingGameId(),
+    memberId: MEMBER_ID_RE.test(draft.memberId) ? draft.memberId : "",
     history: [...historyItems].reverse(),
     requests: draft.requests ?? [],
     engineVersion: site.engineVersion || "",
