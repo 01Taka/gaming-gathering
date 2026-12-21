@@ -2946,7 +2946,6 @@ async function moveProjects(list) {
   for (const p of list) {
     const title = readMeta(p.code).title || p.submittedAs.gameId;
     const r = await withPassphrase(sendMove, {
-      studentId: draft.studentId,
       fromMemberId: p.submittedAs.memberId,
       memberId: draft.memberId,
       gameId: p.submittedAs.gameId,
@@ -3059,7 +3058,6 @@ async function oneClickSubmit() {
     if (!draft.submitKey) draft.submitKey = newWorkKey();
     await saveNow();
     const r = await withPassphrase(sendSubmit, {
-      studentId: draft.studentId,
       memberId: draft.memberId,
       gameId,
       key: draft.submitKey,

@@ -29,7 +29,7 @@ async function hash(text) {
     .join("");
 }
 
-/** 「ほしい機能: …」の行を取り出す（同じ要望を数えるため） */
+/** 「ほしい機能: …」の行を取り出す（シートが本文から取り出せなかったときの予備） */
 export function wantedOf(text) {
   const m = /ほしい機能\s*[:：]\s*(.+)/.exec(String(text ?? ""));
   return m ? m[1].trim() : "";
@@ -45,12 +45,12 @@ export async function makeItem(o) {
   const wanted = wantedOf(text);
   return {
     fp: await hash(`${o.gameId}\n${o.kind}\n${normalize(text)}`),
-    wantedFp: wanted ? await hash(normalize(wanted)) : "",
     kind: o.kind,
     gameId: o.gameId || "",
     title: o.title || "",
     memberId: o.memberId || "",
     ver: o.ver ?? "",
+    engine: site.engineVersion || "", // 送ったときのエンジンのバージョン
     wanted,
     text: text.slice(0, 4000),
   };
