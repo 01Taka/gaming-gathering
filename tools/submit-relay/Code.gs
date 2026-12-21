@@ -219,6 +219,12 @@ function handleMove(body) {
     ]);
     return { ok: true, ticket };
   }
+  // 前のIDでの提出のチェックがまだ終わっていないと、その PR が移動のあとにできてしまう
+  if (waitingSubmit(from, gameId))
+    return fail(
+      "busy",
+      "前の提出のチェックがまだ終わっていません。1〜3分待ってから、もう一度試してください。",
+    );
   if (!fromRow)
     return fail(
       "notfound",
@@ -397,6 +403,24 @@ function findLogRow(sheet, ticket) {
     if (String(rows[i][1]) === ticket) return { index: i + 2, values: rows[i] };
   }
   return null;
+}
+
+/** メンバーID＋作品ID の提出で、30分以内に受け付けて結果がまだ届いていないものがあるか */
+function waitingSubmit(memberId, gameId) {
+  const sheet = logSheet();
+  const last = sheet.getLastRow();
+  if (last < 2) return false;
+  const first = Math.max(2, last - 199);
+  const rows = sheet.getRange(first, 1, last - first + 1, LOG_HEADERS.length).getValues();
+  const since = Date.now() - 30 * 60 * 1000;
+  return rows.some(
+    (r) =>
+      String(r[2]) === "提出" &&
+      String(r[3]) === memberId &&
+      String(r[4]) === gameId &&
+      String(r[7]) === "受付" &&
+      new Date(r[0]).getTime() > since,
+  );
 }
 
 function newTicket() {

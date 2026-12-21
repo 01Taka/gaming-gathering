@@ -225,7 +225,18 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   // まだマージされていない、前のIDでの提出
   const fromPr = await openPr(fromBranch);
   let pending = null;
+  // 前のIDの PR が、さらに前のIDのフォルダを消すものだったとき（マージされないうちに2回移した）、その場所
+  const earlier = [];
   if (fromPr) {
+    const files = await api("GET", `/repos/${repo}/pulls/${fromPr.number}/files?per_page=100`);
+    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${escapeRe(gameId)})/game\\.js$`);
+    for (const f of files) {
+      const gone =
+        f.status === "removed" ? f.filename : f.status === "renamed" ? f.previous_filename : "";
+      const m = gameRe.exec(gone ?? "");
+      if (m) earlier.push(m[1]);
+    }
+
     git("fetch", "--depth=1", "origin", `refs/heads/${fromBranch}`);
     const re = new RegExp(`^games/\\d{4}/${escapeRe(from)}/${escapeRe(gameId)}/game\\.js$`);
     const path = git("ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "games")
@@ -236,21 +247,29 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   }
 
   await checkoutWorkBranch(toBranch, mainSha);
-  const src = findWorkFolder(from, gameId);
+  // 公開済みの前の場所: 前のIDのフォルダと、前のIDの PR が消すはずだったフォルダ
+  const olds = [...new Set([findWorkFolder(from, gameId), ...earlier])].filter(
+    (d) => d && d.split("/")[2] !== to && existsSync(join(root, d, "game.js")),
+  );
   let target = findWorkFolder(to, gameId);
   const notes = [];
   if (target) {
     // 新しいIDでもう出し直していたときは、そちらが新しいので、前のIDのものは消す・使わない
-    if (src) {
-      git("rm", "-r", "-q", "--", src);
-      notes.push(`前のIDのフォルダ \`${src}\` は、新しいIDに同じ作品があるので消しました`);
+    for (const old of olds) {
+      git("rm", "-r", "-q", "--", old);
+      notes.push(`前のIDのフォルダ \`${old}\` は、新しいIDに同じ作品があるので消しました`);
     }
     if (pending !== null) notes.push("前のIDでのまだマージされていない提出は、使いませんでした");
   } else {
-    if (src) {
-      target = src.replace(`/${from}/`, `/${to}/`);
+    if (olds.length) {
+      const [first, ...rest] = olds;
+      target = `games/${first.split("/")[1]}/${to}/${gameId}`;
       mkdirSync(dirname(join(root, target)), { recursive: true });
-      git("mv", "--", src, target);
+      git("mv", "--", first, target);
+      for (const old of rest) {
+        git("rm", "-r", "-q", "--", old);
+        notes.push(`同じ作品の前の場所 \`${old}\` も消しました`);
+      }
     }
     if (pending !== null) {
       target ??= `games/${jstYear()}/${to}/${gameId}`;
@@ -272,26 +291,22 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   writeFileSync(gamePath, setAuthor(code, to));
 
   // 文化祭のセットに入っていれば、場所を書き換える（games/ からの場所が書いてある）
-  const changed = [target];
-  if (src) {
-    changed.push(src);
-    const oldRef = src.slice("games/".length);
-    const newRef = target.slice("games/".length);
-    const festivalDir = join(root, "festival");
-    for (const name of existsSync(festivalDir) ? readdirSync(festivalDir) : []) {
-      if (!name.endsWith(".js")) continue;
-      const file = join(festivalDir, name);
-      const text = readFileSync(file, "utf8");
-      const next = text
-        .split(`"${oldRef}"`)
-        .join(`"${newRef}"`)
-        .split(`'${oldRef}'`)
-        .join(`'${newRef}'`);
-      if (next !== text) {
-        writeFileSync(file, next);
-        changed.push(`festival/${name}`);
-        notes.push(`文化祭のセット（festival/${name}）の場所も書き換えました`);
-      }
+  const changed = [target, ...olds];
+  const newRef = target.slice("games/".length);
+  const festivalDir = join(root, "festival");
+  for (const name of olds.length && existsSync(festivalDir) ? readdirSync(festivalDir) : []) {
+    if (!name.endsWith(".js")) continue;
+    const file = join(festivalDir, name);
+    const text = readFileSync(file, "utf8");
+    let next = text;
+    for (const old of olds) {
+      const oldRef = old.slice("games/".length);
+      next = next.split(`"${oldRef}"`).join(`"${newRef}"`).split(`'${oldRef}'`).join(`'${newRef}'`);
+    }
+    if (next !== text) {
+      writeFileSync(file, next);
+      changed.push(`festival/${name}`);
+      notes.push(`文化祭のセット（festival/${name}）の場所も書き換えました`);
     }
   }
 
@@ -304,7 +319,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     body: [
       `制作ページからの作品の移動です（受付番号 ${ticket}）。学籍番号を直した人が、作品の鍵で本人だと確かめてから送っています。`,
       "",
-      `- 前の場所: \`${src ?? "(まだマージされていない提出)"}\``,
+      `- 前の場所: ${olds.length ? olds.map((d) => `\`${d}\``).join("、") : "(まだマージされていない提出)"}`,
       `- 新しい場所: \`${target}\``,
       "- game.js の author を新しいメンバーIDに書き換えました",
       ...notes.map((n) => `- ${n}`),
