@@ -129,3 +129,25 @@ assert.equal(
 );
 
 console.log("rules: ok");
+
+// 不安定・新しいAI: 今のコードに文法エラーがなければ、説明書のお手本を省く
+const { buildPrompt } = await import("../apps/studio/prompts.js");
+const guide =
+  "# 説明書\n\n## 使えるAPI\n\nAPI\n\n## お手本（完成品）\n\nSAMPLE\n\n## メモの書き方\n\nMEMO\n";
+const promptCtx = {
+  guide,
+  assetsText: "",
+  catalogText: "",
+  code: "GG.defineGame({});",
+  ver: 1,
+  history: [],
+  requests: [],
+  values: {},
+};
+for (const id of ["unstable", "newai"]) {
+  const withSample = buildPrompt(id, promptCtx).text;
+  const without = buildPrompt(id, { ...promptCtx, codeParses: true }).text;
+  assert.ok(withSample.includes("SAMPLE"));
+  assert.ok(!without.includes("SAMPLE") && without.includes("MEMO") && without.includes("API"));
+}
+console.log("prompts: ok");

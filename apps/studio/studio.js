@@ -868,6 +868,7 @@ function promptResult() {
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
+    codeParses: parses(draft.code),
     newGameId: draft.code.trim() ? gameIdOf() : pendingGameId(),
     memberId: MEMBER_ID_RE.test(draft.memberId) ? draft.memberId : "",
     history: [...historyItems].reverse(),
@@ -875,6 +876,22 @@ function promptResult() {
     engineVersion: site.engineVersion || "",
     revertTo: revert ? { ver: revert.ver, code: revert.code } : undefined,
   });
+}
+
+/** コードに文法エラーがないか（実行はしない。new Function は組み立てるだけで呼ばない） */
+let parseCache = { code: null, ok: false };
+function parses(code) {
+  if (parseCache.code !== code) {
+    let ok = false;
+    try {
+      new Function(code);
+      ok = Boolean(code.trim());
+    } catch {
+      ok = false;
+    }
+    parseCache = { code, ok };
+  }
+  return parseCache.ok;
 }
 
 /** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */

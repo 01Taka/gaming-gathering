@@ -109,9 +109,14 @@ export function purposeById(id) {
   return PURPOSES.find((p) => p.id === id) ?? PURPOSES[0];
 }
 
-/** 説明書の最後の「準備OKと返事して」の行を外す（ほかの指示とぶつかるので） */
-export function guideBody(guide) {
-  return String(guide ?? "")
+/**
+ * 説明書の本文。最後の「準備OKと返事して」の行を外す（ほかの指示とぶつかるので）。
+ * withoutSample のときは「お手本」の章を外す（今のコードがお手本の代わりになるとき）
+ */
+export function guideBody(guide, { withoutSample = false } = {}) {
+  let text = String(guide ?? "");
+  if (withoutSample) text = text.replace(/\n## お手本[^\n]*\n[\s\S]*?(?=\n## |$)/, "\n");
+  return text
     .split("\n")
     .filter((line) => !line.startsWith("ここまでが説明書です"))
     .join("\n")
@@ -167,6 +172,7 @@ export function timelineText(history, engineVersion) {
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
  *   code: string,           // 最新のコード
+ *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページが数える。AI には付けさせない）
  *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
  *   memberId?: string,      // 作者のメンバーID（あれば「新しく作る」の作品の情報に入れる）
@@ -262,7 +268,8 @@ export function buildPrompt(purposeId, ctx) {
         );
       }
       out.push(
-        guideBody(ctx.guide),
+        // 今のコードが文法どおりなら、それが書き方の見本になるので、お手本は省いて短くする
+        guideBody(ctx.guide, { withoutSample: Boolean(ctx.codeParses) }),
         ...afterGuide,
         purpose.id === "unstable"
           ? "前の会話では話がうまく通じなくなったので、ここまでの内容を整理して渡します。"
