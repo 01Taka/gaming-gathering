@@ -2596,12 +2596,23 @@ function initStudentDialog() {
 }
 
 /** 説明書の author を本人のメンバーIDにしたもの（AI が最初から正しい作者を書くように） */
+/** 説明書の「game.js の形」に、この作品の作者（メンバーID）と作品ID を入れる */
 function personalGuide() {
-  if (!MEMBER_ID_RE.test(draft.memberId)) return guideText;
-  return guideText.replace(
-    /author:\s*"your-member-id",.*$/m,
-    `author: "${draft.memberId}", // 作者のメンバーID（このまま使う）`,
-  );
+  let text = guideText;
+  if (MEMBER_ID_RE.test(draft.memberId)) {
+    text = text.replace(
+      /author:\s*"your-member-id",.*$/m,
+      `author: "${draft.memberId}", // 作者のメンバーID（このまま使う）`,
+    );
+  }
+  const id = draft.code.trim() ? gameIdOf() : pendingGameId();
+  if (GAME_ID_RE.test(id)) {
+    text = text.replace(
+      /gameId:\s*"k7q2xm4p",\s*\/\/ 作品ID。.*$/m,
+      `gameId: "${id}", // この作品の作品ID（このまま写す。自分で考えない）`,
+    );
+  }
+  return text;
 }
 
 let guideText = "";
