@@ -14,6 +14,7 @@ const KEY_HEADERS = [
   "学籍番号",
   "登録日時",
   "最後に使った日時",
+  "タイトル", // 部員が読むため（照合には使わない）。前からのシートの右はしに足す
 ];
 const LOG_HEADERS = [
   "受付日時",
@@ -45,7 +46,7 @@ function setup() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   // textColumns: ID が日付や数字に変わらないように、文字のまま入れる列（例: 作品ID「1-2」）
   for (const [name, headers, textColumns] of [
-    [SHEET_KEYS, KEY_HEADERS, ["A:B", "D:D"]],
+    [SHEET_KEYS, KEY_HEADERS, ["A:D"]],
     [SHEET_LOG, LOG_HEADERS, ["B:G"]],
   ]) {
     const sheet = book.getSheetByName(name) || book.insertSheet(name);
@@ -71,8 +72,10 @@ function doPost(e) {
   if (body.action === "status") return json(handleStatus(body));
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
   try {
+    // 混んでいて待ちきれなかったときも JSON で返す（HTML のエラーページにしない）
+    if (!lock.tryLock(20000))
+      return json(fail("busy", "混み合っています。少し待ってから、もう一度試してください。"));
     if (body.action === "submit") return json(handleSubmit(body));
     if (body.action === "move") return json(handleMove(body));
     if (body.action === "report") return json(handleReport(body));
@@ -155,9 +158,17 @@ function handleSubmit(body) {
 
   // 受け付けられたときだけ鍵を残す
   if (first) {
-    keys.appendRow([memberId, gameId, hash, clean(body.studentId, 30), new Date(), new Date()]);
+    keys.appendRow([
+      memberId,
+      gameId,
+      hash,
+      clean(body.studentId, 30),
+      new Date(),
+      new Date(),
+      clean(body.title, 100),
+    ]);
   } else {
-    keys.getRange(row.index, 6).setValue(new Date());
+    keys.getRange(row.index, 6, 1, 2).setValues([[new Date(), clean(body.title, 100)]]);
   }
   logSheet().appendRow([
     new Date(),
@@ -399,12 +410,15 @@ function findKeyRow(sheet, memberId, gameId) {
   return null;
 }
 
+/** 受付番号の行を探す。結果の問い合わせで何度も呼ばれるので、まず受付番号の列だけを新しい順に読む */
 function findLogRow(sheet, ticket) {
   const last = sheet.getLastRow();
   if (last < 2) return null;
-  const rows = sheet.getRange(2, 1, last - 1, LOG_HEADERS.length).getValues();
-  for (let i = rows.length - 1; i >= 0; i--) {
-    if (String(rows[i][1]) === ticket) return { index: i + 2, values: rows[i] };
+  const tickets = sheet.getRange(2, 2, last - 1, 1).getValues();
+  for (let i = tickets.length - 1; i >= 0; i--) {
+    if (String(tickets[i][0]) !== ticket) continue;
+    const index = i + 2;
+    return { index, values: sheet.getRange(index, 1, 1, LOG_HEADERS.length).getValues()[0] };
   }
   return null;
 }

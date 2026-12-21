@@ -15,7 +15,13 @@ const HEADERS = [
   "本文",
   "要望の目印",
   "対応メモ",
+  // ここから下は後で足した列（前からのシートでは、setup をもう一度実行すると見出しが入る）
+  "エンジン", // 送ったときのエンジンのバージョン（「できない」が今もできないかを見分ける）
+  "状態", // 部員が選ぶ: 未対応 / 対応中 / 対応済み / 見送り
 ];
+// 文字のまま入れる列（目印などが数や日付に変わると、重複の確認が効かなくなる）
+const TEXT_COLUMNS = ["B:B", "D:D", "F:G", "J:J", "L:L"];
+const STATES = ["未対応", "対応中", "対応済み", "見送り"];
 const MAX_ITEMS = 20;
 const MAX_TEXT = 4000;
 
@@ -25,12 +31,17 @@ function setup() {
   const inbox = book.getSheetByName(SHEET_INBOX) || book.insertSheet(SHEET_INBOX);
   inbox.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight("bold");
   inbox.setFrozenRows(1);
+  for (const a1 of TEXT_COLUMNS) inbox.getRange(a1).setNumberFormat("@");
+  // 状態の列は選ぶだけにする
+  const stateCol = HEADERS.indexOf("状態") + 1;
+  inbox
+    .getRange(2, stateCol, inbox.getMaxRows() - 1, 1)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATES, true).build());
   const summary = book.getSheetByName(SHEET_SUMMARY) || book.insertSheet(SHEET_SUMMARY);
-  summary
-    .getRange("A1")
-    .setFormula(
-      `=QUERY(${SHEET_INBOX}!A2:K, "select H, count(B), max(A) where H <> '' group by H order by count(B) desc label H 'ほしい機能', count(B) '件数', max(A) '最後に届いた日時'", 0)`,
-    );
+  summary.getRange("A1").setFormula(
+    // 対応済み・見送りにしたものは数えない
+    `=QUERY(${SHEET_INBOX}!A2:M, "select H, count(B), max(A) where H <> '' and (M is null or M = '未対応' or M = '対応中') group by H order by count(B) desc label H 'ほしい機能', count(B) '件数', max(A) '最後に届いた日時'", 0)`,
+  );
 }
 
 /** 動いているかの確認用（ブラウザで URL を開くと ok と出る） */
@@ -40,8 +51,9 @@ function doGet() {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
   try {
+    // 混んでいて待ちきれなかったときも JSON で返す（制作ページはあとで送り直す）
+    if (!lock.tryLock(20000)) return json({ ok: false, error: "busy" });
     const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS) : [];
     const book = SpreadsheetApp.getActiveSpreadsheet();
@@ -82,6 +94,8 @@ function doPost(e) {
         clean(it.text, MAX_TEXT),
         clean(it.wantedFp, 64),
         "",
+        clean(it.engine, 20),
+        "未対応",
       ]);
     }
     if (rows.length) inbox.getRange(last + 1, 1, rows.length, HEADERS.length).setValues(rows);

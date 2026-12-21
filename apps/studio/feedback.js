@@ -51,6 +51,7 @@ export async function makeItem(o) {
     title: o.title || "",
     memberId: o.memberId || "",
     ver: o.ver ?? "",
+    engine: site.engineVersion || "", // 送ったときのエンジンのバージョン
     wanted,
     text: text.slice(0, 4000),
   };
