@@ -200,6 +200,25 @@ function handleMove(body) {
   const hash = sha256(key);
   const keys = keySheet();
   const fromRow = findKeyRow(keys, from, gameId);
+  const toRow = findKeyRow(keys, to, gameId);
+  // もう移してある（結果を受け取る前にページを閉じた、など）: 移さずに「変更なし」で返す
+  if (!fromRow && toRow && toRow.hash === hash) {
+    const ticket = newTicket();
+    logSheet().appendRow([
+      new Date(),
+      ticket,
+      "移動",
+      to,
+      gameId,
+      from,
+      clean(body.studentId, 30),
+      "same",
+      "もう移してあります",
+      "",
+      new Date(),
+    ]);
+    return { ok: true, ticket };
+  }
   if (!fromRow)
     return fail(
       "notfound",
@@ -207,7 +226,6 @@ function handleMove(body) {
     );
   if (fromRow.hash !== hash)
     return fail("key", `「${gameId}」は、このブラウザから提出した作品ではないので移せません。`);
-  const toRow = findKeyRow(keys, to, gameId);
   if (toRow && toRow.hash !== hash)
     return fail(
       "conflict",
@@ -235,7 +253,8 @@ function handleMove(body) {
 /** 結果の問い合わせ: { action: "status", ticket } */
 function handleStatus(body) {
   const ticket = String(body.ticket || "");
-  if (!/^t[0-9a-z]{6,20}$/.test(ticket)) return fail("invalid", "受付番号が正しくありません");
+  if (!/^t[0-9a-z]{6,20}$/.test(ticket))
+    return fail("invalid", `受付番号が正しくありません（受け取った値: "${clean(ticket, 40)}"）`);
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
   const found = sheet && findLogRow(sheet, ticket);
   if (!found) return fail("notfound", "受付番号が見つかりません");
