@@ -27,7 +27,7 @@
        │          └────────────→ Google スプレッドシート（Apps Script）
        │ 提出用ZIP + Issue フォーム「[提出]」
        ↓
- Actions: submission.yml → scripts/submission.mjs（ZIP をチェック、実行はしない）
+ Actions: submission.yml → 起動テスト（scripts/launch-test.mjs。権限なしの別ジョブでブラウザで動かす）→ scripts/submission.mjs（ZIP をチェック。ここでは実行しない）
        → games/<年>/<メンバーID>/<作品ID>-<安全な名前>/ を足す PR → 部員がマージ
        ↓
  Actions: pages.yml → npm test → build → GitHub Pages（トップ・ギャラリー・制作ページ）
@@ -202,7 +202,8 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 ## 9. 提出（`submission.yml`、`scripts/submission.mjs`）
 
 1. 制作ページで提出用 ZIP（`game.js` + `assets/` + `gg.json`）を作り、Issue フォーム「[提出]」を開く（メンバーID・作品ID が入る）。生徒が ZIP を添付する。
-2. Actions が ZIP を取り、形と大きさと文法をチェックする（**実行はしない**。Issue の本文はコマンドに埋め込まない）。
+2. Actions が ZIP を取り、形と大きさと文法をチェックする（PR を作るジョブでは**実行しない**。Issue の本文はコマンドに埋め込まない）。
+   - その前に、書き込みの権限もトークンもない別のジョブ（`launch`）が game.js を取り出し、ヘッドレスの Chrome で文化祭と同じ形で動かす（`scripts/launch-test.mjs`。ボタンを適当に押しながら、終わるまで。最大で timeLimit＋15 秒）。8 秒以上返事がない（無限ループ）か、起動できなければ提出を止める。遊んでいる途中のエラーは注意として PR に書く（PR #56、taka01）。
 3. `games/<年（JST）>/<メンバーID>/<作品ID>-<安全な名前>/` に足す PR を作り、Issue に結果をコメント。作品IDは `game.js` の `gameId` が優先。
    - フォルダは作品ID の部分で照合する（名前が ID そのもの、または `ID-` で始まり中の `gameId` が同じもの）。安全な名前が変わっていたら `git mv` で名前を変え、`festival/*.js` の場所も書き換える。
    - 制作ページが作る作品ID は数字を1つ以上ふくむ（前の形の読める ID「shooting」などと見分けるため）。前の形の ID はフォルダ名も ID のまま。

@@ -36,8 +36,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 起動テスト: 提出された game.js を本物のブラウザ（ヘッドレスの Chrome）で動かし、無限ループで固まらないかを見る。
+  # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON だけを次のジョブに渡す）
+  launch:
+    if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.test.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run gg:engine
+      - name: 提出された game.js を取り出す（実行はしない）
+        continue-on-error: true
+        run: node scripts/submission.mjs
+        env:
+          GG_STAGE: extract
+          GG_EXTRACT_TO: ${{ runner.temp }}/game.js
+      - name: ブラウザで動かす
+        id: test
+        run: |
+          if [ -f "$RUNNER_TEMP/game.js" ]; then
+            result=$(node scripts/launch-test.mjs "$RUNNER_TEMP/game.js" | tail -n 1)
+          else
+            result='{"state":"skipped","message":"game.js を取り出せませんでした","errors":[]}'
+          fi
+          echo "$result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
   submit:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]')
+    needs: launch
+    # 起動テストが失敗・とばされても、チェックの本番は動かす（結果がなければ注意として伝える）
+    if: always() && (github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,3 +95,5 @@ jobs:
           # ワンクリック提出の中継（Apps Script）。結果を知らせる先。設定すると Issue からの上書きを断る
           GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
           GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
+          # 起動テストの結果（JSON）。固まった・起動できないときは提出を止める
+          GG_LAUNCH_RESULT: ${{ needs.launch.outputs.result }}

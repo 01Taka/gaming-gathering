@@ -4,6 +4,8 @@
 //   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）
 // 中継は作品の鍵を確かめてから呼ぶので、ここでは鍵を見ない。結果は中継に知らせる（GG_RELAY_URL）。
 // Issue の本文と作品の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
+// 作品を実際に動かす起動テスト（scripts/launch-test.mjs）は、書き込みの権限もトークンもない別のジョブで先に動かし、
+// その結果（GG_LAUNCH_RESULT）だけを受け取る。そのジョブはこのスクリプトを GG_STAGE=extract で呼び、game.js を取り出すだけにする。
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,6 +33,8 @@ const defaultBranch = event.repository.default_branch;
 const relayUrl = (process.env.GG_RELAY_URL || "").trim();
 const relaySecret = process.env.GG_RELAY_SECRET || "";
 const TICKET_RE = /^t[0-9a-z]{6,20}$/;
+// 起動テストの結果（別のジョブから。なければ空）
+const launchResult = (process.env.GG_LAUNCH_RESULT || "").trim();
 
 async function api(method, path, body) {
   const res = await fetch(`${apiBase}${path}`, {
@@ -212,6 +216,31 @@ function checkWork(files, memberId, formGameId) {
   return { errors, warnings, code: result.code, gameId, meta };
 }
 
+/**
+ * 起動テスト（ブラウザで実際に動かした結果）を、エラー（提出を止める）と注意に分ける。
+ * 固まった（無限ループ）・起動できない → エラー。遊んでいる途中のエラーとテストできなかったとき → 注意
+ */
+function applyLaunchTest(errors, warnings) {
+  let r = null;
+  try {
+    r = launchResult ? JSON.parse(launchResult) : null;
+  } catch {
+    r = null;
+  }
+  if (!r || typeof r.state !== "string") {
+    warnings.push("起動テスト（ブラウザで動かすチェック）の結果がありませんでした");
+    return;
+  }
+  const text = (v) => String(v ?? "").slice(0, 500);
+  if (r.state === "hang") errors.push(text(r.message));
+  else if (r.state === "boot-error")
+    errors.push(`ゲームを起動できませんでした: ${text(r.message)}`);
+  else if (r.state === "skipped") warnings.push(`起動テストをとばしました（${text(r.message)}）`);
+  else if (r.message) warnings.push(`起動テスト: ${text(r.message)}`);
+  const played = Array.isArray(r.errors) ? r.errors.slice(0, 3) : [];
+  for (const e of played) warnings.push(`遊んでいる途中でエラーが出ました: ${text(e)}`);
+}
+
 // ---------------- 提出 ----------------
 
 /**
@@ -228,6 +257,8 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       `game.js の id（${gameId}）が、提出した作品ID（${formGameId}）と違います。制作ページで開き直してから提出してください。`,
     );
   }
+  if (errors.length) return { state: "ng", errors, warnings };
+  applyLaunchTest(errors, warnings);
   if (errors.length) return { state: "ng", errors, warnings };
 
   const branch = `submission/${memberId}/${gameId}`;
@@ -487,7 +518,7 @@ async function downloadZip(text) {
         "ZIPファイルが見つかりません。ZIPをフォームの「ZIPファイル」欄にドラッグしてください。",
     };
   let res = await fetch(m[0]);
-  if (res.status === 404 || res.status === 403) {
+  if ((res.status === 404 || res.status === 403) && token) {
     res = await fetch(m[0], { headers: { authorization: `Bearer ${token}` } });
   }
   if (!res.ok) return { error: `ZIPをダウンロードできませんでした（${res.status}）` };
@@ -584,7 +615,30 @@ async function fromRelay(inputs, mainSha) {
   });
 }
 
+/**
+ * 起動テストのジョブ用: 提出された game.js を取り出してファイルに書くだけ（PR もコメントも作らない）。
+ * 取り出せないときは何も書かない（チェックの本番のほうが理由を伝える）
+ */
+async function extract(outFile) {
+  let code = null;
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    const { mode, ticket, member, game } = event.inputs ?? {};
+    if (mode !== "submit" || !TICKET_RE.test(ticket ?? "")) return;
+    git("fetch", "--depth=1", "origin", `refs/heads/inbox/${ticket}`);
+    const payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
+    if (payload.memberId === member && payload.gameId === game) code = payload.code;
+  } else {
+    const fields = parseForm(event.issue?.body ?? "");
+    const dl = await downloadZip(fields["ZIPファイル"] ?? "");
+    if (dl.error) return;
+    const files = await readZip(dl.bytes, { maxTotal: LIMITS.total + 1024 * 1024 });
+    code = checkPackage(files).code;
+  }
+  if (typeof code === "string" && code.trim()) writeFileSync(outFile, code);
+}
+
 async function main() {
+  if (process.env.GG_STAGE === "extract") return extract(process.env.GG_EXTRACT_TO || "game.js");
   git("config", "user.name", "github-actions[bot]");
   git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
   const mainSha = git("rev-parse", "HEAD");
@@ -610,7 +664,7 @@ async function main() {
 
 main().catch(async (err) => {
   console.error(err);
-  if (event.issue) {
+  if (event.issue && process.env.GG_STAGE !== "extract") {
     try {
       await issueComment(
         event.issue.number,
