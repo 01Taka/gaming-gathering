@@ -1352,8 +1352,7 @@ function handleGameMessage(msg) {
     if (!msg.data || msg.data.phase === "title" || msg.data.phase === "countdown") {
       toast("ゲームが始まってから押してください");
     } else if (runState.snapshotFor === "bug") {
-      const ver = readMeta(runState.code).ver;
-      setPromptValue("bug", "snapshot", snapshotBody(msg.data, ver));
+      setPromptValue("bug", "snapshot", snapshotBody(msg.data));
       renderPurposeForm();
       toast("画面の状態を取り込みました");
     }
@@ -1386,10 +1385,10 @@ const PHASE_NAMES = {
 };
 
 /** 画面の状態を、AIに貼れる文章にする */
-function snapshotBody(data, ver) {
+function snapshotBody(data) {
   const objects = (data.objects || []).slice(0, 60);
   const lines = [
-    `## おかしな場面の画面の状態（ver ${ver ?? "?"}、開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
+    `## おかしな場面の画面の状態（開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
     "",
     "### 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
     "当たり判定は、下の「当たり判定」の形と大きさです（hitbox で変えられます）。",

@@ -124,8 +124,22 @@ export function guideBody(guide, { withoutSample = false } = {}) {
     .trimEnd();
 }
 
+/** AI に見せるコード。ver（制作ページだけが数える版の番号）の行は外す */
 function codeBlock(code) {
-  return ["```js", String(code ?? "").trimEnd(), "```"].join("\n");
+  return ["```js", hideVer(code).trimEnd(), "```"].join("\n");
+}
+
+/** GG.defineGame の中の ver: の行を外す（関数より前の、作品の情報を書く部分だけを見る） */
+export function hideVer(code) {
+  code = String(code ?? "");
+  const start = code.search(/GG\s*\.\s*defineGame\s*\(/);
+  if (start < 0) return code;
+  const fn = /\b(setup|update|onTimeUp)\s*(\(|:)/.exec(code.slice(start));
+  const end = fn ? start + fn.index : code.length;
+  const meta = code
+    .slice(start, end)
+    .replace(/^[ \t]*ver\s*:\s*\d+\s*,?[ \t]*(\/\/[^\n]*)?\n/m, "");
+  return code.slice(0, start) + meta + code.slice(end);
 }
 
 /** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
@@ -150,15 +164,19 @@ export function timelineHasOld(history, engineVersion) {
 
 export function timelineText(history, engineVersion) {
   const lines = [];
+  let prevVer = null;
   for (const h of history) {
     const n = h.notes;
     if (!n) continue;
-    const head = `- ${engineTag(h, engineVersion)}ver ${h.ver ?? "?"}${n.prev !== null && n.prev !== undefined ? `（ver ${n.prev} から）` : ""}`;
+    // 版の番号（ver）は AI に見せない。前の版に戻して作り直した版だけ、そう書く
+    const back = n.prev !== null && n.prev !== undefined && prevVer !== null && n.prev !== prevVer;
+    prevVer = h.ver ?? prevVer;
+    const head = `- ${engineTag(h, engineVersion)}${back ? "（それより前の版に戻して作り直した版）: " : ""}`;
     const parts = [];
     if (n.changes.length) parts.push(`変更: ${n.changes.join(" / ")}`);
     if (n.bugfixes?.length) parts.push(`バグ修正: ${n.bugfixes.join(" / ")}`);
     if (!parts.length) continue;
-    lines.push(`${head}: ${parts.join("。")}`.slice(0, 600));
+    lines.push(`${head}${parts.join("。")}`.slice(0, 600));
   }
   return lines.slice(-30).join("\n");
 }
@@ -173,7 +191,7 @@ export function timelineText(history, engineVersion) {
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
- *   ver: number | null,     // 最新のコードの ver（制作ページが数える。AI には付けさせない）
+ *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
  *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
  *   memberId?: string,      // 作者のメンバーID（あれば「新しく作る」の作品の情報に入れる）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
@@ -190,7 +208,6 @@ export function buildPrompt(purposeId, ctx) {
     .filter((f) => f.required && !String(v[f.key] ?? "").trim())
     .map((f) => f.label);
   const problems = [];
-  const ver = ctx.ver ?? "?";
   // どの状況でも最後は「全文をメモ付きで」。後ろに状況ごとの一言を足す
   const answer = (extra = "") =>
     `直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。${extra}`;
@@ -279,7 +296,7 @@ export function buildPrompt(purposeId, ctx) {
       );
       if (timeline) {
         out.push(
-          "## これまでの流れ（ver は制作ページが付けた版の番号。版ごとの変更と、そのときの私の意図）",
+          "## これまでの流れ（古い順。版ごとの変更と、そのときの私の意図）",
           "",
           "私が頼んだとき以外は、前に直してもらったところを元に戻したり、別のやり方に変えたりしないでください。",
           "",
@@ -303,7 +320,7 @@ export function buildPrompt(purposeId, ctx) {
             : []),
         );
       }
-      out.push(`## 今の game.js（最新の ver ${ver}）`, "", codeBlock(ctx.code), "");
+      out.push("## 今の game.js（最新）", "", codeBlock(ctx.code), "");
       const ask = String((purpose.id === "unstable" ? v.problem : v.wish) ?? "").trim();
       if (ask) {
         out.push(
@@ -320,7 +337,7 @@ export function buildPrompt(purposeId, ctx) {
         out.push(
           "## お願い",
           "",
-          `今はまだコードを出さないでください。内容を読んだら「ver ${ver} から再開します。どう直しますか？」とだけ返事してください。そのあと私が頼んだら、${answer()}`,
+          `今はまだコードを出さないでください。内容を読んだら「今のコードから再開します。どう直しますか？」とだけ返事してください。そのあと私が頼んだら、${answer()}`,
         );
       }
       break;
@@ -333,9 +350,9 @@ export function buildPrompt(purposeId, ctx) {
         break;
       }
       out.push(
-        `前の ver ${to.ver ?? "?"} のほうがよかったので、ver ${to.ver ?? "?"} から作り直します。今の最新（ver ${ver}）のコードは使いません。`,
+        "前の版のほうがよかったので、その版から作り直します。今の最新のコードは使いません。",
         "",
-        `## ver ${to.ver ?? "?"} の game.js`,
+        "## 戻る版の game.js",
         "",
         codeBlock(to.code),
         "",
@@ -345,7 +362,7 @@ export function buildPrompt(purposeId, ctx) {
         "",
         "## お願い",
         "",
-        `上の ver ${to.ver ?? "?"} のコードをもとに作ってください。${answer(`メモの「変更点」には、ver ${to.ver ?? "?"} からの変更を書いてください。`)}`,
+        `上の戻る版のコードをもとに作ってください。${answer("メモの「変更点」には、この版からの変更を書いてください。")}`,
       );
       break;
     }
