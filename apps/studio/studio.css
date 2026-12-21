@@ -386,6 +386,45 @@ button.big {
   padding: 10px;
 }
 
+/* メッセージのログ（新しい順） */
+.message-log {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.message-log[hidden] {
+  display: none;
+}
+.message-log > li {
+  border: 1px solid #d8dde6;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.message-log > li.request {
+  background: #f1f6ff;
+}
+.message-log .meta {
+  font-size: 12px;
+  color: #666;
+  margin: 0 0 4px;
+}
+.message-log ul {
+  margin: 0;
+  padding-left: 1.3em;
+  line-height: 1.7;
+}
+.message-log pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
 /* 素材 */
 .asset-list {
   list-style: none;
