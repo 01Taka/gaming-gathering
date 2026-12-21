@@ -55,9 +55,9 @@ export class GGObject {
     this._hitbox = parseHitbox(v, defaultShape);
   }
 
-  /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みする） */
+  /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みし、angle で回る） */
   _area(): Area {
-    return areaOf(this._hitbox, this.x, this.y, this.w, this.h);
+    return areaOf(this._hitbox, this.x, this.y, this.w, this.h, this.shape.angle);
   }
 
   get alive(): boolean {
