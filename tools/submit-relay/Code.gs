@@ -300,18 +300,159 @@ function moveKey(from, to, gameId) {
 
 // ---------------- 下回り ----------------
 
-/** スクリプトのプロパティ（プロジェクトの設定 → スクリプト プロパティ）から読む */
+/**
+ * スクリプトのプロパティ（プロジェクトの設定 → スクリプト プロパティ）から読む。
+ * GitHub への認証は2通り（両方あれば GitHub App を使う）:
+ *   ・GitHub App（おすすめ）: GITHUB_APP_ID と GITHUB_APP_PRIVATE_KEY。人に結びつかず、1時間で切れるトークンを毎回もらう
+ *   ・トークン: GITHUB_TOKEN（Fine-grained トークン）。組織に移すまでの仮の使い方
+ */
 function config() {
   const p = PropertiesService.getScriptProperties();
-  const token = p.getProperty("GITHUB_TOKEN") || "";
-  const repo = p.getProperty("GITHUB_REPO") || "";
+  const repo = (p.getProperty("GITHUB_REPO") || "").trim();
+  const appId = (p.getProperty("GITHUB_APP_ID") || "").trim();
+  const privateKey = p.getProperty("GITHUB_APP_PRIVATE_KEY") || "";
+  const token = (p.getProperty("GITHUB_TOKEN") || "").trim();
+  const auth = appId && privateKey ? "app" : token ? "token" : "";
   return {
-    token,
     repo,
+    auth,
+    appId,
+    privateKey,
+    token,
     secret: p.getProperty("RELAY_SECRET") || "",
     passphrase: (p.getProperty("SUBMIT_PASSPHRASE") || "").trim(),
-    ready: Boolean(token && /^[\w.-]+\/[\w.-]+$/.test(repo)),
+    ready: Boolean(auth && /^[\w.-]+\/[\w.-]+$/.test(repo)),
   };
+}
+
+/** 設定を確かめる（Apps Script のエディタで選んで「実行」し、実行ログを見る） */
+function checkGitHub() {
+  const conf = config();
+  if (!conf.ready) {
+    throw new Error(
+      "GITHUB_REPO と、GITHUB_APP_ID・GITHUB_APP_PRIVATE_KEY（または GITHUB_TOKEN）を入れてください",
+    );
+  }
+  CacheService.getScriptCache().remove(TOKEN_CACHE);
+  const repo = gh(conf, "get", `/repos/${conf.repo}`);
+  console.log(`認証: ${conf.auth === "app" ? "GitHub App" : "トークン"}`);
+  console.log(`リポジトリ: ${repo.full_name}（既定のブランチ: ${repo.default_branch}）`);
+  gh(conf, "get", "/actions/workflows/submission.yml");
+  console.log("ワークフロー「作品の提出」: 見つかりました");
+  console.log("OK: 提出を受け付けられます");
+}
+
+// ---------------- GitHub への認証 ----------------
+
+const TOKEN_CACHE = "githubAppToken";
+
+/** GitHub の API に使うトークン。GitHub App なら、インストールのトークンをもらって50分まで使い回す */
+function authToken(conf) {
+  if (conf.auth !== "app") return conf.token;
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get(TOKEN_CACHE);
+  if (cached) return cached;
+
+  const jwt = appJwt(conf);
+  const installation = ghFetch(
+    jwt,
+    "get",
+    `https://api.github.com/repos/${conf.repo}/installation`,
+  );
+  // このリポジトリだけ・提出に要る権限だけのトークンにする
+  const res = ghFetch(
+    jwt,
+    "post",
+    `https://api.github.com/app/installations/${installation.id}/access_tokens`,
+    {
+      repositories: [conf.repo.split("/")[1]],
+      permissions: { contents: "write", actions: "write" },
+    },
+  );
+  const left = (new Date(res.expires_at).getTime() - Date.now()) / 1000;
+  const ttl = Math.max(60, Math.min(50 * 60, Math.floor(left - 5 * 60)));
+  cache.put(TOKEN_CACHE, res.token, ttl);
+  return res.token;
+}
+
+/** GitHub App として名乗るための JWT（RS256、10分まで） */
+function appJwt(conf) {
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (obj) =>
+    base64Url(Utilities.base64EncodeWebSafe(JSON.stringify(obj), Utilities.Charset.UTF_8));
+  const input = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({ iat: now - 60, exp: now + 9 * 60, iss: conf.appId })}`;
+  const signature = Utilities.computeRsaSha256Signature(input, pkcs8Pem(conf.privateKey));
+  return `${input}.${base64Url(Utilities.base64EncodeWebSafe(signature))}`;
+}
+
+function base64Url(s) {
+  return s.replace(/=+$/, "");
+}
+
+/**
+ * GitHub からダウンロードした秘密鍵（.pem）を、Apps Script が読める形（PKCS#8）にする。
+ * GitHub の鍵は「BEGIN RSA PRIVATE KEY」（PKCS#1）なので、決まった形の箱に入れ直す。
+ * スクリプト プロパティに貼ったとき改行が消えたり \n になったりしても読めるようにする。
+ */
+function pkcs8Pem(pem) {
+  const text = String(pem).replace(/\\n/g, "\n");
+  const m = /-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]*?)-----END (RSA )?PRIVATE KEY-----/.exec(
+    text,
+  );
+  if (!m)
+    throw new Error(
+      "GITHUB_APP_PRIVATE_KEY が秘密鍵（-----BEGIN ... PRIVATE KEY-----）の形ではありません",
+    );
+  const body = m[2].replace(/[^A-Za-z0-9+/=]/g, "");
+  let der = Utilities.base64Decode(body).map((b) => b & 0xff);
+  if (m[1]) {
+    // PKCS#8 = SEQUENCE { INTEGER 0, SEQUENCE { OID rsaEncryption, NULL }, OCTET STRING { PKCS#1 } }
+    const version = [0x02, 0x01, 0x00];
+    const algorithm = [
+      0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+    ];
+    const octets = [0x04, ...derLength(der.length), ...der];
+    const inner = [...version, ...algorithm, ...octets];
+    der = [0x30, ...derLength(inner.length), ...inner];
+  }
+  const b64 = Utilities.base64Encode(der.map((b) => (b > 127 ? b - 256 : b)));
+  const lines = b64.match(/.{1,64}/g).join("\n");
+  return `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----\n`;
+}
+
+function derLength(n) {
+  if (n < 0x80) return [n];
+  const bytes = [];
+  for (let v = n; v > 0; v = Math.floor(v / 256)) bytes.unshift(v % 256);
+  return [0x80 | bytes.length, ...bytes];
+}
+
+/** 認証つきで GitHub の API を呼ぶ（失敗したら例外） */
+function ghFetch(token, method, url, body) {
+  const options = {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    muteHttpExceptions: true,
+  };
+  if (body !== undefined) {
+    options.contentType = "application/json";
+    options.payload = JSON.stringify(body);
+  }
+  const res = UrlFetchApp.fetch(url, options);
+  const status = res.getResponseCode();
+  const text = res.getContentText();
+  if (status >= 300) {
+    const err = new Error(
+      `${method} ${url.replace("https://api.github.com", "")}: ${status} ${text.slice(0, 300)}`,
+    );
+    err.status = status;
+    throw err;
+  }
+  return text ? JSON.parse(text) : null;
 }
 
 function checkPassphrase(conf, given) {
@@ -334,27 +475,17 @@ function rateLimit(memberId) {
 }
 
 function gh(conf, method, path, body) {
-  const options = {
-    method,
-    headers: {
-      Authorization: `Bearer ${conf.token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-    muteHttpExceptions: true,
-  };
-  if (body !== undefined) {
-    options.contentType = "application/json";
-    options.payload = JSON.stringify(body);
-  }
   const url = path.startsWith("/repos/")
     ? `https://api.github.com${path}`
     : `https://api.github.com/repos/${conf.repo}${path}`;
-  const res = UrlFetchApp.fetch(url, options);
-  const status = res.getResponseCode();
-  const text = res.getContentText();
-  if (status >= 300) throw new Error(`${method} ${path}: ${status} ${text.slice(0, 300)}`);
-  return text ? JSON.parse(text) : null;
+  try {
+    return ghFetch(authToken(conf), method, url, body);
+  } catch (err) {
+    // 覚えていた App のトークンが使えなくなっていたら（取り消しなど）、もらい直して1回だけやり直す
+    if (conf.auth !== "app" || err.status !== 401) throw err;
+    CacheService.getScriptCache().remove(TOKEN_CACHE);
+    return ghFetch(authToken(conf), method, url, body);
+  }
 }
 
 function defaultBranch(conf) {
