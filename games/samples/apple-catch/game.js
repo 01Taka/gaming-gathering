@@ -6,7 +6,7 @@
 // サンプル: りんごキャッチ（集めるゲーム）
 GG.defineGame({
   api: 1,
-  gameId: "apple-catch",
+  gameId: "ee7qz2nt",
   author: "sample",
 
   title: "りんごキャッチ",

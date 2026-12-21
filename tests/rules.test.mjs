@@ -183,3 +183,15 @@ console.log("prompts: ok");
   );
 }
 console.log("prompts (ver): ok");
+
+// お手本（説明書に入る）とサンプルの作品ID は、制作ページが作る形にそろえる（AI が読める名前の ID をまねしないように）
+{
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../games/samples/", import.meta.url);
+  for (const name of readdirSync(dir)) {
+    const meta = readMeta(readFileSync(new URL(`${name}/game.js`, dir), "utf8"));
+    assert.match(meta.id, NEW_GAME_ID_RE, name);
+    assert.equal(meta.slug, name, name);
+  }
+}
+console.log("samples: ok");

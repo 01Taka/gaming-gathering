@@ -1,7 +1,7 @@
 // サンプル: ふうせんわり（マウスで遊ぶゲーム）
 GG.defineGame({
   api: 1,
-  gameId: "balloon-pop",
+  gameId: "u3e9akzy",
   author: "sample",
 
   title: "ふうせんわり",
