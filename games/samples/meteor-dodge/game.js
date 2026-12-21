@@ -1,10 +1,11 @@
 // サンプル: いん石よけ（避けるゲーム）
 GG.defineGame({
   api: 1,
-  title: "いん石よけ",
   gameId: "meteor-dodge",
-  slug: "meteor-dodge",
   author: "sample",
+
+  title: "いん石よけ",
+  slug: "meteor-dodge",
   howToPlay: "↑ ↓ ← → でロケットを動かして、いん石をよけきろう！",
   timeLimit: 30,
   background: "#0b1026",

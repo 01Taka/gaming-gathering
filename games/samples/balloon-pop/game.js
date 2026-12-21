@@ -1,10 +1,11 @@
 // サンプル: ふうせんわり（マウスで遊ぶゲーム）
 GG.defineGame({
   api: 1,
-  title: "ふうせんわり",
   gameId: "balloon-pop",
-  slug: "balloon-pop",
   author: "sample",
+
+  title: "ふうせんわり",
+  slug: "balloon-pop",
   howToPlay: "のぼっていく ふうせんを クリックして わろう！ 15こでクリア",
   timeLimit: 30,
   background: "#fff8e1",
