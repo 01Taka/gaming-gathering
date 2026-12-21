@@ -25,6 +25,15 @@ import { makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
+  isPending,
+  newWorkKey,
+  oneClickEnabled,
+  sendMove,
+  sendSubmit,
+  waitResult,
+  WORK_KEY_RE,
+} from "./submit.js";
+import {
   cellRect,
   detectGrid,
   GENRES,
@@ -52,6 +61,10 @@ let draft = {
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
+  // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
+  submitKey: "",
+  submittedAs: null, // { memberId, gameId }
+  lastSubmit: null, // { kind: "submit" | "move", ticket, state, message, prUrl, at, from?, to? }
   studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
   memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
 };
@@ -143,6 +156,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, assets, library, assetSeq, gameId, requests, purpose, prompts } = draft;
+    const { submitKey, submittedAs, lastSubmit } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -154,6 +168,9 @@ async function saveNow() {
       requests,
       purpose,
       prompts,
+      submitKey,
+      submittedAs,
+      lastSubmit,
     });
     $("save-status").textContent = "このブラウザに保存しました";
     projects = await listProjects();
@@ -322,8 +339,9 @@ async function sendFeedback(list) {
           kind: o.kind,
           gameId: gameIdOf(),
           title: meta.title,
-          // 送り先は非公開のスプレッドシート。連絡できるように学籍番号を送る
-          studentId: draft.studentId || draft.memberId,
+          // 送り先は部員みんなで見るシートなので、学籍番号は送らずメンバーIDだけにする
+          // （連絡が要るときは、管理者が提出の中継のシートで学籍番号を引ける）
+          memberId: draft.memberId,
           ver: o.ver,
           text: o.text,
         }),
@@ -947,6 +965,9 @@ async function openProject(p) {
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
+    submitKey: p.submitKey ?? "",
+    submittedAs: p.submittedAs ?? null,
+    lastSubmit: p.lastSubmit ?? null,
     studentId: draft.studentId,
     memberId: draft.memberId,
   };
@@ -961,6 +982,8 @@ async function openProject(p) {
   renderProjects();
   renderPrompt();
   if (p.key) setSetting("lastProject", p.key).catch(() => {});
+  renderSubmitResult();
+  resumeWaiting(draft);
   // コードがあれば、開いたときにそのまま動かす（再読み込みのあとも）
   if (draft.code.trim()) runGame();
   else showStageEmpty();
@@ -971,8 +994,15 @@ async function startNewDraft() {
   await openProject({ key: "", purpose: "new" });
 }
 
-async function createProject({ code = "", assets = [], library = [], gameId = "" } = {}) {
-  const p = { key: newProjectKey(), code, assets, library, gameId };
+async function createProject({
+  code = "",
+  assets = [],
+  library = [],
+  gameId = "",
+  submitKey = "",
+  submittedAs = null,
+} = {}) {
+  const p = { key: newProjectKey(), code, assets, library, gameId, submitKey, submittedAs };
   await saveProject(p);
   projects = await listProjects();
   await openProject(projects.find((o) => o.key === p.key) ?? p);
@@ -2328,11 +2358,14 @@ function sortCatalog(assets) {
 async function setIdentity(value) {
   const r = await toMemberId(value);
   if (!r.memberId) return false;
+  const old = draft.memberId;
   draft.studentId = r.studentId;
   draft.memberId = r.memberId;
   await setSetting("studentId", draft.studentId).catch(() => {});
   await setSetting("memberId", draft.memberId).catch(() => {});
   renderIdentity();
+  // メンバーIDが変わったら、前のIDで提出した作品を移すか聞く（入力の画面を閉じてから）
+  if (MEMBER_ID_RE.test(old) && old !== draft.memberId) setTimeout(() => offerMove(old), 0);
   return true;
 }
 
@@ -2493,6 +2526,11 @@ function packageFiles({ forSubmit = false } = {}) {
     info.assetMeta = Object.fromEntries(
       draft.assets.map((a) => [a.name, { genre: genreOf(a), fallback: a.fallback || "" }]),
     );
+    // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
+    if (draft.submitKey) {
+      info.submitKey = draft.submitKey;
+      info.submittedAs = draft.submittedAs;
+    }
   }
   files.push({ name: "gg.json", data: JSON.stringify(info, null, 2) });
   return files;
@@ -2607,6 +2645,275 @@ function downloadBackup() {
   );
 }
 
+// ---------------- ワンクリック提出・作品の移動 ----------------
+
+let submitBusy = false;
+/** 結果を待っている受付番号（同じものを二重に待たない） */
+const waiting = new Set();
+
+/** 作品の値を変えて保存する（今開いている作品でも、ほかの作品でも） */
+async function updateProject(key, fields) {
+  if (key === draft.key) {
+    Object.assign(draft, fields);
+    await saveNow();
+    renderSubmitResult();
+    return;
+  }
+  const p = projects.find((o) => o.key === key);
+  if (!p) return;
+  await saveProject({ ...p, ...fields });
+  projects = await listProjects();
+  renderProjects();
+}
+
+/** 合言葉がいるときは聞いて、もう一度送る */
+async function withPassphrase(send, body) {
+  let passphrase = (await getSetting("submitPassphrase").catch(() => "")) || "";
+  for (let i = 0; i < 3; i++) {
+    const r = await send({ ...body, passphrase });
+    if (r.ok || r.code !== "passphrase") return r;
+    const input = prompt(`${r.message}\n部員から聞いた合言葉を入れてください。`, "");
+    if (input === null) return r;
+    passphrase = input.trim();
+    await setSetting("submitPassphrase", passphrase).catch(() => {});
+  }
+  return { ok: false, code: "passphrase", message: "合言葉が違います。部員に確かめてください。" };
+}
+
+/** 「🚀 提出する」の下に、最後の提出・移動の結果を出す */
+function renderSubmitResult() {
+  const box = $("oneclick-result");
+  const s = draft.lastSubmit;
+  box.textContent = "";
+  box.className = "submit-result";
+  box.hidden = !s || !oneClickEnabled();
+  if (box.hidden) return;
+  const lead = document.createElement("p");
+  const what = s.kind === "move" ? "作品の移動" : "提出";
+  const when = new Date(s.at).toLocaleString("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (isPending(s.state)) {
+    lead.textContent = s.timeout
+      ? `⏳ ${what}の結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
+      : `⏳ ${what}を受け付けました。自動でチェックしています（1〜3分）…`;
+  } else if (s.state === "ok") {
+    box.classList.add("ok");
+    lead.textContent =
+      s.kind === "move"
+        ? `✅ 作品を ${s.to} に移しました（${when}）。先輩が確かめてから、ギャラリーの作者の表示が変わります。`
+        : `✅ 提出できました（${when}）。先輩が遊んで確かめてから、ギャラリーに載ります。`;
+  } else if (s.state === "same") {
+    lead.textContent =
+      s.kind === "move"
+        ? `✅ 作品を ${s.to} に移しました（${when}）。`
+        : `ℹ️ 前に提出したものと同じ内容なので、変わりはありません（${when}）。`;
+  } else if (s.state === "ng") {
+    box.classList.add("ng");
+    lead.textContent = `❌ ${what}できませんでした（${when}）。直してから、もう一度押してください。`;
+  } else {
+    box.classList.add("ng");
+    lead.textContent = `⚠️ ${what}できませんでした（${when}）。`;
+  }
+  box.append(lead);
+  if (s.message) {
+    const pre = document.createElement("pre");
+    pre.textContent = s.message;
+    box.append(pre);
+  }
+  if (s.prUrl && /^https:\/\/github\.com\//.test(s.prUrl)) {
+    const a = document.createElement("a");
+    a.href = s.prUrl;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "GitHub で様子を見る";
+    box.append(a);
+  }
+}
+
+/** 結果を待って、作品に残す。移動が済んだら、提出したIDも新しいIDにする */
+async function waitAndRecord(projectKey, last) {
+  if (waiting.has(last.ticket)) return null;
+  waiting.add(last.ticket);
+  try {
+    const r = await waitResult(last.ticket);
+    const next = r.ok
+      ? {
+          ...last,
+          state: r.state,
+          message: r.message || "",
+          prUrl: r.prUrl || "",
+          timeout: Boolean(r.timeout),
+        }
+      : { ...last, state: "error", message: r.message || "" };
+    const fields = { lastSubmit: next };
+    if (last.kind === "move" && (next.state === "ok" || next.state === "same")) {
+      fields.submittedAs = { memberId: last.to, gameId: last.gameId };
+    }
+    await updateProject(projectKey, fields);
+    return next;
+  } finally {
+    waiting.delete(last.ticket);
+  }
+}
+
+/** 開いた作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
+function resumeWaiting(p) {
+  const s = p.lastSubmit;
+  if (!oneClickEnabled() || !p.key || !s || !isPending(s.state)) return;
+  if (Date.now() - (s.at ?? 0) > 24 * 3600 * 1000) return;
+  waitAndRecord(p.key, s).catch(() => {});
+}
+
+/**
+ * 前のメンバーIDで提出した作品を、今のメンバーIDに移す。
+ * @param {object[]} list 作品（submitKey と submittedAs があるもの）
+ * @returns {Promise<boolean>} 全部移せたら true
+ */
+async function moveProjects(list) {
+  const started = [];
+  for (const p of list) {
+    const title = readMeta(p.code).title || p.submittedAs.gameId;
+    const r = await withPassphrase(sendMove, {
+      studentId: draft.studentId,
+      fromMemberId: p.submittedAs.memberId,
+      memberId: draft.memberId,
+      gameId: p.submittedAs.gameId,
+      key: p.submitKey,
+    });
+    if (!r.ok) {
+      alert(`「${title}」を移せませんでした。\n${r.message}`);
+      continue;
+    }
+    const last = {
+      kind: "move",
+      ticket: r.ticket,
+      state: "受付",
+      at: Date.now(),
+      from: p.submittedAs.memberId,
+      to: draft.memberId,
+      gameId: p.submittedAs.gameId,
+    };
+    await updateProject(p.key, { lastSubmit: last });
+    started.push({ key: p.key, title, last });
+  }
+  if (started.length === 0) return false;
+  toast(`作品を ${draft.memberId} に移しています（1〜3分）…`, 6000);
+  const results = await Promise.all(started.map((s) => waitAndRecord(s.key, s.last)));
+  const failed = started.filter((s, i) => !["ok", "same"].includes(results[i]?.state));
+  if (failed.length) {
+    alert(
+      `移せなかった作品があります: ${failed.map((s) => `「${s.title}」`).join("、")}\n「📦 保存・提出」に理由が出ています。`,
+    );
+  } else {
+    toast(`作品を ${draft.memberId} に移しました`, 4000);
+  }
+  return failed.length === 0 && started.length === list.length;
+}
+
+/** 学籍番号を直してメンバーIDが変わったとき: 前のIDで提出した作品を移すか聞く */
+async function offerMove(oldMemberId) {
+  if (!oneClickEnabled()) return;
+  if (savePending) await saveNow();
+  projects = await listProjects();
+  const list = projects.filter((p) => p.submitKey && p.submittedAs?.memberId === oldMemberId);
+  if (list.length === 0) return;
+  const names = list.map((p) => `「${readMeta(p.code).title || p.submittedAs.gameId}」`).join("、");
+  const c = await ask(
+    `前のメンバーID ${oldMemberId} で提出した作品が ${list.length} 本あります（${names}）。\n` +
+      `新しいメンバーID ${draft.memberId} に移しますか？ 移すと、ギャラリーの作者の表示も新しいメンバーIDになります。`,
+    [
+      { label: "移す", value: "move", primary: true },
+      { label: "移さない", value: "keep" },
+    ],
+  );
+  if (c === "move") await moveProjects(list);
+}
+
+async function oneClickSubmit() {
+  if (submitBusy) return;
+  const items = renderChecks();
+  const blocking = items.filter((i) => i.state === "ng");
+  if (blocking.length) {
+    alert("提出の前に直すところがあります:\n" + blocking.map((i) => "・" + i.text).join("\n"));
+    return;
+  }
+  submitBusy = true;
+  $("oneclick-submit").disabled = true;
+  try {
+    const meta = readMeta(draft.code);
+    const gameId = gameIdOf();
+    const as = draft.submittedAs;
+    // 前のメンバーIDで提出した作品なら、先に移すか聞く
+    if (draft.submitKey && as && as.gameId === gameId && as.memberId !== draft.memberId) {
+      const c = await ask(
+        `この作品は、前のメンバーID ${as.memberId} で提出しています。今のメンバーID ${draft.memberId} に移してから提出しますか？`,
+        [
+          { label: "移してから提出する", value: "move", primary: true },
+          { label: "移さずに、別の作品として提出する", value: "new" },
+          { label: "やめる", value: "cancel" },
+        ],
+      );
+      if (c === "cancel") return;
+      if (c === "move") {
+        if (savePending) await saveNow();
+        const p = projects.find((o) => o.key === draft.key);
+        if (!p || !(await moveProjects([p]))) return;
+      }
+    }
+
+    const again =
+      draft.submitKey &&
+      draft.submittedAs?.memberId === draft.memberId &&
+      draft.submittedAs?.gameId === gameId;
+    const c = await ask(
+      [
+        `「${meta.title || gameId}」を提出します。`,
+        `作者（メンバーID）: ${identityLabel()}`,
+        `作品ID: ${gameId}`,
+        again
+          ? "前に提出したものを、今のコードで上書きします。"
+          : "はじめての提出です。作者としてこのメンバーIDが公開されるので、学籍番号が合っているか確かめてください。",
+      ].join("\n"),
+      [
+        { label: "🚀 提出する", value: "go", primary: true },
+        { label: "やめる", value: "cancel" },
+      ],
+    );
+    if (c !== "go") return;
+
+    // 鍵は送る前に保存する（受け付けのあとにページが閉じても、出し直せるように）
+    if (!draft.submitKey) draft.submitKey = newWorkKey();
+    await saveNow();
+    const r = await withPassphrase(sendSubmit, {
+      studentId: draft.studentId,
+      memberId: draft.memberId,
+      gameId,
+      key: draft.submitKey,
+      title: meta.title,
+      code: draft.code,
+    });
+    if (!r.ok) {
+      await updateProject(draft.key, {
+        lastSubmit: { kind: "submit", state: "error", message: r.message, at: Date.now() },
+      });
+      return;
+    }
+    const last = { kind: "submit", ticket: r.ticket, state: "受付", at: Date.now(), gameId };
+    await updateProject(draft.key, {
+      submittedAs: { memberId: draft.memberId, gameId },
+      lastSubmit: last,
+    });
+    waitAndRecord(draft.key, last).catch(() => {});
+  } finally {
+    submitBusy = false;
+    $("oneclick-submit").disabled = false;
+  }
+}
+
 async function importZip(file) {
   let result;
   try {
@@ -2631,6 +2938,8 @@ async function importZip(file) {
   }
   let gameId = "";
   let library = [];
+  let submitKey = "";
+  let submittedAs = null;
   const files = await readZip(await file.arrayBuffer());
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
@@ -2649,12 +2958,21 @@ async function importZip(file) {
       }
       if (Array.isArray(meta.library))
         library = meta.library.filter((id) => typeof id === "string").slice(0, 200);
+      const as = meta.submittedAs;
+      if (
+        WORK_KEY_RE.test(meta.submitKey ?? "") &&
+        MEMBER_ID_RE.test(as?.memberId ?? "") &&
+        GAME_ID_RE.test(as?.gameId ?? "")
+      ) {
+        submitKey = meta.submitKey;
+        submittedAs = { memberId: as.memberId, gameId: as.gameId };
+      }
     } catch {
       // gg.json が読めなくても続ける
     }
   }
   // ZIP は新しい作品として読み込む（今の作品は上書きしない）
-  await createProject({ code: result.code, assets, library, gameId });
+  await createProject({ code: result.code, assets, library, gameId, submitKey, submittedAs });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
@@ -2867,6 +3185,13 @@ async function init() {
     renderChecks();
     scheduleSave();
   });
+  // ワンクリック提出があるときは、ZIP と GitHub の手順は「別の方法」としてたたむ
+  const oneClick = oneClickEnabled();
+  $("oneclick").hidden = !oneClick;
+  $("manual-submit").open = !oneClick;
+  $("manual-submit-summary").hidden = !oneClick;
+  $("oneclick-submit").addEventListener("click", oneClickSubmit);
+  renderSubmitResult();
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
   $("backup-zip").addEventListener("click", downloadBackup);
