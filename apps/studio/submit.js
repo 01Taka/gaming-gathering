@@ -48,10 +48,11 @@ async function call(body) {
   }
 }
 
-/** @param {{ passphrase: string, studentId: string, memberId: string, gameId: string, key: string, title: string, code: string }} o */
+/** @param {{ passphrase: string, memberId: string, gameId: string, key: string, title: string, code: string }} o */
+// 学籍番号は送らない（中継のシートにも残さない。taka01）
 export const sendSubmit = (o) => call({ action: "submit", ...o });
 
-/** @param {{ passphrase: string, studentId: string, fromMemberId: string, memberId: string, gameId: string, key: string }} o */
+/** @param {{ passphrase: string, fromMemberId: string, memberId: string, gameId: string, key: string }} o */
 export const sendMove = (o) => call({ action: "move", ...o });
 
 export const askStatus = (ticket) => call({ action: "status", ticket });

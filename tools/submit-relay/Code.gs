@@ -7,11 +7,11 @@
 const SHEET_KEYS = "作品の鍵";
 const SHEET_LOG = "提出の記録";
 // 作品の鍵: メンバーID＋作品ID ごとに1行。鍵そのものは残さず、ハッシュだけを残す
+// 学籍番号は残さない（taka01）。前の版の「学籍番号」の列は setup か次の提出で消す
 const KEY_HEADERS = [
   "メンバーID",
   "作品ID",
   "鍵のハッシュ",
-  "学籍番号",
   "登録日時",
   "最後に使った日時",
   "タイトル", // 部員が読むため（照合には使わない）。前からのシートの右はしに足す
@@ -23,7 +23,6 @@ const LOG_HEADERS = [
   "メンバーID",
   "作品ID",
   "移動元",
-  "学籍番号",
   "状態",
   "結果",
   "PR",
@@ -46,10 +45,11 @@ function setup() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   // textColumns: ID が日付や数字に変わらないように、文字のまま入れる列（例: 作品ID「1-2」）
   for (const [name, headers, textColumns] of [
-    [SHEET_KEYS, KEY_HEADERS, ["A:D"]],
-    [SHEET_LOG, LOG_HEADERS, ["B:G"]],
+    [SHEET_KEYS, KEY_HEADERS, ["A:C"]],
+    [SHEET_LOG, LOG_HEADERS, ["B:F"]],
   ]) {
     const sheet = book.getSheetByName(name) || book.insertSheet(name);
+    dropStudentIdColumn(sheet);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
     sheet.setFrozenRows(1);
     for (const a1 of textColumns) sheet.getRange(a1).setNumberFormat("@");
@@ -93,7 +93,7 @@ function doPost(e) {
 // ---------------- ワンクリック提出 ----------------
 
 /**
- * 提出: { action: "submit", passphrase, studentId, memberId, gameId, key, title, code }
+ * 提出: { action: "submit", passphrase, memberId, gameId, key, title, code }
  * はじめての メンバーID＋作品ID なら鍵を登録し、2回目からは鍵が合わないと断る。
  */
 function handleSubmit(body) {
@@ -158,17 +158,9 @@ function handleSubmit(body) {
 
   // 受け付けられたときだけ鍵を残す
   if (first) {
-    keys.appendRow([
-      memberId,
-      gameId,
-      hash,
-      clean(body.studentId, 30),
-      new Date(),
-      new Date(),
-      clean(body.title, 100),
-    ]);
+    keys.appendRow([memberId, gameId, hash, new Date(), new Date(), clean(body.title, 100)]);
   } else {
-    keys.getRange(row.index, 6, 1, 2).setValues([[new Date(), clean(body.title, 100)]]);
+    keys.getRange(row.index, 5, 1, 2).setValues([[new Date(), clean(body.title, 100)]]);
   }
   logSheet().appendRow([
     new Date(),
@@ -177,7 +169,6 @@ function handleSubmit(body) {
     memberId,
     gameId,
     "",
-    clean(body.studentId, 30),
     "受付",
     "",
     "",
@@ -189,7 +180,7 @@ function handleSubmit(body) {
 
 /**
  * 作品の移動（学籍番号を直したとき）:
- * { action: "move", passphrase, studentId, fromMemberId, memberId, gameId, key, title }
+ * { action: "move", passphrase, fromMemberId, memberId, gameId, key, title }
  * 前のIDの鍵が合えば、GitHub Actions で作品のフォルダを新しいIDへ移す。鍵は結果が届いたときに移す。
  */
 function handleMove(body) {
@@ -224,7 +215,6 @@ function handleMove(body) {
       to,
       gameId,
       from,
-      clean(body.studentId, 30),
       "same",
       "もう移してあります",
       "",
@@ -261,7 +251,6 @@ function handleMove(body) {
     to,
     gameId,
     from,
-    clean(body.studentId, 30),
     "受付",
     "",
     "",
@@ -280,7 +269,16 @@ function handleStatus(body) {
   const found = sheet && findLogRow(sheet, ticket);
   if (!found) return fail("notfound", "受付番号が見つかりません");
   const r = found.values;
-  return { ok: true, ticket, state: String(r[7]), message: String(r[8]), prUrl: String(r[9]) };
+  // 学籍番号の列が残っている（setup 前の）シートでも読めるように、見出しで位置を合わせる
+  const at = sheet.getRange(1, 1, 1, r.length).getValues()[0].indexOf("状態");
+  const i = at >= 0 ? at : 6;
+  return {
+    ok: true,
+    ticket,
+    state: String(r[i]),
+    message: String(r[i + 1]),
+    prUrl: String(r[i + 2]),
+  };
 }
 
 /**
@@ -295,7 +293,7 @@ function handleReport(body) {
   if (!found) return fail("notfound", "受付番号が見つかりません");
   const state = ["ok", "same", "ng", "error"].includes(body.state) ? body.state : "error";
   sheet
-    .getRange(found.index, 8, 1, 4)
+    .getRange(found.index, 7, 1, 4)
     .setValues([[state, clean(body.message, MAX_TEXT), clean(body.prUrl, 300), new Date()]]);
   // 移動が済んだら、鍵も新しいメンバーIDに移す
   const r = found.values;
@@ -388,13 +386,26 @@ function dispatch(conf, ref, inputs) {
 function keySheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_KEYS);
   if (!sheet) throw new Error("setup を先に実行してください（作品の鍵のシートがありません）");
+  dropStudentIdColumn(sheet);
   return sheet;
 }
 
 function logSheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
   if (!sheet) throw new Error("setup を先に実行してください（提出の記録のシートがありません）");
+  dropStudentIdColumn(sheet);
   return sheet;
+}
+
+/**
+ * 前の版のシートに残っている「学籍番号」の列を、中身ごと消す（学籍番号は残さない。taka01）。
+ * 列の位置で読み書きしているので、新しい Code.gs で setup を忘れても、最初の提出で消してから使う。
+ */
+function dropStudentIdColumn(sheet) {
+  const width = sheet.getLastColumn();
+  if (width < 1) return;
+  const at = sheet.getRange(1, 1, 1, width).getValues()[0].indexOf("学籍番号");
+  if (at >= 0) sheet.deleteColumn(at + 1);
 }
 
 /** @returns {{ index: number, hash: string } | null} index はシートの行番号 */
@@ -436,7 +447,7 @@ function waitingSubmit(memberId, gameId) {
       String(r[2]) === "提出" &&
       String(r[3]) === memberId &&
       String(r[4]) === gameId &&
-      String(r[7]) === "受付" &&
+      String(r[6]) === "受付" &&
       new Date(r[0]).getTime() > since,
   );
 }
