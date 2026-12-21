@@ -129,3 +129,53 @@ assert.equal(
 );
 
 console.log("rules: ok");
+
+// 不安定・新しいAI: 今のコードに文法エラーがなければ、説明書のお手本を省く
+const { buildPrompt } = await import("../apps/studio/prompts.js");
+const guide =
+  "# 説明書\n\n## 使えるAPI\n\nAPI\n\n## お手本（完成品）\n\nSAMPLE\n\n## メモの書き方\n\nMEMO\n";
+const promptCtx = {
+  guide,
+  assetsText: "",
+  catalogText: "",
+  code: "GG.defineGame({});",
+  ver: 1,
+  history: [],
+  requests: [],
+  values: {},
+};
+for (const id of ["unstable", "newai"]) {
+  const withSample = buildPrompt(id, promptCtx).text;
+  const without = buildPrompt(id, { ...promptCtx, codeParses: true }).text;
+  assert.ok(withSample.includes("SAMPLE"));
+  assert.ok(!without.includes("SAMPLE") && without.includes("MEMO") && without.includes("API"));
+}
+console.log("prompts: ok");
+
+// ver（制作ページだけが数える版の番号）は AI に送る文章に出さない
+{
+  const { hideVer } = await import("../apps/studio/prompts.js");
+  const withVer =
+    'GG.defineGame({\n  api: 1,\n  title: "t",\n  ver: 3,\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
+  assert.equal(hideVer(withVer), withVer.replace("  ver: 3,\n", ""));
+  const ctxV = {
+    ...promptCtx,
+    code: withVer,
+    ver: 3,
+    history: [
+      { ver: 1, notes: { prev: null, changes: ["a"], bugfixes: [] } },
+      { ver: 2, notes: { prev: 1, changes: ["b"], bugfixes: [] } },
+      { ver: 3, notes: { prev: 1, changes: ["c"], bugfixes: [] } },
+    ],
+    revertTo: { ver: 1, code: withVer },
+    values: { ver: "1", wish: "x", problem: "p" },
+  };
+  for (const id of ["bug", "unstable", "newai", "revert", "assets"]) {
+    const text = buildPrompt(id, { ...ctxV, catalogText: "## 素材一覧" }).text;
+    assert.ok(!/\bver\s*[:\d]/.test(text.replace("g.add.box({ ver: 2 })", "")), id);
+  }
+  assert.ok(
+    buildPrompt("newai", ctxV).text.includes("（それより前の版に戻して作り直した版）: 変更: c"),
+  );
+}
+console.log("prompts (ver): ok");

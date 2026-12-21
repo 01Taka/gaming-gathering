@@ -399,7 +399,7 @@ function openRequestForm(req) {
 const PROMPT_MARKS = [
   "ここまでが説明書です",
   "game.js を実行したら次のエラーが出ました",
-  "game.js を出力するときは、メモ（#GG-NOTES）も書いてください",
+  "メモ（#GG-NOTES）付きで1つのコードブロックで出力してください",
   "のコードは使いません。",
 ];
 
@@ -868,12 +868,30 @@ function promptResult() {
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
+    codeParses: parses(draft.code),
     newGameId: draft.code.trim() ? gameIdOf() : pendingGameId(),
+    memberId: MEMBER_ID_RE.test(draft.memberId) ? draft.memberId : "",
     history: [...historyItems].reverse(),
     requests: draft.requests ?? [],
     engineVersion: site.engineVersion || "",
     revertTo: revert ? { ver: revert.ver, code: revert.code } : undefined,
   });
+}
+
+/** コードに文法エラーがないか（実行はしない。new Function は組み立てるだけで呼ばない） */
+let parseCache = { code: null, ok: false };
+function parses(code) {
+  if (parseCache.code !== code) {
+    let ok = false;
+    try {
+      new Function(code);
+      ok = Boolean(code.trim());
+    } catch {
+      ok = false;
+    }
+    parseCache = { code, ok };
+  }
+  return parseCache.ok;
 }
 
 /** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */
@@ -1334,8 +1352,7 @@ function handleGameMessage(msg) {
     if (!msg.data || msg.data.phase === "title" || msg.data.phase === "countdown") {
       toast("ゲームが始まってから押してください");
     } else if (runState.snapshotFor === "bug") {
-      const ver = readMeta(runState.code).ver;
-      setPromptValue("bug", "snapshot", snapshotBody(msg.data, ver));
+      setPromptValue("bug", "snapshot", snapshotBody(msg.data));
       renderPurposeForm();
       toast("画面の状態を取り込みました");
     }
@@ -1368,10 +1385,10 @@ const PHASE_NAMES = {
 };
 
 /** 画面の状態を、AIに貼れる文章にする */
-function snapshotBody(data, ver) {
+function snapshotBody(data) {
   const objects = (data.objects || []).slice(0, 60);
   const lines = [
-    `## おかしな場面の画面の状態（ver ${ver ?? "?"}、開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
+    `## おかしな場面の画面の状態（開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
     "",
     "### 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
     "当たり判定は、下の「当たり判定」の形と大きさです（hitbox で変えられます）。",
@@ -1424,16 +1441,16 @@ function hideError() {
 function errorTextForAi() {
   const err = runState.error;
   if (!err) return "";
-  const lines = [
-    "game.js を実行したら次のエラーが出ました。原因を直した game.js の全文を、1つのコードブロックで出力してください。",
-    "",
-    `エラー: ${err.message}`,
-  ];
+  const lines = ["game.js を実行したら次のエラーが出ました。", "", `エラー: ${err.message}`];
   if (err.line) {
     lines.push(`場所: ${err.line} 行目`);
     const text = (runState.code || draft.code).split("\n")[err.line - 1];
     if (text !== undefined) lines.push(`その行: ${text.trim()}`);
   }
+  lines.push(
+    "",
+    "原因を直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
+  );
   return lines.join("\n");
 }
 
