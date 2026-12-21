@@ -193,15 +193,20 @@
                   </div>
                 </details>
               </div>
-              <label for="game-id">作品ID</label>
+              <label for="game-title">タイトル</label>
+              <input id="game-title" autocomplete="off" placeholder="コードを貼ると入ります" />
+              <label for="game-slug">安全な名前</label>
               <div>
                 <div class="row">
-                  <input id="game-id" autocomplete="off" placeholder="例: cat-fish" />
+                  <input id="game-slug" autocomplete="off" placeholder="例: cat-fish" />
                   <details class="info">
                     <summary aria-label="説明を見る" title="説明">i</summary>
                     <div class="info-body">
-                      作品ごとの名前（半角の小文字・数字・- で2〜30文字）。ふつうはコードの id
-                      から自動で入ります。同じ作品IDで出し直すと上書きになります。
+                      タイトルを英語にした短い名前（半角の英小文字と -
+                      だけ）。提出した作品のフォルダ名「作品ID-安全な名前」に使います。タイトルも安全な名前も、ここで直すとコードにも書き戻します。作品ID（<code
+                        id="game-id"
+                      ></code
+                      >）は作品ごとに制作ページが付ける目印で、変わりません。
                     </div>
                   </details>
                 </div>

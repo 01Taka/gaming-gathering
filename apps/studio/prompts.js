@@ -166,8 +166,8 @@ export function timelineText(history, engineVersion) {
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
  *   code: string,           // 最新のコード
- *   ver: number | null,     // 最新のコードの ver
- *   nextVer: number,        // 次に AI が付ける ver（いちばん大きい ver + 1）
+ *   ver: number | null,     // 最新のコードの ver（制作ページが数える。AI には付けさせない）
+ *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
  *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
  *   engineVersion?: string, // 今のエンジンのバージョン
@@ -183,8 +183,7 @@ export function buildPrompt(purposeId, ctx) {
     .map((f) => f.label);
   const problems = [];
   const ver = ctx.ver ?? "?";
-  const next = ctx.nextVer;
-  const verRule = `game.js を出力するときは ver を ${next} にして、メモ（#GG-NOTES）も書いてください。`;
+  const verRule = "game.js を出力するときは、メモ（#GG-NOTES）も書いてください。";
   const out = [];
 
   switch (purpose.id) {
@@ -200,7 +199,7 @@ export function buildPrompt(purposeId, ctx) {
         "",
         String(v.idea ?? "").trim(),
         "",
-        "上の説明書のルールを守って、このゲームの game.js（ver 1）を作ってください。",
+        `上の説明書のルールを守って、このゲームの game.js を作ってください。作品ID（gameId）は "${ctx.newGameId ?? ""}" にしてください。`,
       );
       break;
 
@@ -208,7 +207,7 @@ export function buildPrompt(purposeId, ctx) {
       if (!ctx.code.trim())
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       out.push(
-        `game.js（ver ${ver}）を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。`,
+        "game.js を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。",
         "",
         "## おかしいところ",
         String(v.problem ?? "").trim(),
@@ -314,7 +313,7 @@ export function buildPrompt(purposeId, ctx) {
         "## ここからやりたいこと",
         String(v.wish ?? "").trim(),
         "",
-        `このコードをもとに直した game.js の全文を出力してください。ver は ${next} にしてください（ver ${(to.ver ?? 0) + 1} ではありません）。メモの「前回のバージョン」は ${to.ver ?? "なし"} にしてください。`,
+        `このコードをもとに直した game.js の全文を出力してください。${verRule}メモの「変更点」には、ver ${to.ver ?? "?"} からの変更を書いてください。`,
       );
       break;
     }

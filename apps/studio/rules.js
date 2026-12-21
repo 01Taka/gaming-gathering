@@ -48,20 +48,125 @@ export function suggestAssetName(fileName) {
   return cleaned;
 }
 
-/** game.js から title・author・id・ver を読み取る（実行はしない） */
+/** game.js から title・author・作品ID（gameId。前の形は id）・slug・ver を読み取る（実行はしない） */
 export function readMeta(code) {
-  code = stripNotes(String(code ?? ""));
+  code = metaPart(stripNotes(String(code ?? ""))).meta;
   const pick = (key) => {
     const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
-    return m ? m[2] : "";
+    // \" や \\ のような書き方は、もとの文字に戻す（\n などはそのまま）
+    return m ? m[2].replace(/\\(["'`\\])/g, "$1") : "";
   };
   const ver = /\bver\s*:\s*(\d+)/.exec(code);
   return {
     title: pick("title"),
     author: pick("author"),
-    id: pick("id"),
+    // 作品ID の項目名は gameId（ゲームの中の { id: … } とまちがえないように）。前のコードは id
+    id: pick("gameId") || pick("id"),
+    slug: pick("slug"),
     ver: ver ? Number(ver[1]) : null,
   };
+}
+
+/**
+ * title・id などを書く部分（GG.defineGame({ から、最初の setup( などの関数の前まで）と、その後ろに分ける。
+ * ゲームの中の { id: "enemy" } のような値を、作品ID とまちがえないように
+ */
+function metaPart(code) {
+  const start = code.search(/GG\s*\.\s*defineGame\s*\(/);
+  const from = start < 0 ? 0 : start;
+  const fn = /\b(setup|update|onTimeUp)\s*(\(|:)/.exec(code.slice(from));
+  const end = fn ? from + fn.index : code.length;
+  return { meta: code.slice(0, end), body: code.slice(end) };
+}
+
+// ---------------- 作品ID と安全な名前（制作ページが管理する） ----------------
+
+/**
+ * 制作ページが作る作品ID: 英小文字1文字 + 英小文字・数字7文字で、数字を1つ以上ふくむ（例 k7q2xm4p）。
+ * 数字を入れるのは、前の形の読める作品ID（例 shooting）と見分けるため
+ */
+export const NEW_GAME_ID_RE = /^[a-z](?=[a-z0-9]*\d)[a-z0-9]{7}$/;
+
+/** 新しい作品ID を作る（数字だけにならないよう、最初は英小文字） */
+export function newGameId(random = defaultRandom) {
+  // 見まちがえやすい l・o・0・1 は使わない（部員がシートや PR で読むため）
+  const letters = "abcdefghijkmnpqrstuvwxyz";
+  const chars = letters + "23456789";
+  for (;;) {
+    let id = letters[Math.floor(random() * letters.length)];
+    for (let i = 0; i < 7; i++) id += chars[Math.floor(random() * chars.length)];
+    if (NEW_GAME_ID_RE.test(id)) return id;
+  }
+}
+
+function defaultRandom() {
+  const a = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(a);
+  return a[0] / 2 ** 32;
+}
+
+/** 安全な名前: 英小文字と - だけ、2〜21 文字。フォルダ名は <作品ID>-<安全な名前>（全体で 30 文字以内） */
+export const SLUG_RE = /^[a-z](?:[a-z]|-(?=[a-z])){1,20}$/;
+
+/** AI や人が書いた名前を、安全な名前の形に直す。直せないときは "game" */
+export function sanitizeSlug(text) {
+  const s = String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, 21)
+    .replace(/-+$/, "");
+  return SLUG_RE.test(s) ? s : "game";
+}
+
+/** 作品のフォルダ名。制作ページが作った ID なら <ID>-<安全な名前>、前からの ID はそのまま */
+export function workFolderName(id, slug) {
+  return NEW_GAME_ID_RE.test(id) && slug ? `${id}-${sanitizeSlug(slug)}` : id;
+}
+
+/**
+ * GG.defineGame の中の gameId・title・slug・ver を書き換える（なければ足す）。
+ * 値に undefined を渡した項目はさわらない。メモ（#GG-NOTES）の中は書き換えない。
+ * gameId を書くとき、前の形の id: の行があれば gameId: に名前を変える。
+ */
+export function setMetaFields(code, fields) {
+  code = String(code ?? "");
+  const notes = NOTES_RE.exec(code);
+  const head =
+    notes && notes.index === code.search(/\S/) ? code.slice(0, notes.index + notes[0].length) : "";
+  const parts = metaPart(code.slice(head.length));
+  let rest = parts.meta;
+  let after = -1; // 足した行の終わり（続けて足すときは、その下に並べる）
+  if (fields.gameId !== undefined && !/\bgameId\s*:/.test(rest))
+    rest = rest.replace(/(^|[\s{,])id(\s*:\s*["'`])/, "$1gameId$2");
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined || value === null) continue;
+    const literal = key === "ver" ? String(value) : JSON.stringify(String(value));
+    const re =
+      key === "ver"
+        ? /(\bver\s*:\s*)\d+/
+        : new RegExp(`(\\b${key}\\s*:\\s*)(["'\`])(?:\\\\.|(?!\\2).)*\\2`);
+    if (re.test(rest)) {
+      rest = rest.replace(re, (_m, pre) => pre + literal);
+      continue;
+    }
+    // ない項目は、title・gameId・slug・ver のうち最後にある行の下（なければ api の行の下、GG.defineGame({ の直後）に足す
+    const metaLine = (k) =>
+      k === "ver"
+        ? /\bver\s*:\s*\d+\s*,[^\n]*\n/.exec(rest)
+        : new RegExp(`\\b${k}\\s*:\\s*(["'\`])(?:\\\\.|(?!\\1).)*\\1\\s*,[^\\n]*\\n`).exec(rest);
+    const anchor =
+      ["ver", "slug", "gameId", "title"].map(metaLine).find(Boolean) ??
+      /\bapi\s*:\s*\d+\s*,[^\n]*\n/.exec(rest) ??
+      /GG\s*\.\s*defineGame\s*\(\s*\{[^\n]*\n/.exec(rest);
+    const at = after >= 0 ? after : anchor ? anchor.index + anchor[0].length : -1;
+    if (at < 0) continue;
+    const indent = /^[ \t]*/.exec(rest.slice(at))[0] || "  ";
+    const line = `${indent}${key}: ${literal},\n`;
+    rest = rest.slice(0, at) + line + rest.slice(at);
+    after = at + line.length;
+  }
+  return head + rest + parts.body;
 }
 
 /**
@@ -192,9 +297,13 @@ const NONE_RE = /^(なし|特になし|ない|無し|-|ー|none)[。.]?$/i;
  * *\/
  *
  * bugfixOf は「バグを直した元の版」（＝前回のバージョン。バグ修正がなければ null）
+ * 「前回のバージョン」は今は AI に書かせない（制作ページが覚えている元の版を basePrev で渡す）。
+ * 古いメモに書いてあればそちらを使う。
+ * @param {string} code
+ * @param {number | null} [basePrev] 元にした版の ver
  * @returns {{ prev: number | null, changes: string[], bugfixes: string[], bugfix: string, bugfixOf: number | null, ideas: string[] } | null}
  */
-export function parseNotes(code) {
+export function parseNotes(code, basePrev = null) {
   const m = NOTES_RE.exec(String(code ?? ""));
   if (!m) return null;
   const sections = { 前回のバージョン: [], 変更点: [], バグ修正: [], 改善案: [] };
@@ -215,7 +324,7 @@ export function parseNotes(code) {
   }
   const clean = (list) => list.filter((t) => t && !NONE_RE.test(t.trim()));
   const prevMatch = /(\d+)/.exec(sections.前回のバージョン.join(" "));
-  const prev = prevMatch ? Number(prevMatch[1]) : null;
+  const prev = prevMatch ? Number(prevMatch[1]) : (basePrev ?? null);
   const bugfixes = clean(sections.バグ修正);
   // 古い書き方「バグ修正: ver 2（…）」にも対応する
   const oldStyle = /^ver\s*[:：]?\s*(\d+)\s*/i.exec(bugfixes[0] ?? "");
