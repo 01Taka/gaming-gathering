@@ -221,3 +221,4 @@
 - **指摘**（taka01）: 文化祭プレイヤーの iframe だけ sandbox がなく、Pages では制作ページと同じオリジンなので、作品から下書きや学籍番号（IndexedDB）に届いた。無限ループの作品があると、自動スキップごと固まるおそれもあった。
 - **変えたこと**: `festival.js` の iframe に `sandbox="allow-scripts allow-pointer-lock"`（ギャラリーと同じ）。ファイルを直接開いたとき（file://）は付けない（付けると作品のファイルを読めない）。
 - **確かめたこと**: Playwright で、サンプルが動くこと、作品から IndexedDB を開くと SecurityError になること。読み込みで無限ループする作品は、sandbox の iframe が別プロセスで動くブラウザなら親が止まらず、見張りがスキップした。同じオリジンのままだと親ごと固まった。sandbox の iframe を別プロセスにしない設定のブラウザ（テストの headless Chromium のふだんの設定）では、sandbox を付けても固まる。
+- **提出のときの起動テスト**（taka01）: 提出のワークフローに、書き込みの権限もトークンもない `launch` ジョブを足した。提出された game.js を取り出し（`GG_STAGE=extract`、実行はしない）、ヘッドレスの Chrome で文化祭と同じ形で動かす（`scripts/launch-test.mjs`、`playwright-core` とランナーの Chrome）。8 秒以上返事がなければ「固まった」として提出を止め、起動できない（エンジンの 400）ときも止める。遊んでいる途中のエラーと、テストできなかったときは注意。結果の JSON だけを PR を作るジョブ（`GG_LAUNCH_RESULT`）に渡す。
