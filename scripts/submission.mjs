@@ -35,6 +35,7 @@ const defaultBranch = event.repository.default_branch;
 const relayUrl = (process.env.GG_RELAY_URL || "").trim();
 const relaySecret = process.env.GG_RELAY_SECRET || "";
 const TICKET_RE = /^t[0-9a-z]{6,20}$/;
+const PR_URL_RE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/;
 // 起動テストの結果（別のジョブから。なければ空）
 const launchResult = (process.env.GG_LAUNCH_RESULT || "").trim();
 // 起動テストで止まった PR に付けるラベル（マージしない印）
@@ -248,8 +249,8 @@ function readLaunchTest() {
 
 /** 起動テストの結果を、PR・Issue・中継に知らせる（PR を作ったあと。GG_STAGE=launch-report） */
 async function launchReport() {
-  const ticket = event.inputs?.ticket;
-  if (ticket && TICKET_RE.test(ticket)) {
+  const ticket = TICKET_RE.test(event.inputs?.ticket ?? "") ? event.inputs.ticket : "";
+  if (ticket) {
     await api("DELETE", `/repos/${repo}/git/refs/heads/inbox/${ticket}`).catch((err) =>
       console.warn(`inbox/${ticket} を消せませんでした`, err.message),
     );
@@ -262,7 +263,7 @@ async function launchReport() {
   }
   const t = readLaunchTest();
   const prUrl = (process.env.GG_PR_URL || "").trim();
-  const prNumber = /\/pull\/(\d+)$/.exec(prUrl)?.[1];
+  const prNumber = PR_URL_RE.exec(prUrl)?.[1];
   const body = [
     t.failed
       ? "❌ **起動テストで止まりました。マージしないでください。**"
@@ -297,22 +298,14 @@ async function launchReport() {
         : "✅ 起動テスト（ゲームを実際に動かすチェック）も通りました。",
     );
   }
-  if (ticket && TICKET_RE.test(ticket) && relayUrl) {
-    const res = await fetch(relayUrl, {
-      method: "POST",
-      headers: { "content-type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "launch",
-        secret: relaySecret,
-        ticket,
-        state: t.state,
-        // 生徒の画面にも出るので、止めた理由と注意だけ
-        message: t.lines.length ? ["起動テスト:", ...t.lines].join("\n") : "",
-      }),
+  if (ticket) {
+    await relayPost({
+      action: "launch",
+      ticket,
+      state: t.state,
+      // 生徒の画面にも出るので、止めた理由と注意だけ
+      message: t.lines.length ? ["起動テスト:", ...t.lines].join("\n") : "",
     });
-    const data = await res.json().catch(() => null);
-    if (!data?.ok)
-      throw new Error(`中継に起動テストの結果を知らせられませんでした: ${JSON.stringify(data)}`);
   }
 }
 
@@ -321,9 +314,7 @@ function setOutput(result) {
   const file = process.env.GITHUB_OUTPUT;
   if (!file || !result) return;
   const state = ["ok", "same", "ng", "error"].includes(result.state) ? result.state : "error";
-  const pr = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(result.prUrl ?? "")
-    ? result.prUrl
-    : "";
+  const pr = PR_URL_RE.test(result.prUrl ?? "") ? result.prUrl : "";
   writeFileSync(file, `state=${state}\npr=${pr}\n`, { flag: "a" });
 }
 
@@ -547,25 +538,29 @@ function relayMessage(result) {
   return result.warnings.join("\n");
 }
 
-async function report(ticket, result) {
+/** 中継（Apps Script）に知らせる。GG_RELAY_URL がなければログだけ */
+async function relayPost(body) {
   if (!relayUrl) {
-    console.log("GG_RELAY_URL がないので、結果を中継に知らせません:", result);
+    console.log("GG_RELAY_URL がないので、中継に知らせません:", body);
     return;
   }
   const res = await fetch(relayUrl, {
     method: "POST",
     headers: { "content-type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({
-      action: "report",
-      secret: relaySecret,
-      ticket,
-      state: result.state,
-      message: result.message ?? relayMessage(result),
-      prUrl: result.prUrl ?? "",
-    }),
+    body: JSON.stringify({ ...body, secret: relaySecret }),
   });
   const data = await res.json().catch(() => null);
-  if (!data?.ok) throw new Error(`中継に結果を知らせられませんでした: ${JSON.stringify(data)}`);
+  if (!data?.ok) throw new Error(`中継に知らせられませんでした: ${JSON.stringify(data)}`);
+}
+
+function report(ticket, result) {
+  return relayPost({
+    action: "report",
+    ticket,
+    state: result.state,
+    message: result.message ?? relayMessage(result),
+    prUrl: result.prUrl ?? "",
+  });
 }
 
 function issueComment(number, text) {
@@ -682,21 +677,26 @@ async function fromRelay(inputs, mainSha) {
   }
   if (mode !== "submit") throw new Error(`知らない mode です: ${mode}`);
 
-  // 中継が inbox/<受付番号> ブランチに置いた submission.json を読む
-  // （起動テストのジョブも同じものを読むので、ブランチは最後の report ジョブで消す）
-  const inbox = `inbox/${ticket}`;
-  git("fetch", "--depth=1", "origin", `refs/heads/${inbox}`);
+  return submitWork({
+    memberId: member,
+    formGameId: game,
+    files: [{ name: "game.js", data: new TextEncoder().encode(readInbox(inputs)) }],
+    origin: { kind: "studio", ticket },
+    mainSha,
+  });
+}
+
+/**
+ * 中継が inbox/<受付番号> ブランチに置いた submission.json の game.js を読む
+ * （起動テストのジョブも同じものを読むので、ブランチは最後の report ジョブで消す）
+ */
+function readInbox({ ticket, member, game }) {
+  git("fetch", "--depth=1", "origin", `refs/heads/inbox/${ticket}`);
   const payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
   if (payload.memberId !== member || payload.gameId !== game || typeof payload.code !== "string") {
     throw new Error("受け付けた中身と入力が合いません");
   }
-  return submitWork({
-    memberId: member,
-    formGameId: game,
-    files: [{ name: "game.js", data: new TextEncoder().encode(payload.code) }],
-    origin: { kind: "studio", ticket },
-    mainSha,
-  });
+  return payload.code;
 }
 
 /**
@@ -706,11 +706,9 @@ async function fromRelay(inputs, mainSha) {
 async function extract(outFile) {
   let code = null;
   if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
-    const { mode, ticket, member, game } = event.inputs ?? {};
-    if (mode !== "submit" || !TICKET_RE.test(ticket ?? "")) return;
-    git("fetch", "--depth=1", "origin", `refs/heads/inbox/${ticket}`);
-    const payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
-    if (payload.memberId === member && payload.gameId === game) code = payload.code;
+    const inputs = event.inputs ?? {};
+    if (inputs.mode !== "submit" || !TICKET_RE.test(inputs.ticket ?? "")) return;
+    code = readInbox(inputs);
   } else {
     const fields = parseForm(event.issue?.body ?? "");
     const dl = await downloadZip(fields["ZIPファイル"] ?? "");

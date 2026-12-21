@@ -3021,16 +3021,17 @@ function renderSubmitResult() {
   }
 }
 
-/** 承認（PR のマージ）を確かめる。同じ提出は10分に1回まで */
+/** 承認（PR のマージ）を確かめた時刻。受付番号ごと、このタブの中だけ */
+const mergedCheckedAt = new Map();
+
+/** 承認（PR のマージ）を確かめる。同じ提出は10分に1回まで。マージされていたら残す */
 async function checkMerged(key, s) {
-  if (!s.prUrl || Date.now() - (s.mergedCheckedAt ?? 0) < 10 * 60 * 1000) return;
-  s.mergedCheckedAt = Date.now();
-  const merged = await isMerged(s.prUrl);
+  if (!s.prUrl || Date.now() - (mergedCheckedAt.get(s.ticket) ?? 0) < 10 * 60 * 1000) return;
+  mergedCheckedAt.set(s.ticket, Date.now());
+  if ((await isMerged(s.prUrl)) !== true) return;
   const p = key === draft.key ? draft : projects.find((o) => o.key === key);
-  if (!p?.lastSubmit || p.lastSubmit.ticket !== s.ticket) return;
-  await updateProject(key, {
-    lastSubmit: { ...p.lastSubmit, mergedCheckedAt: s.mergedCheckedAt, merged: merged === true },
-  });
+  if (p?.lastSubmit?.ticket !== s.ticket) return;
+  await updateProject(key, { lastSubmit: { ...p.lastSubmit, merged: true } });
 }
 
 /** 結果を待って、作品に残す。移動が済んだら、提出したIDも新しいIDにする */
@@ -3066,8 +3067,8 @@ async function waitAndRecord(projectKey, last) {
 /** 開いた作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
 function resumeWaiting(p) {
   const s = p.lastSubmit;
-  const unfinished = isPending(s?.state) || (s?.kind === "submit" && submitStage(s) === "checking");
-  if (!oneClickEnabled() || !p.key || !s || !unfinished) return;
+  const stage = submitStage(s); // 移動も、結果待ちなら submitting になる
+  if (!oneClickEnabled() || !p.key || (stage !== "submitting" && stage !== "checking")) return;
   if (Date.now() - (s.at ?? 0) > 24 * 3600 * 1000) return;
   waitAndRecord(p.key, s).catch(() => {});
 }
