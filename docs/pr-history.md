@@ -190,3 +190,8 @@
 
 - **提案**（taka01）: AI に渡す GG.defineGame の項目を、AI が変えないものと変えてよいものに分けて並べる。
 - **変えたこと**: 説明書の「game.js の形」を「ここから変えない（api・gameId・author）」「ここから変えてよい（title・slug・howToPlay・timeLimit・background）」のコメントで分けた。title と slug は「頼まれたときだけ変える」と書く。お手本3本も同じ並びに。制作ページが項目を足すときも同じ並び（api・gameId・ver・author → title・slug）の位置に入れる。
+
+### #49 お手本・サンプルの作品ID を今の形にする
+
+- **指摘**（taka01）: 説明書のお手本の `gameId` が `"apple-catch"` のままで、制作ページが作るランダムな形と合っていない。
+- **変えたこと**: サンプル3本の `gameId` を制作ページと同じ形（例 `ee7qz2nt`）に。フォルダ名と `slug` はそのまま。サンプルの ID は使われていない（ギャラリー・文化祭はフォルダで読む）。サンプルの ID の形と `slug` = フォルダ名を `npm test` で確かめる。

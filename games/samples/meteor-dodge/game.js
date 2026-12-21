@@ -1,7 +1,7 @@
 // サンプル: いん石よけ（避けるゲーム）
 GG.defineGame({
   api: 1,
-  gameId: "meteor-dodge",
+  gameId: "jv69h9c2",
   author: "sample",
 
   title: "いん石よけ",
