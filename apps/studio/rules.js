@@ -129,6 +129,9 @@ export function workFolderName(id, slug) {
  * 値に undefined を渡した項目はさわらない。メモ（#GG-NOTES）の中は書き換えない。
  * gameId を書くとき、前の形の id: の行があれば gameId: に名前を変える。
  */
+/** GG.defineGame の作品の情報の並び（変えない項目 → 変えてよい項目）。足すときの位置に使う */
+const META_ORDER = ["api", "gameId", "ver", "author", "title", "slug"];
+
 export function setMetaFields(code, fields) {
   code = String(code ?? "");
   const notes = NOTES_RE.exec(code);
@@ -136,7 +139,6 @@ export function setMetaFields(code, fields) {
     notes && notes.index === code.search(/\S/) ? code.slice(0, notes.index + notes[0].length) : "";
   const parts = metaPart(code.slice(head.length));
   let rest = parts.meta;
-  let after = -1; // 足した行の終わり（続けて足すときは、その下に並べる）
   if (fields.gameId !== undefined && !/\bgameId\s*:/.test(rest))
     rest = rest.replace(/(^|[\s{,])id(\s*:\s*["'`])/, "$1gameId$2");
   for (const [key, value] of Object.entries(fields)) {
@@ -150,21 +152,20 @@ export function setMetaFields(code, fields) {
       rest = rest.replace(re, (_m, pre) => pre + literal);
       continue;
     }
-    // ない項目は、title・gameId・slug・ver のうち最後にある行の下（なければ api の行の下、GG.defineGame({ の直後）に足す
+    // ない項目は、説明書の並び（api・gameId・ver・author → title・slug）で前に来る行の下に足す。
+    // 前の行が1つもなければ GG.defineGame({ の直後
     const metaLine = (k) =>
-      k === "ver"
-        ? /\bver\s*:\s*\d+\s*,[^\n]*\n/.exec(rest)
+      ["ver", "api"].includes(k)
+        ? new RegExp(`\\b${k}\\s*:\\s*\\d+\\s*,[^\\n]*\\n`).exec(rest)
         : new RegExp(`\\b${k}\\s*:\\s*(["'\`])(?:\\\\.|(?!\\1).)*\\1\\s*,[^\\n]*\\n`).exec(rest);
+    const before = META_ORDER.slice(0, META_ORDER.indexOf(key)).reverse();
     const anchor =
-      ["ver", "slug", "gameId", "title"].map(metaLine).find(Boolean) ??
-      /\bapi\s*:\s*\d+\s*,[^\n]*\n/.exec(rest) ??
-      /GG\s*\.\s*defineGame\s*\(\s*\{[^\n]*\n/.exec(rest);
-    const at = after >= 0 ? after : anchor ? anchor.index + anchor[0].length : -1;
+      before.map(metaLine).find(Boolean) ?? /GG\s*\.\s*defineGame\s*\(\s*\{[^\n]*\n/.exec(rest);
+    const at = anchor ? anchor.index + anchor[0].length : -1;
     if (at < 0) continue;
     const indent = /^[ \t]*/.exec(rest.slice(at))[0] || "  ";
     const line = `${indent}${key}: ${literal},\n`;
     rest = rest.slice(0, at) + line + rest.slice(at);
-    after = at + line.length;
   }
   return head + rest + parts.body;
 }

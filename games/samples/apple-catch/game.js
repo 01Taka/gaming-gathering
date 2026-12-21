@@ -6,10 +6,11 @@
 // サンプル: りんごキャッチ（集めるゲーム）
 GG.defineGame({
   api: 1,
-  title: "りんごキャッチ",
   gameId: "apple-catch",
-  slug: "apple-catch",
   author: "sample",
+
+  title: "りんごキャッチ",
+  slug: "apple-catch",
   howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
   timeLimit: 30,
   background: "#87ceeb",

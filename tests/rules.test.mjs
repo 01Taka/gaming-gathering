@@ -51,7 +51,7 @@ assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p");
 assert.equal(workFolderName("flappy-bird", "flappy-bird"), "flappy-bird");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
-// コードへの書き戻し: あれば書き換え、なければ title の下に足す。メモの中はさわらない
+// コードへの書き戻し: あれば書き換え、なければ説明書の並び（api・gameId・ver・author → title・slug）に足す。メモの中はさわらない
 const code = `/* #GG-NOTES
 変更点:
 - id: "memo" ver: 9 はメモなので変えない
@@ -73,8 +73,12 @@ assert.deepEqual(readMeta(filled), {
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
 assert.ok(
-  filled.includes('title: "ねこと魚",\n  gameId: "k7q2xm4p",\n  slug: "cat-fish",\n  ver: 3,\n'),
+  filled.includes(
+    'api: 1,\n  gameId: "k7q2xm4p",\n  ver: 3,\n  title: "ねこと魚",\n  slug: "cat-fish",\n  author:',
+  ),
 );
+// 足す順番が違っても同じ並びになる
+assert.equal(setMetaFields(code, { slug: "cat-fish", ver: 3, gameId: "k7q2xm4p" }), filled);
 const again = setMetaFields(filled, {
   gameId: "zzzzzzzz",
   title: 'a "b"',
@@ -90,7 +94,7 @@ assert.deepEqual(readMeta(again), {
 });
 // 書き戻しを2回しても同じ
 assert.equal(setMetaFields(filled, { gameId: "k7q2xm4p", slug: "cat-fish", ver: 3 }), filled);
-// title がないときは api の下に足す
+// api しかないときは api の下に足す
 assert.ok(
   setMetaFields("GG.defineGame({\n  api: 1,\n  setup(g) {},\n});", { gameId: "k7q2xm4p" }).includes(
     'api: 1,\n  gameId: "k7q2xm4p",\n',
