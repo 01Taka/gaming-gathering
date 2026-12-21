@@ -200,4 +200,4 @@
 ### #50 ライセンスを決める（エンジンも作品も MIT）
 
 - **決めたこと**（taka01）: エンジン・制作ページも生徒の作品も MIT。素材ライブラリは CC0 のまま。
-- **変えたこと**: LICENSE の著作権者を「Gaming Gathering contributors」にし、テンプレート作者の行も残した。README と decisions にライセンスの章。制作ページの提出欄・提出の確認画面と Issue フォームに「MIT で公開されます」と書いた。open-issues から外した。
+- **変えたこと**: LICENSE の著作権者を「Gaming Gathering contributors」にした（テンプレートの作者は taka01 本人なので、別の行は要らない）。README と decisions にライセンスの章。制作ページの提出欄・提出の確認画面と Issue フォームに「MIT で公開されます」と書いた。open-issues から外した。
