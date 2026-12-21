@@ -2,46 +2,57 @@
 // 使い方は同じフォルダの README.md を見てください。
 
 const SHEET_INBOX = "受信";
-const SHEET_SUMMARY = "要望の集計";
+const SHEET_SUMMARY = "要望の一覧";
+const OLD_SUMMARY = "要望の集計"; // 前の版の名前（setup で名前を変える）
 // 列は見出しの名前で探す。部員が列を並べ替えたり隠したりしても動く（見出しの文字だけは変えない）。
-// 新しく作るシートはこの順。前からのシートでは、ない見出しを setup が右はしに足す（今の並びはそのまま）。
+// setup はこの順に並べ直す（知らない列は右へ）。左から「何を作るか → なぜ → どの作品か → 元の文」の順
 const HEADERS = [
   "受信日時",
   "状態", // 部員が選ぶ: 未対応 / 対応中 / 対応済み / 見送り
   "種類", // 改善案 / できない
-  "タイトル",
-  "やりたいこと", // 本文から取り出す（改善案・できない の両方）
-  "妥協した点", // 改善案だけ
-  "作れない理由", // できない だけ
-  "ほしい機能", // 集計に使う
+  "ほしい機能", // あれば楽になる API の案
+  "妥協した点・作れない理由", // 改善案なら妥協した点、できない なら作れない理由
+  "やりたいこと", // 生徒が作りたかったこと
   "使い方の例", // できない だけ
   "対応メモ", // 部員が自由に書く
-  "本文", // AI が書いたそのまま（取り出しに失敗したときの元）
+  "タイトル",
   "作品ID",
   "メンバーID",
   "ver",
   "エンジン", // 送ったときのエンジンのバージョン（「できない」が今もできないかを見分ける）
+  "本文", // AI が書いたそのまま（取り出しに失敗したときの元）
   "目印", // 二重送信を見分ける
-  "要望の目印",
 ];
+// 前の版にあって、今は使わない列（setup で中身ごと消す）
+const DROPPED_HEADERS = ["要望の目印"];
 // 文字のまま入れる列（目印などが数や日付に変わると、重複の確認が効かなくなる）
-const TEXT_HEADERS = ["目印", "作品ID", "メンバーID", "ver", "要望の目印", "エンジン"];
+const TEXT_HEADERS = ["目印", "作品ID", "メンバーID", "ver", "エンジン"];
 const STATES = ["未対応", "対応中", "対応済み", "見送り"];
 // 本文の中の見出し（「やりたいこと: …」など）と、入れる列
 const FIELDS = [
   ["やりたいこと", "やりたいこと"],
-  ["妥協した点", "妥協した点"],
-  ["作れない理由", "作れない理由"],
+  ["妥協した点", "妥協した点・作れない理由"],
+  ["作れない理由", "妥協した点・作れない理由"],
   ["ほしい機能", "ほしい機能"],
   ["使い方の例", "使い方の例"],
 ];
 const MAX_ITEMS = 20;
 const MAX_TEXT = 4000;
 
-/** 最初に1回だけ手で実行する（列を足した版に更新したときも1回）: シートと見出し・集計の式を作る */
+/** 最初に1回だけ手で実行する（列を変えた版に更新したときも1回）: シートと見出し・一覧の式を作る */
 function setup() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   const inbox = book.getSheetByName(SHEET_INBOX) || book.insertSheet(SHEET_INBOX);
+  // 前の版の列を消し、足りない列を足してから、決まった順に並べ直す
+  for (const name of DROPPED_HEADERS) {
+    const at = headerRow(inbox).indexOf(name);
+    if (at >= 0) inbox.deleteColumn(at + 1);
+  }
+  ensureHeaders(inbox);
+  HEADERS.forEach((name, i) => {
+    const at = headerRow(inbox).indexOf(name) + 1;
+    if (at !== i + 1) inbox.moveColumns(inbox.getRange(1, at, 1, 1), i + 1);
+  });
   const cols = ensureHeaders(inbox);
   inbox.getRange(1, 1, 1, inbox.getLastColumn()).setFontWeight("bold");
   inbox.setFrozenRows(1);
@@ -51,9 +62,9 @@ function setup() {
   inbox
     .getRange(2, cols["状態"], rows - 1, 1)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATES, true).build());
-  // 前の版で状態が空のまま入った行は 未対応 にそろえる
   const last = inbox.getLastRow();
   if (last > 1) {
+    // 前の版で状態が空のまま入った行は 未対応 にそろえる
     const range = inbox.getRange(2, cols["状態"], last - 1, 1);
     range.setValues(range.getValues().map((r) => [r[0] === "" ? "未対応" : r[0]]));
     // 前の版で入った行は、本文から「やりたいこと」などを取り出して埋める（空の欄だけ）
@@ -66,13 +77,38 @@ function setup() {
       );
     }
   }
-  const summary = book.getSheetByName(SHEET_SUMMARY) || book.insertSheet(SHEET_SUMMARY);
-  // 列を名前で指すので、受信の列を並べ替えても集計は合ったまま（シートが参照を付け替える）
+  const summary =
+    book.getSheetByName(SHEET_SUMMARY) ||
+    (book.getSheetByName(OLD_SUMMARY) && book.getSheetByName(OLD_SUMMARY).setName(SHEET_SUMMARY)) ||
+    book.insertSheet(SHEET_SUMMARY);
+  summary.clear();
+  // 対応が済んでいない要望を、新しい順に。列を範囲で指すので、受信の列を並べ替えても合ったまま
   const col = (name) => `${SHEET_INBOX}!${letter(cols[name])}2:${letter(cols[name])}`;
-  summary.getRange("A1").setFormula(
-    // 対応済み・見送りにしたものは数えない
-    `=QUERY({${col("ほしい機能")}, ${col("目印")}, ${col("受信日時")}, ${col("状態")}}, "select Col1, count(Col2), max(Col3) where Col1 <> '' and (Col4 is null or Col4 = '未対応' or Col4 = '対応中') group by Col1 order by count(Col2) desc label Col1 'ほしい機能', count(Col2) '件数', max(Col3) '最後に届いた日時'", 0)`,
-  );
+  const pick = [
+    "ほしい機能",
+    "妥協した点・作れない理由",
+    "やりたいこと",
+    "種類",
+    "状態",
+    "タイトル",
+    "受信日時",
+  ];
+  const labels = pick.map((name, i) => `Col${i + 1} '${name}'`).join(", ");
+  const at = (name) => `Col${pick.indexOf(name) + 1}`;
+  summary
+    .getRange("A1")
+    .setFormula(
+      `=QUERY({${pick.map(col).join(", ")}}, "select ${pick.map(at).join(", ")} where ${at("受信日時")} is not null and (${at("状態")} is null or ${at("状態")} = '未対応' or ${at("状態")} = '対応中') order by ${at("受信日時")} desc label ${labels}", 0)`,
+    );
+  summary.setFrozenRows(1);
+}
+
+function headerRow(sheet) {
+  const width = Math.max(sheet.getLastColumn(), 1);
+  return sheet
+    .getRange(1, 1, 1, width)
+    .getValues()[0]
+    .map((v) => String(v).trim());
 }
 
 /** 1行目の見出しを読み、ない見出しを右はしに足す。見出し → 列番号（1から） */
@@ -180,10 +216,9 @@ function doPost(e) {
         ver: clean(it.ver, 10),
         エンジン: clean(it.engine, 20),
         目印: fp,
-        要望の目印: clean(it.wantedFp, 64),
       };
       for (const [name, column] of FIELDS) {
-        if (column !== "ほしい機能") values[column] = clean(parts[name], 1000);
+        if (column !== "ほしい機能" && parts[name]) values[column] = clean(parts[name], 1000);
       }
       const row = new Array(width).fill("");
       for (const name of Object.keys(values)) row[cols[name] - 1] = values[name];
