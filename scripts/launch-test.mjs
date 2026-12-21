@@ -22,7 +22,9 @@ const HANG_MS = 8000;
 const READY_MS = 20000;
 // 遊ぶ時間の上限（timeLimit が長くても、ここで打ち切る）
 const MAX_PLAY_SEC = 100;
-// タイトル（文化祭では6秒で始まる）・カウントダウン・結果画面の分
+// ゲームの時間を何倍の速さで進めるか（テストを短くするため）
+const SPEED = 2;
+// タイトル（文化祭では6秒で始まる）・カウントダウン・結果画面の分（ゲームの時間で）
 const EXTRA_SEC = 15;
 // 押すボタン（code と、Phaser が見る keyCode）
 const KEYS = [
@@ -76,7 +78,7 @@ function makePages(dir, code) {
     `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}#gg-root{width:100vw;height:100vh}</style>
 <div id="gg-root"></div>
 <script src="gg-engine.js"></script>
-<script>GG.config({ mode: "festival", player: 1 });</script>
+<script>GG.config({ mode: "festival", player: 1, speed: ${SPEED} });</script>
 <script src="assets.js"></script>
 <script src="game.js"></script>
 <script>GG.boot();</script>`,
@@ -223,7 +225,7 @@ async function run(browser, dir, timeLimit) {
   }
 
   // 2) 遊ぶ: ボタンを適当に押しながら、終わる（結果が出る）まで
-  const playUntil = Date.now() + (Math.min(timeLimit, MAX_PLAY_SEC) + EXTRA_SEC) * 1000;
+  const playUntil = Date.now() + ((Math.min(timeLimit, MAX_PLAY_SEC) + EXTRA_SEC) * 1000) / SPEED;
   let i = 0;
   while (Date.now() < playUntil) {
     const f = frame();

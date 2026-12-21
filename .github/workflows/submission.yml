@@ -37,7 +37,8 @@ concurrency:
 
 jobs:
   # 起動テスト: 提出された game.js を本物のブラウザ（ヘッドレスの Chrome）で動かし、無限ループで固まらないかを見る。
-  # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON だけを次のジョブに渡す）
+  # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON だけを report ジョブに渡す）。
+  # 生徒を待たせないよう、submit ジョブ（PR を作る）とは並べて動かす
   launch:
     if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]')
     runs-on: ubuntu-latest
@@ -63,7 +64,7 @@ jobs:
         env:
           GG_STAGE: extract
           GG_EXTRACT_TO: ${{ runner.temp }}/game.js
-      - name: ブラウザで動かす
+      - name: ブラウザで動かす（倍速）
         id: test
         run: |
           if [ -f "$RUNNER_TEMP/game.js" ]; then
@@ -75,10 +76,11 @@ jobs:
           echo "result=$result" >> "$GITHUB_OUTPUT"
 
   submit:
-    needs: launch
-    # 起動テストが失敗・とばされても、チェックの本番は動かす（結果がなければ注意として伝える）
-    if: always() && (github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]'))
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]')
     runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      pr: ${{ steps.check.outputs.pr }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,13 +89,35 @@ jobs:
         with:
           node-version: 22
       # Issue の本文と入力は生徒が書いたものなので、コマンドには埋め込まずスクリプトがファイルから読む。
-      # 作品の game.js も実行はしない（文法のチェックだけ）。
+      # 作品の game.js もここでは実行しない（文法のチェックだけ。動かすのは launch ジョブ）。
       - name: 作品をチェックしてPRを作る
+        id: check
         run: node scripts/submission.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # ワンクリック提出の中継（Apps Script）。結果を知らせる先。設定すると Issue からの上書きを断る
           GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
           GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
-          # 起動テストの結果（JSON）。固まった・起動できないときは提出を止める
+
+  # 起動テストの結果を、PR（固まったらラベル）・Issue・中継に知らせる。中継の inbox ブランチもここで消す
+  report:
+    needs: [launch, submit]
+    if: always() && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 起動テストの結果を知らせる
+        run: node scripts/submission.mjs
+        env:
+          GG_STAGE: launch-report
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
+          GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
           GG_LAUNCH_RESULT: ${{ needs.launch.outputs.result }}
+          GG_SUBMIT_STATE: ${{ needs.submit.outputs.state }}
+          GG_PR_URL: ${{ needs.submit.outputs.pr }}

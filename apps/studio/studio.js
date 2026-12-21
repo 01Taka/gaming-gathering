@@ -31,11 +31,13 @@ import { makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
+  isMerged,
   isPending,
   newWorkKey,
   oneClickEnabled,
   sendMove,
   sendSubmit,
+  submitStage,
   waitResult,
   WORK_KEY_RE,
 } from "./submit.js";
@@ -70,7 +72,7 @@ let draft = {
   // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
   submitKey: "",
   submittedAs: null, // { memberId, gameId }
-  lastSubmit: null, // { kind: "submit" | "move", ticket, state, message, prUrl, at, from?, to? }
+  lastSubmit: null, // { kind: "submit" | "move", ticket, state, launch?, merged?, message, prUrl, at, from?, to? }
   studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
   memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
 };
@@ -2921,6 +2923,14 @@ async function withPassphrase(send, body) {
   return { ok: false, code: "passphrase", message: "合言葉が違います。部員に確かめてください。" };
 }
 
+// 提出の段階の名前（submit.js の submitStage）
+const STAGES = [
+  ["submitting", "提出中"],
+  ["checking", "自動チェック中"],
+  ["waiting", "提出完了（承認待ち）"],
+  ["approved", "承認済み"],
+];
+
 /** 「🚀 提出する」の下に、最後の提出・移動の結果を出す */
 function renderSubmitResult() {
   const box = $("oneclick-result");
@@ -2929,37 +2939,73 @@ function renderSubmitResult() {
   box.className = "submit-result";
   box.hidden = !s || !oneClickEnabled();
   if (box.hidden) return;
-  const lead = document.createElement("p");
-  const what = s.kind === "move" ? "作品の移動" : "提出";
   const when = new Date(s.at).toLocaleString("ja-JP", {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-  if (isPending(s.state)) {
-    lead.textContent = s.timeout
-      ? `⏳ ${what}の結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
-      : `⏳ ${what}を受け付けました。自動でチェックしています（1〜3分）…`;
-  } else if (s.state === "ok") {
-    box.classList.add("ok");
-    lead.textContent =
-      s.kind === "move"
-        ? `✅ 作品を ${s.to} に移しました（${when}）。先輩が確かめてから、ギャラリーの作者の表示が変わります。`
-        : `✅ 提出できました（${when}）。先輩が遊んで確かめてから、ギャラリーに載ります。`;
-  } else if (s.state === "same") {
-    lead.textContent =
-      s.kind === "move"
-        ? `✅ 作品を ${s.to} に移しました（${when}）。`
-        : `ℹ️ 前に提出したものと同じ内容なので、変わりはありません（${when}）。`;
-  } else if (s.state === "ng") {
-    box.classList.add("ng");
-    lead.textContent = `❌ ${what}できませんでした（${when}）。直してから、もう一度押してください。`;
+  const lead = document.createElement("p");
+  if (s.kind === "move") {
+    // 作品の移動は今までどおり（起動テストはない）
+    if (isPending(s.state)) {
+      lead.textContent = s.timeout
+        ? `⏳ 作品の移動の結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
+        : "⏳ 作品の移動を受け付けました。自動でチェックしています（1〜3分）…";
+    } else if (s.state === "ok" || s.state === "same") {
+      box.classList.add("ok");
+      lead.textContent = `✅ 作品を ${s.to} に移しました（${when}）。先輩が確かめてから、ギャラリーの作者の表示が変わります。`;
+    } else {
+      box.classList.add("ng");
+      lead.textContent = `❌ 作品の移動ができませんでした（${when}）。`;
+    }
+    box.append(lead);
   } else {
-    box.classList.add("ng");
-    lead.textContent = `⚠️ ${what}できませんでした（${when}）。`;
+    const stage = submitStage(s);
+    // 段階の表示: 提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み（失敗したら 提出失敗）
+    const steps = document.createElement("ol");
+    steps.className = "submit-steps";
+    const at = STAGES.findIndex(([id]) => id === stage);
+    STAGES.forEach(([id, label], i) => {
+      const li = document.createElement("li");
+      li.textContent = label;
+      if (stage !== "failed") {
+        if (i < at) li.className = "done";
+        if (i === at) li.className = "now";
+      }
+      steps.append(li);
+    });
+    if (stage === "failed") {
+      const li = document.createElement("li");
+      li.className = "failed";
+      li.textContent = "提出失敗";
+      steps.append(li);
+    }
+    box.append(steps);
+    if (stage === "submitting") {
+      lead.textContent = s.timeout
+        ? `⏳ 提出の結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
+        : "⏳ 提出を受け付けました。形と文法をチェックしています（1分くらい）…";
+    } else if (stage === "checking") {
+      lead.textContent = s.timeout
+        ? `⏳ 自動チェックの結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
+        : "⏳ 自動チェック中です。ゲームを実際に動かして、固まらないか確かめています（1〜2分）…";
+    } else if (stage === "waiting") {
+      box.classList.add("ok");
+      lead.textContent =
+        s.state === "same"
+          ? `ℹ️ 前に提出したものと同じ内容なので、変わりはありません（${when}）。先輩の承認を待っています。`
+          : `✅ 提出できました（${when}）。先輩が遊んで確かめて承認すると、ギャラリーに載ります。`;
+      checkMerged(draft.key, s);
+    } else if (stage === "approved") {
+      box.classList.add("ok");
+      lead.textContent = `🎉 承認されました。ギャラリーに載ります（提出 ${when}）。`;
+    } else {
+      box.classList.add("ng");
+      lead.textContent = `❌ 提出できませんでした（${when}）。直してから、もう一度押してください。`;
+    }
+    box.append(lead);
   }
-  box.append(lead);
   if (s.message) {
     const pre = document.createElement("pre");
     pre.textContent = s.message;
@@ -2975,21 +3021,37 @@ function renderSubmitResult() {
   }
 }
 
+/** 承認（PR のマージ）を確かめる。同じ提出は10分に1回まで */
+async function checkMerged(key, s) {
+  if (!s.prUrl || Date.now() - (s.mergedCheckedAt ?? 0) < 10 * 60 * 1000) return;
+  s.mergedCheckedAt = Date.now();
+  const merged = await isMerged(s.prUrl);
+  const p = key === draft.key ? draft : projects.find((o) => o.key === key);
+  if (!p?.lastSubmit || p.lastSubmit.ticket !== s.ticket) return;
+  await updateProject(key, {
+    lastSubmit: { ...p.lastSubmit, mergedCheckedAt: s.mergedCheckedAt, merged: merged === true },
+  });
+}
+
 /** 結果を待って、作品に残す。移動が済んだら、提出したIDも新しいIDにする */
 async function waitAndRecord(projectKey, last) {
   if (waiting.has(last.ticket)) return null;
   waiting.add(last.ticket);
   try {
-    const r = await waitResult(last.ticket);
-    const next = r.ok
-      ? {
-          ...last,
-          state: r.state,
-          message: r.message || "",
-          prUrl: r.prUrl || "",
-          timeout: Boolean(r.timeout),
-        }
-      : { ...last, state: "error", message: r.message || "" };
+    const merge = (r) => ({
+      ...last,
+      state: r.state,
+      // 起動テストの結果（"" はまだ。前の中継は返さない）
+      launch: typeof r.launch === "string" ? r.launch : undefined,
+      message: r.message || "",
+      prUrl: r.prUrl || "",
+      timeout: Boolean(r.timeout),
+    });
+    const r = await waitResult(last.ticket, {
+      // PR ができたら「自動チェック中」にする
+      onUpdate: (mid) => updateProject(projectKey, { lastSubmit: merge(mid) }).catch(() => {}),
+    });
+    const next = r.ok ? merge(r) : { ...last, state: "error", message: r.message || "" };
     const fields = { lastSubmit: next };
     if (last.kind === "move" && (next.state === "ok" || next.state === "same")) {
       fields.submittedAs = { memberId: last.to, gameId: last.gameId };
@@ -3004,7 +3066,8 @@ async function waitAndRecord(projectKey, last) {
 /** 開いた作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
 function resumeWaiting(p) {
   const s = p.lastSubmit;
-  if (!oneClickEnabled() || !p.key || !s || !isPending(s.state)) return;
+  const unfinished = isPending(s?.state) || (s?.kind === "submit" && submitStage(s) === "checking");
+  if (!oneClickEnabled() || !p.key || !s || !unfinished) return;
   if (Date.now() - (s.at ?? 0) > 24 * 3600 * 1000) return;
   waitAndRecord(p.key, s).catch(() => {});
 }

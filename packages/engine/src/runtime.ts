@@ -9,6 +9,8 @@ export const runtime = {
   skipTitleOnce: false,
   /** 当たり判定と重なり順を表示する（制作ページのスイッチ）。"only" は当たり判定だけを表示 */
   debug: false as boolean | "only",
+  /** ゲームの時間の進む速さ（提出のときの起動テストで倍速にする。ふつうは 1） */
+  speed: 1,
   /** 状態の書き出し用。今動いているシーンが入れる */
   snapshot: null as (() => unknown) | null,
   images: new Map<string, HTMLImageElement>(),
