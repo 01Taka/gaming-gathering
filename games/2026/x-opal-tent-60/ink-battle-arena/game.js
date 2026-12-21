@@ -10,7 +10,7 @@ GG.defineGame({
   title: "インクバトル！",
   id: "ink-battle-arena",
   ver: 2,
-  author: "2026-ivory-snail",
+  author: "x-opal-tent-60",
   howToPlay: "矢印キーで移動！Aでインクを撃って、自分の色で床を塗りつぶそう！",
   timeLimit: 30,
   background: "#eeeeee",
