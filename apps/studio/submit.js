@@ -38,6 +38,25 @@ export function submitStage(s) {
   return s.merged ? "approved" : "waiting";
 }
 
+/** 提出したコードの印（SHA-256 の頭16けた）。まったく同じコードかを比べるだけに使う */
+export async function codeHash(code) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(code ?? "")));
+  return [...new Uint8Array(buf)]
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * 前の提出とまったく同じコードを、同じメンバーID・作品IDでもう一度送ろうとしているか。
+ * 失敗したとき・結果が届かなかったときは、同じコードでも送り直せる（中継や Actions の不調のことがあるので）
+ */
+export function isSameAsLast(s, { memberId, gameId, hash }) {
+  if (!s || s.kind !== "submit" || !s.codeHash || s.codeHash !== hash) return false;
+  if (s.memberId !== memberId || s.gameId !== gameId || s.timeout) return false;
+  return submitStage(s) !== "failed";
+}
+
 async function call(body) {
   let res;
   try {

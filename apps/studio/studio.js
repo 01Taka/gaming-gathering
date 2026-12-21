@@ -31,8 +31,10 @@ import { makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
+  codeHash,
   isMerged,
   isPending,
+  isSameAsLast,
   newWorkKey,
   oneClickEnabled,
   sendMove,
@@ -72,7 +74,7 @@ let draft = {
   // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
   submitKey: "",
   submittedAs: null, // { memberId, gameId }
-  lastSubmit: null, // { kind: "submit" | "move", ticket, state, launch?, merged?, message, prUrl, at, from?, to? }
+  lastSubmit: null, // { kind: "submit" | "move", ticket, state, launch?, merged?, message, prUrl, at, gameId, memberId?, codeHash?, from?, to? }
   studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
   memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
 };
@@ -2982,7 +2984,9 @@ function renderSubmitResult() {
       steps.append(li);
     }
     box.append(steps);
-    if (stage === "submitting") {
+    if (stage === "submitting" && !s.ticket) {
+      lead.textContent = "⏳ 送っています…";
+    } else if (stage === "submitting") {
       lead.textContent = s.timeout
         ? `⏳ 提出の結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
         : "⏳ 提出を受け付けました。形と文法をチェックしています（1分くらい）…";
@@ -3036,7 +3040,7 @@ async function checkMerged(key, s) {
 
 /** 結果を待って、作品に残す。移動が済んだら、提出したIDも新しいIDにする */
 async function waitAndRecord(projectKey, last) {
-  if (waiting.has(last.ticket)) return null;
+  if (!last.ticket || waiting.has(last.ticket)) return null;
   waiting.add(last.ticket);
   try {
     const merge = (r) => ({
@@ -3069,6 +3073,18 @@ function resumeWaiting(p) {
   const s = p.lastSubmit;
   const stage = submitStage(s); // 移動も、結果待ちなら submitting になる
   if (!oneClickEnabled() || !p.key || (stage !== "submitting" && stage !== "checking")) return;
+  if (!s.ticket) {
+    // 送っている途中でページを閉じた: 届いたか分からないので、送り直せるようにする
+    updateProject(p.key, {
+      lastSubmit: {
+        ...s,
+        state: "error",
+        message:
+          "送っている途中でページが閉じられました。もう一度「🚀 提出する」を押してください。",
+      },
+    }).catch(() => {});
+    return;
+  }
   if (Date.now() - (s.at ?? 0) > 24 * 3600 * 1000) return;
   waitAndRecord(p.key, s).catch(() => {});
 }
@@ -3151,6 +3167,13 @@ async function oneClickSubmit() {
   try {
     const meta = readMeta(draft.code);
     const gameId = gameIdOf();
+    const hash = await codeHash(draft.code);
+    if (isSameAsLast(draft.lastSubmit, { memberId: draft.memberId, gameId, hash })) {
+      alert(
+        "前に提出したものと、コードがまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、コードを変えてから押してください。",
+      );
+      return;
+    }
     const as = draft.submittedAs;
     // 前のメンバーIDで提出した作品なら、先に移すか聞く
     if (draft.submitKey && as && as.gameId === gameId && as.memberId !== draft.memberId) {
@@ -3193,7 +3216,17 @@ async function oneClickSubmit() {
 
     // 鍵は送る前に保存する（受け付けのあとにページが閉じても、出し直せるように）
     if (!draft.submitKey) draft.submitKey = newWorkKey();
-    await saveNow();
+    // 押した瞬間から「提出中」を見せる（受付番号はまだない）
+    const sending = {
+      kind: "submit",
+      ticket: "",
+      state: "受付",
+      at: Date.now(),
+      gameId,
+      memberId: draft.memberId,
+      codeHash: hash,
+    };
+    await updateProject(draft.key, { lastSubmit: sending });
     const r = await withPassphrase(sendSubmit, {
       memberId: draft.memberId,
       gameId,
@@ -3203,11 +3236,11 @@ async function oneClickSubmit() {
     });
     if (!r.ok) {
       await updateProject(draft.key, {
-        lastSubmit: { kind: "submit", state: "error", message: r.message, at: Date.now() },
+        lastSubmit: { ...sending, state: "error", message: r.message },
       });
       return;
     }
-    const last = { kind: "submit", ticket: r.ticket, state: "受付", at: Date.now(), gameId };
+    const last = { ...sending, ticket: r.ticket };
     await updateProject(draft.key, {
       submittedAs: { memberId: draft.memberId, gameId },
       lastSubmit: last,
