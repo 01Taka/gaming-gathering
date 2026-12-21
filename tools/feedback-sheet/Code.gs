@@ -9,7 +9,7 @@ const HEADERS = [
   "種類",
   "作品ID",
   "タイトル",
-  "学籍番号",
+  "メンバーID",
   "ver",
   "ほしい機能",
   "本文",
@@ -75,7 +75,8 @@ function doPost(e) {
         it.kind === "request" ? "できない" : "改善案",
         clean(it.gameId, 40),
         clean(it.title, 100),
-        clean(it.studentId, 30),
+        // 学籍番号は受け取らない（このシートは部員みんなが見る）。前の版の制作ページが送ってきても捨てる
+        clean(it.memberId, 40),
         clean(it.ver, 10),
         clean(it.wanted, 500),
         clean(it.text, MAX_TEXT),

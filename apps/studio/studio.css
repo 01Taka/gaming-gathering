@@ -201,6 +201,53 @@ small {
   display: block;
 }
 
+/* ワンクリック提出 */
+.oneclick {
+  margin: 12px 0;
+}
+.oneclick[hidden] {
+  display: none;
+}
+button.big {
+  font-size: 1.15em;
+  padding: 10px 22px;
+}
+.submit-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #f9fafb;
+  line-height: 1.7;
+}
+.submit-result[hidden] {
+  display: none;
+}
+.submit-result.ok {
+  border-color: var(--ok);
+  background: #f1f8f1;
+}
+.submit-result.ng {
+  border-color: var(--danger);
+  background: #fff4f4;
+}
+.submit-result p {
+  margin: 0;
+}
+.submit-result pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.manual-submit > summary {
+  cursor: pointer;
+  color: var(--quiet);
+  margin: 8px 0;
+}
+.manual-submit > summary[hidden] {
+  display: none;
+}
+
 .howto {
   margin: 0;
   padding-left: 1.4em;

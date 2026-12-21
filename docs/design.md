@@ -48,7 +48,8 @@
 | `scripts/assemble-gg.mjs`           | `dist/site` と `dist/festival` を組み立てる                                 |
 | `scripts/submission.mjs`            | 提出 Issue をチェックして PR を作る（Actions 用）                           |
 | `library/`                          | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`） |
-| `tools/feedback-sheet/`             | スプレッドシートに貼る Apps Script（`Code.gs`）と手順                       |
+| `tools/feedback-sheet/`             | 改善案のスプレッドシートに貼る Apps Script（`Code.gs`）と手順               |
+| `tools/submit-relay/`               | ワンクリック提出の中継の Apps Script と手順（管理者だけのスプレッドシート） |
 | `tests/member-id.test.mjs`          | メンバーIDの計算が変わっていないことの確認（`npm test`）                    |
 | `.github/ISSUE_TEMPLATE/`           | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`          |
 
@@ -182,13 +183,13 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - 形が合わない学籍番号も止めない: SHA-256 から `x-単語-単語-2桁`（例 s1234567 → `x-blossom-jay-67`）。
 - ハイフンを含む入力（`/^(?=.*-)[a-z0-9][a-z0-9-]{2,39}$/`）はそのままメンバーIDとして使う（部員が特別に渡すID）。
 - 全角・大文字・前後の空白は同じIDになる。
-- 学籍番号はブラウザの中と、非公開のスプレッドシートにだけ残る。制作ページの中では「メンバーID（学籍番号）」で表示して入れ間違いに気づけるようにする。
+- 学籍番号はブラウザの中と、管理者だけが開ける提出の中継のシートにだけ残る（改善案のシートにはメンバーIDだけ）。制作ページの中では「メンバーID（学籍番号）」で表示して入れ間違いに気づけるようにする。
 - 使う場所: 説明書の `author`、提出欄、`gg.json`、ZIP 名、相談 Issue、提出フォルダ。
 
 ## 8. 改善案の自動送信（`feedback.js`、`tools/feedback-sheet`）
 
 - 送るもの: `#GG-REQUEST` の開発者向けの部分（貼ったとき）と、メモの改善案のうちまだ送っていない文（実行してバージョンに残るとき）。コードは送らない。
-- 一緒に送るもの: 作品ID、タイトル、ver、学籍番号。
+- 一緒に送るもの: 作品ID、タイトル、ver、メンバーID（学籍番号は送らない。前の版で送信待ちに入ったものからも外して送る）。
 - 二重送信の防止: `作品ID + 種類 + 本文` の SHA-256 の先頭16桁を目印に `outbox` へ。ver は目印に入れない。Apps Script 側でも同じ目印は足さない。1日30件・1回10件まで。
 - 「ほしい機能」から別の目印を作り、「要望の集計」シートで数える。
 - 送り先はリポジトリの変数 `GG_FEEDBACK_URL` → ビルドで `config.js` の `feedbackUrl`。未設定なら何も送らず、スイッチも出ない。
@@ -202,6 +203,23 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 4. 部員が PR をマージすると、Pages に公開され、ギャラリーと文化祭に入る。
 
 相談（`[相談]` Issue、`request-feature.yml`）は自動チェックを動かさない。
+
+### ワンクリック提出（PR #30。`GG_SUBMIT_URL` があるときだけ）
+
+```text
+制作ページ「🚀 提出する」 ─ game.js・メンバーID・作品ID・作品の鍵 ─→ Apps Script（tools/submit-relay/Code.gs）
+   ↑ 6秒ごとに結果を聞く（status）                                    │ 鍵のハッシュを「作品の鍵」シートで確かめる（はじめてなら登録）
+   │                                                                 │ inbox/<受付番号> ブランチに submission.json を置く
+   │                                                                 ↓ workflow_dispatch（mode: submit / move）
+   └──────── 結果（report、GG_RELAY_SECRET） ←──── Actions: submission.mjs（Issue と同じチェック → PR）
+```
+
+- 作品の鍵（64文字）は、はじめて提出するときに制作ページが作って作品に保存する（`submitKey`、`submittedAs`、`lastSubmit`）。バックアップZIPの `gg.json` に入り、提出用ZIPには入らない。
+- 中継は改善案とは別のスプレッドシートに付け、管理者だけが開ける（トークンを持つため）。中継のシート: 「作品の鍵」（メンバーID・作品ID・鍵のハッシュ・学籍番号）、「提出の記録」（受付番号・状態・結果・PR）。学籍番号は GitHub には送らない。
+- 合言葉: スクリプトのプロパティ `SUBMIT_PASSPHRASE` があれば必要。制作ページは最初に一度だけ聞いて覚える。1時間あたり1人12回・全体120回まで。
+- 作品の移動（mode: move）: 学籍番号を直すと制作ページが聞く。中継が前のIDの鍵を確かめ、Actions が `submission/<新しいID>/<作品ID>` の PR でフォルダを git mv し、`author` と `festival/*.js` の場所を書き換え、前のIDの未マージの PR を引き継いで閉じる。結果が届いたら中継が鍵の行を新しいIDに移す。
+- 出し直しは、その作品のまだマージされていない PR があればその続きに積む（移動が消えない）。作品のフォルダは年を問わず探す（年が変わっても同じ作品として上書き）。
+- 中継があるときは、Issue フォームからは新しい作品だけを受け付ける。
 
 ## 10. 文化祭プレイヤー（`apps/festival`）
 

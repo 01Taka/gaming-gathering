@@ -30,6 +30,8 @@ jobs:
         env:
           # 改善案を送るスプレッドシートの受け口（Settings → Secrets and variables → Actions → Variables）
           GG_FEEDBACK_URL: ${{ vars.GG_FEEDBACK_URL }}
+          # ワンクリック提出の中継（tools/submit-relay の URL。改善案とは別）。空なら制作ページは ZIP と Issue で提出する
+          GG_SUBMIT_URL: ${{ vars.GG_SUBMIT_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/site

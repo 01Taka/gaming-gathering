@@ -209,29 +209,47 @@
               </div>
             </div>
             <ul class="checks" id="checks"></ul>
-            <ol class="howto">
-              <li>
-                <button type="button" class="primary" id="download-zip">
-                  提出用ZIPをダウンロード
-                </button>
-              </li>
-              <li>
-                <span class="row">
-                  <button type="button" id="open-form">GitHub の提出フォームを開く</button>
-                  <details class="info">
-                    <summary aria-label="説明を見る" title="説明">i</summary>
-                    <div class="info-body">
-                      GitHub にログインしてから開きます。GitHub
-                      アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
-                    </div>
-                  </details>
-                </span>
-              </li>
-              <li>
-                フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
-                数分で自動チェックの結果がコメントされます。
-              </li>
-            </ol>
+            <!-- ワンクリック提出（中継の URL があるときだけ出す） -->
+            <div class="oneclick" id="oneclick" hidden>
+              <div class="row">
+                <button type="button" class="primary big" id="oneclick-submit">🚀 提出する</button>
+                <details class="info">
+                  <summary aria-label="説明を見る" title="説明">i</summary>
+                  <div class="info-body">
+                    押すと、作品がサークルに届きます。自動のチェックに通ると、先輩が遊んで確かめてからギャラリーに載ります。<br />はじめて提出すると、この作品の「鍵」がこのブラウザに保存されます。出し直しは、このブラウザから押してください（別のPCでは、「ZIPで保存」したバックアップを読み込んでから）。
+                  </div>
+                </details>
+              </div>
+              <div class="submit-result" id="oneclick-result" aria-live="polite" hidden></div>
+            </div>
+            <details class="manual-submit" id="manual-submit" open>
+              <summary id="manual-submit-summary" hidden>
+                ZIP と GitHub で提出する（別の方法）
+              </summary>
+              <ol class="howto">
+                <li>
+                  <button type="button" class="primary" id="download-zip">
+                    提出用ZIPをダウンロード
+                  </button>
+                </li>
+                <li>
+                  <span class="row">
+                    <button type="button" id="open-form">GitHub の提出フォームを開く</button>
+                    <details class="info">
+                      <summary aria-label="説明を見る" title="説明">i</summary>
+                      <div class="info-body">
+                        GitHub にログインしてから開きます。GitHub
+                        アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
+                      </div>
+                    </details>
+                  </span>
+                </li>
+                <li>
+                  フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
+                  数分で自動チェックの結果がコメントされます。
+                </li>
+              </ol>
+            </details>
           </div>
 
           <div class="head">
@@ -256,7 +274,7 @@
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。<br />自動で送るときに送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・学籍番号だけです。送り先はサークルの非公開のスプレッドシートです。
+                  AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。<br />自動で送るときに送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・メンバーIDだけです（学籍番号は送りません）。送り先はサークルの非公開のスプレッドシートです。
                 </div>
               </details>
             </div>

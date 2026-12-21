@@ -1,7 +1,11 @@
-// GitHub Actions で動く: 作品の提出（Issue フォーム）を読み、ZIP をチェックして PR を作る。
-// Issue の本文と ZIP の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
+// GitHub Actions で動く: 作品を受け取ってチェックし、PR を作る。受け取り方は3つ。
+//   ・Issue フォーム「[提出]」（ZIP を添付）                       … issues イベント
+//   ・制作ページの「🚀 提出する」（中継の Apps Script から）       … workflow_dispatch（mode: submit）
+//   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）
+// 中継は作品の鍵を確かめてから呼ぶので、ここでは鍵を見ない。結果は中継に知らせる（GG_RELAY_URL）。
+// Issue の本文と作品の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
@@ -13,12 +17,16 @@ import { readZip } from "../apps/studio/zip.js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
+const apiBase = process.env.GITHUB_API_URL || "https://api.github.com";
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-const issue = event.issue;
 const defaultBranch = event.repository.default_branch;
+// ワンクリック提出の中継（Apps Script）。設定されていれば、作品の上書きは中継（鍵つき）からだけ受け付ける
+const relayUrl = (process.env.GG_RELAY_URL || "").trim();
+const relaySecret = process.env.GG_RELAY_SECRET || "";
+const TICKET_RE = /^t[0-9a-z]{6,20}$/;
 
 async function api(method, path, body) {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await fetch(`${apiBase}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
@@ -31,8 +39,340 @@ async function api(method, path, body) {
   return res.status === 204 ? null : res.json();
 }
 
-const comment = (text) =>
-  api("POST", `/repos/${repo}/issues/${issue.number}/comments`, { body: text });
+function git(...args) {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 提出した日の日本時間の年 */
+function jstYear() {
+  return new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
+}
+
+/** 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>）を、年を問わず探す。今の作業ツリーの中で */
+function findWorkFolder(memberId, gameId) {
+  const gamesDir = join(root, "games");
+  if (!existsSync(gamesDir)) return null;
+  for (const year of readdirSync(gamesDir).sort()) {
+    if (!/^\d{4}$/.test(year)) continue;
+    const rel = `games/${year}/${memberId}/${gameId}`;
+    if (existsSync(join(root, rel, "game.js"))) return rel;
+  }
+  return null;
+}
+
+async function openPr(branch) {
+  const owner = repo.split("/")[0];
+  const list = await api(
+    "GET",
+    `/repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`,
+  );
+  return list[0] ?? null;
+}
+
+/**
+ * 作業するブランチに移る。まだマージされていない PR があればその続きから、なければ main から。
+ * （作品の移動の PR のあとに出し直しても、移動が消えないように）
+ */
+async function checkoutWorkBranch(branch, mainSha) {
+  const pr = await openPr(branch);
+  if (pr) {
+    git("fetch", "--depth=1", "origin", `refs/heads/${branch}`);
+    git("checkout", "-B", branch, "FETCH_HEAD");
+  } else {
+    git("checkout", "-B", branch, mainSha);
+  }
+  return pr;
+}
+
+/** 変更をコミットして push し、PR を作る（あれば更新する） */
+async function publish({ branch, paths, commit, title, body }) {
+  // git mv・git rm で消えた場所は、もう git に伝えてあるので add しない（add すると失敗する）
+  const present = paths.filter((p) => existsSync(join(root, p)));
+  if (present.length) git("add", "--all", "--", ...present);
+  if (!git("status", "--porcelain", "--", ...paths)) return null;
+  git("commit", "-m", commit, "-m", body.split("\n")[0]);
+  git("push", "--force", "origin", branch);
+  const open = await openPr(branch);
+  return open
+    ? await api("PATCH", `/repos/${repo}/pulls/${open.number}`, { title, body })
+    : await api("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: defaultBranch });
+}
+
+/** game.js の author を書き換える（先頭のメモ #GG-NOTES の中は見ない） */
+function setAuthor(code, memberId) {
+  const notes = /^\s*\/\*\s*#GG-NOTES[\s\S]*?\*\//.exec(code);
+  const head = notes ? notes[0] : "";
+  const rest = code.slice(head.length);
+  const re = /(\bauthor\s*:\s*)(["'`])(?:\\.|(?!\2).)*\2/;
+  return head + (re.test(rest) ? rest.replace(re, `$1"${memberId}"`) : rest);
+}
+
+// ---------------- 作品のチェック ----------------
+
+/** 提出された中身を確かめ、作品IDを決める */
+function checkWork(files, memberId, formGameId) {
+  const result = checkPackage(files);
+  const { errors, warnings } = result;
+  if (result.code !== null) {
+    try {
+      // 文法だけを確かめる（実行はしない）
+      new Script(result.code, { filename: "game.js" });
+    } catch (err) {
+      const line = /game\.js:(\d+)/.exec(String(err.stack))?.[1];
+      errors.push(
+        `game.js に文法エラーがあります${line ? `（${line} 行目付近）` : ""}: ${err.message}`,
+      );
+    }
+  }
+  // 作品で使えるのはライブラリ（library/）の素材だけ。ファイルの素材は受け付けない
+  // （フリー素材の多くは再配布が禁止されていて、公開リポジトリに置けないため）
+  if (result.assets.length) {
+    errors.push(
+      `素材のファイル（${result.assets.map((a) => `${a.name}.${a.ext}`).join("、")}）は提出できません。作品で使えるのはライブラリの素材だけです。制作ページの「提出用ZIPをダウンロード」で作り直してください（自分だけの素材は、代わりのライブラリ素材になります）。`,
+    );
+  }
+  const meta = readMeta(result.code ?? "");
+  if (meta.author && meta.author !== memberId) {
+    warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
+  }
+  // 作品IDは game.js の id（AIが決めたもの）を優先し、なければフォームの値を使う
+  const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
+  if (!gameId) {
+    errors.push(
+      "作品IDがありません（game.js に id を書くか、フォームの「作品ID」に入れてください）",
+    );
+  } else if (formGameId && formGameId !== gameId) {
+    warnings.push(
+      `フォームの作品ID（${formGameId}）ではなく、game.js の id（${gameId}）を使いました`,
+    );
+  }
+  return { errors, warnings, code: result.code, gameId, meta };
+}
+
+// ---------------- 提出 ----------------
+
+/**
+ * @param {{ memberId: string, formGameId: string, files: { name: string, data: Uint8Array }[],
+ *   origin: { kind: "issue", number: number } | { kind: "studio", ticket: string } }} o
+ * @returns {Promise<{ state: "ok" | "same" | "ng", errors: string[], warnings: string[], prUrl?: string, folder?: string }>}
+ */
+async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
+  const work = checkWork(files, memberId, formGameId);
+  const { errors, warnings, gameId } = work;
+  // 鍵は「メンバーID＋作品ID」に付いているので、中継から来たものは作品IDが変わってはいけない
+  if (origin.kind === "studio" && gameId && gameId !== formGameId) {
+    errors.push(
+      `game.js の id（${gameId}）が、提出した作品ID（${formGameId}）と違います。制作ページで開き直してから提出してください。`,
+    );
+  }
+  if (errors.length) return { state: "ng", errors, warnings };
+
+  const branch = `submission/${memberId}/${gameId}`;
+  // ワンクリック提出があるときは、上書きを鍵で守るので、Issue からは新しい作品だけを受け付ける
+  if (origin.kind === "issue" && relayUrl) {
+    if (findWorkFolder(memberId, gameId) || (await openPr(branch))) {
+      errors.push(
+        `作品「${gameId}」は、もう提出されています。出し直すときは、前に提出したブラウザの制作ページで「🚀 提出する」を押してください（作品の鍵で、本人の出し直しだと確かめます）。`,
+      );
+      return { state: "ng", errors, warnings };
+    }
+  }
+
+  await checkoutWorkBranch(branch, mainSha);
+  const folder = findWorkFolder(memberId, gameId) ?? `games/${jstYear()}/${memberId}/${gameId}`;
+  const dir = join(root, folder);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "game.js"), work.code);
+
+  const label = work.meta.title || gameId;
+  const from =
+    origin.kind === "issue"
+      ? `#${origin.number} からの自動提出です。`
+      : `制作ページからの提出です（受付番号 ${origin.ticket}）。`;
+  const pr = await publish({
+    branch,
+    paths: [folder],
+    commit: `作品の提出: ${label}（${memberId}）`,
+    title: `作品の提出: ${label}（${memberId}）`,
+    body: [
+      from,
+      "",
+      `- 場所: \`${folder}\``,
+      `- タイトル: ${work.meta.title || "(なし)"}`,
+      ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
+      "",
+      "管理者は遊んで確かめてからマージしてください。マージするとギャラリーに載ります。",
+      ...(origin.kind === "issue" ? ["", `Closes #${origin.number}`] : []),
+    ].join("\n"),
+  });
+  if (!pr) return { state: "same", errors, warnings, folder };
+  return { state: "ok", errors, warnings, prUrl: pr.html_url, folder };
+}
+
+// ---------------- 作品の移動（学籍番号を直したとき） ----------------
+
+/**
+ * from の作品を to へ移す。公開済みのフォルダは git mv し、まだマージされていない提出は中身を引き継ぐ。
+ * どちらも submission/<to>/<作品ID> の1つの PR にまとめる。
+ */
+async function moveWork({ from, to, gameId, ticket, mainSha }) {
+  const fromBranch = `submission/${from}/${gameId}`;
+  const toBranch = `submission/${to}/${gameId}`;
+
+  // まだマージされていない、前のIDでの提出
+  const fromPr = await openPr(fromBranch);
+  let pending = null;
+  if (fromPr) {
+    git("fetch", "--depth=1", "origin", `refs/heads/${fromBranch}`);
+    const re = new RegExp(`^games/\\d{4}/${escapeRe(from)}/${escapeRe(gameId)}/game\\.js$`);
+    const path = git("ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "games")
+      .split("\n")
+      .find((f) => re.test(f));
+    // 中身はそのまま使うので、git() のように前後の空白を削らない
+    if (path) pending = execFileSync("git", ["show", `FETCH_HEAD:${path}`], { cwd: root });
+  }
+
+  await checkoutWorkBranch(toBranch, mainSha);
+  const src = findWorkFolder(from, gameId);
+  let target = findWorkFolder(to, gameId);
+  const notes = [];
+  if (target) {
+    // 新しいIDでもう出し直していたときは、そちらが新しいので、前のIDのものは消す・使わない
+    if (src) {
+      git("rm", "-r", "-q", "--", src);
+      notes.push(`前のIDのフォルダ \`${src}\` は、新しいIDに同じ作品があるので消しました`);
+    }
+    if (pending !== null) notes.push("前のIDでのまだマージされていない提出は、使いませんでした");
+  } else {
+    if (src) {
+      target = src.replace(`/${from}/`, `/${to}/`);
+      mkdirSync(dirname(join(root, target)), { recursive: true });
+      git("mv", "--", src, target);
+    }
+    if (pending !== null) {
+      target ??= `games/${jstYear()}/${to}/${gameId}`;
+      mkdirSync(join(root, target), { recursive: true });
+      writeFileSync(join(root, target, "game.js"), pending);
+      notes.push("まだマージされていなかった提出の中身も入れました");
+    }
+  }
+  if (!target) {
+    return {
+      state: "same",
+      errors: [],
+      warnings: ["移す作品が見つからなかったので、作品の鍵だけを新しいメンバーIDに移しました"],
+    };
+  }
+
+  const gamePath = join(root, target, "game.js");
+  const code = readFileSync(gamePath, "utf8");
+  writeFileSync(gamePath, setAuthor(code, to));
+
+  // 文化祭のセットに入っていれば、場所を書き換える（games/ からの場所が書いてある）
+  const changed = [target];
+  if (src) {
+    changed.push(src);
+    const oldRef = src.slice("games/".length);
+    const newRef = target.slice("games/".length);
+    const festivalDir = join(root, "festival");
+    for (const name of existsSync(festivalDir) ? readdirSync(festivalDir) : []) {
+      if (!name.endsWith(".js")) continue;
+      const file = join(festivalDir, name);
+      const text = readFileSync(file, "utf8");
+      const next = text
+        .split(`"${oldRef}"`)
+        .join(`"${newRef}"`)
+        .split(`'${oldRef}'`)
+        .join(`'${newRef}'`);
+      if (next !== text) {
+        writeFileSync(file, next);
+        changed.push(`festival/${name}`);
+        notes.push(`文化祭のセット（festival/${name}）の場所も書き換えました`);
+      }
+    }
+  }
+
+  const label = readMeta(code).title || gameId;
+  const pr = await publish({
+    branch: toBranch,
+    paths: changed,
+    commit: `作品の移動: ${label}（${from} → ${to}）`,
+    title: `作品の移動: ${label}（${from} → ${to}）`,
+    body: [
+      `制作ページからの作品の移動です（受付番号 ${ticket}）。学籍番号を直した人が、作品の鍵で本人だと確かめてから送っています。`,
+      "",
+      `- 前の場所: \`${src ?? "(まだマージされていない提出)"}\``,
+      `- 新しい場所: \`${target}\``,
+      "- game.js の author を新しいメンバーIDに書き換えました",
+      ...notes.map((n) => `- ${n}`),
+      "",
+      "マージすると、ギャラリーの作者の表示が変わります。",
+    ].join("\n"),
+  });
+
+  if (fromPr) {
+    await api("POST", `/repos/${repo}/issues/${fromPr.number}/comments`, {
+      body: `作品が ${to} に移されたので閉じます。${pr ? `続きは ${pr.html_url} です。` : ""}`,
+    });
+    await api("PATCH", `/repos/${repo}/pulls/${fromPr.number}`, { state: "closed" });
+    await api("DELETE", `/repos/${repo}/git/refs/heads/${fromBranch}`).catch(() => {});
+  }
+  if (!pr) return { state: "same", errors: [], warnings: notes };
+  return { state: "ok", errors: [], warnings: notes, prUrl: pr.html_url };
+}
+
+// ---------------- 結果の知らせ方 ----------------
+
+function relayMessage(result) {
+  if (result.state === "ng") {
+    return [
+      ...result.errors,
+      ...(result.warnings.length ? ["", "注意:", ...result.warnings] : []),
+    ].join("\n");
+  }
+  return result.warnings.join("\n");
+}
+
+async function report(ticket, result) {
+  if (!relayUrl) {
+    console.log("GG_RELAY_URL がないので、結果を中継に知らせません:", result);
+    return;
+  }
+  const res = await fetch(relayUrl, {
+    method: "POST",
+    headers: { "content-type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({
+      action: "report",
+      secret: relaySecret,
+      ticket,
+      state: result.state,
+      message: result.message ?? relayMessage(result),
+      prUrl: result.prUrl ?? "",
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!data?.ok) throw new Error(`中継に結果を知らせられませんでした: ${JSON.stringify(data)}`);
+}
+
+function issueComment(number, text) {
+  return api("POST", `/repos/${repo}/issues/${number}/comments`, { body: text });
+}
+
+function failMessage(errors, warnings = []) {
+  return [
+    "❌ **提出を受け付けられませんでした**",
+    "",
+    ...errors.map((e) => `- ${e}`),
+    ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
+    "",
+    "直したら、このIssueを編集（右上の … → Edit）して、新しいZIPを貼り直してください。もう一度チェックされます。",
+  ].join("\n");
+}
+
+// ---------------- Issue フォームからの提出 ----------------
 
 /** Issue フォームの本文から「### 見出し」ごとの値を取り出す */
 function parseForm(body) {
@@ -64,22 +404,8 @@ async function downloadZip(text) {
   return { bytes };
 }
 
-function git(...args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
-
-function failMessage(errors, warnings = []) {
-  return [
-    "❌ **提出を受け付けられませんでした**",
-    "",
-    ...errors.map((e) => `- ${e}`),
-    ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
-    "",
-    "直したら、このIssueを編集（右上の … → Edit）して、新しいZIPを貼り直してください。もう一度チェックされます。",
-  ].join("\n");
-}
-
-async function main() {
+async function fromIssue(mainSha) {
+  const issue = event.issue;
   const fields = parseForm(issue.body);
   // 公開されるので学籍番号ではなくメンバーID（制作ページが学籍番号から自動で決めたもの）を使う
   const memberId = (fields["メンバーID"] ?? "").trim().toLowerCase();
@@ -91,107 +417,37 @@ async function main() {
     );
   if (formGameId && !GAME_ID_RE.test(formGameId))
     errors.push("作品IDは半角の小文字・数字・- で2〜30文字にしてください");
-  if (errors.length) return comment(failMessage(errors));
+  if (errors.length) return issueComment(issue.number, failMessage(errors));
 
   const dl = await downloadZip(fields["ZIPファイル"] ?? "");
-  if (dl.error) return comment(failMessage([dl.error]));
-
+  if (dl.error) return issueComment(issue.number, failMessage([dl.error]));
   let files;
   try {
     files = await readZip(dl.bytes, { maxTotal: LIMITS.total + 1024 * 1024 });
   } catch (err) {
-    return comment(failMessage([`ZIPを開けませんでした: ${err.message}`]));
+    return issueComment(issue.number, failMessage([`ZIPを開けませんでした: ${err.message}`]));
   }
-  const result = checkPackage(files);
-  if (result.code !== null) {
-    try {
-      // 文法だけを確かめる（実行はしない）
-      new Script(result.code, { filename: "game.js" });
-    } catch (err) {
-      const line = /game\.js:(\d+)/.exec(String(err.stack))?.[1];
-      result.errors.push(
-        `game.js に文法エラーがあります${line ? `（${line} 行目付近）` : ""}: ${err.message}`,
-      );
-    }
-  }
-  // 作品で使えるのはライブラリ（library/）の素材だけ。ファイルの素材は受け付けない
-  // （フリー素材の多くは再配布が禁止されていて、公開リポジトリに置けないため）
-  if (result.assets.length) {
-    result.errors.push(
-      `素材のファイル（${result.assets.map((a) => `${a.name}.${a.ext}`).join("、")}）は提出できません。作品で使えるのはライブラリの素材だけです。制作ページの「提出用ZIPをダウンロード」で作り直してください（自分だけの素材は、代わりのライブラリ素材になります）。`,
+
+  const result = await submitWork({
+    memberId,
+    formGameId,
+    files,
+    origin: { kind: "issue", number: issue.number },
+    mainSha,
+  });
+  if (result.state === "ng")
+    return issueComment(issue.number, failMessage(result.errors, result.warnings));
+  if (result.state === "same")
+    return issueComment(
+      issue.number,
+      `ℹ️ 前回の提出と中身が同じだったので、変更はありません。（${result.folder}）`,
     );
-  }
-  const meta = readMeta(result.code ?? "");
-  if (meta.author && meta.author !== memberId) {
-    result.warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
-  }
-  // 作品IDは game.js の id（AIが決めたもの）を優先し、なければフォームの値を使う
-  const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
-  if (!gameId) {
-    result.errors.push(
-      "作品IDがありません（game.js に id を書くか、フォームの「作品ID」に入れてください）",
-    );
-  } else if (formGameId && formGameId !== gameId) {
-    result.warnings.push(
-      `フォームの作品ID（${formGameId}）ではなく、game.js の id（${gameId}）を使いました`,
-    );
-  }
-  if (result.errors.length) return comment(failMessage(result.errors, result.warnings));
-
-  // 年は提出した日の日本時間の年
-  const year = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
-  const folder = `games/${year}/${memberId}/${gameId}`;
-  const dir = join(root, folder);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(join(dir, "assets"), { recursive: true });
-  writeFileSync(join(dir, "game.js"), result.code);
-  for (const a of result.assets) writeFileSync(join(dir, "assets", `${a.name}.${a.ext}`), a.data);
-  if (result.assets.length === 0) rmSync(join(dir, "assets"), { recursive: true });
-
-  const branch = `submission/${memberId}/${gameId}`;
-  git("config", "user.name", "github-actions[bot]");
-  git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
-  git("checkout", "-B", branch);
-  git("add", "--all", "--", folder);
-  if (!git("status", "--porcelain", "--", folder)) {
-    return comment(`ℹ️ 前回の提出と中身が同じだったので、変更はありません。（${folder}）`);
-  }
-  git(
-    "commit",
-    "-m",
-    `作品の提出: ${meta.title || gameId}（${memberId}）`,
-    "-m",
-    `Issue #${issue.number}`,
-  );
-  git("push", "--force", "origin", branch);
-
-  const owner = repo.split("/")[0];
-  const open = await api(
-    "GET",
-    `/repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`,
-  );
-  const title = `作品の提出: ${meta.title || gameId}（${memberId}）`;
-  const body = [
-    `#${issue.number} からの自動提出です。`,
-    "",
-    `- 場所: \`${folder}\``,
-    `- タイトル: ${meta.title || "(なし)"}`,
-    `- 素材: ${result.assets.length} 個`,
-    ...(result.warnings.length ? ["", "注意:", ...result.warnings.map((w) => `- ${w}`)] : []),
-    "",
-    "管理者は遊んで確かめてからマージしてください。マージするとギャラリーに載ります。",
-    "",
-    `Closes #${issue.number}`,
-  ].join("\n");
-  const pr = open.length
-    ? await api("PATCH", `/repos/${repo}/pulls/${open[0].number}`, { title, body })
-    : await api("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: defaultBranch });
-
-  await comment(
+  return issueComment(
+    issue.number,
     [
       "✅ **チェックを通りました。**",
       "",
-      `提出の PR: ${pr.html_url}`,
+      `提出の PR: ${result.prUrl}`,
       "先輩が遊んで確かめてからマージします。マージされるとギャラリーに載ります。",
       ...(result.warnings.length ? ["", "注意:", ...result.warnings.map((w) => `- ${w}`)] : []),
       "",
@@ -200,12 +456,77 @@ async function main() {
   );
 }
 
+// ---------------- 中継（制作ページ）からの提出・移動 ----------------
+
+async function fromRelay(inputs, mainSha) {
+  const { mode, ticket, member, game, from } = inputs;
+  if (!MEMBER_ID_RE.test(member) || !GAME_ID_RE.test(game)) {
+    throw new Error(`入力が正しくありません: ${JSON.stringify(inputs)}`);
+  }
+  if (mode === "move") {
+    if (!MEMBER_ID_RE.test(from) || from === member) throw new Error("移動元が正しくありません");
+    return moveWork({ from, to: member, gameId: game, ticket, mainSha });
+  }
+  if (mode !== "submit") throw new Error(`知らない mode です: ${mode}`);
+
+  // 中継が inbox/<受付番号> ブランチに置いた submission.json を読む（読んだらブランチは消す）
+  const inbox = `inbox/${ticket}`;
+  let payload;
+  try {
+    git("fetch", "--depth=1", "origin", `refs/heads/${inbox}`);
+    payload = JSON.parse(git("show", "FETCH_HEAD:submission.json"));
+  } finally {
+    await api("DELETE", `/repos/${repo}/git/refs/heads/${inbox}`).catch((err) =>
+      console.warn(`${inbox} を消せませんでした`, err.message),
+    );
+  }
+  if (payload.memberId !== member || payload.gameId !== game || typeof payload.code !== "string") {
+    throw new Error("受け付けた中身と入力が合いません");
+  }
+  return submitWork({
+    memberId: member,
+    formGameId: game,
+    files: [{ name: "game.js", data: new TextEncoder().encode(payload.code) }],
+    origin: { kind: "studio", ticket },
+    mainSha,
+  });
+}
+
+async function main() {
+  git("config", "user.name", "github-actions[bot]");
+  git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
+  const mainSha = git("rev-parse", "HEAD");
+
+  if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch") return fromIssue(mainSha);
+
+  const inputs = event.inputs ?? {};
+  if (!TICKET_RE.test(inputs.ticket ?? "")) throw new Error("受付番号が正しくありません");
+  let result;
+  try {
+    result = await fromRelay(inputs, mainSha);
+  } catch (err) {
+    console.error(err);
+    result = {
+      state: "error",
+      message: "自動チェックの途中で問題が起きました。先輩に知らせてください。",
+    };
+  }
+  console.log(result);
+  await report(inputs.ticket, result);
+  if (result.state === "error") process.exitCode = 1;
+}
+
 main().catch(async (err) => {
   console.error(err);
-  try {
-    await comment("⚠️ 自動チェックの途中で問題が起きました。先輩に知らせてください。");
-  } catch {
-    // コメントもできないときはログだけ残す
+  if (event.issue) {
+    try {
+      await issueComment(
+        event.issue.number,
+        "⚠️ 自動チェックの途中で問題が起きました。先輩に知らせてください。",
+      );
+    } catch {
+      // コメントもできないときはログだけ残す
+    }
   }
   process.exit(1);
 });

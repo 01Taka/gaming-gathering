@@ -25,12 +25,19 @@ const guideSample = "games/samples/apple-catch";
 const repo = process.env.GITHUB_REPOSITORY || "01Taka/gaming-gathering";
 // 改善案を送るスプレッドシート（Apps Script のウェブアプリの URL）。リポジトリの変数 GG_FEEDBACK_URL で設定する
 const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
-if (feedbackUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(feedbackUrl)) {
-  console.error(
-    `GG_FEEDBACK_URL が Apps Script のウェブアプリの URL ではありません: ${feedbackUrl}\n` +
-      "https://script.google.com/macros/s/〜/exec の形にしてください。",
-  );
-  process.exit(1);
+// ワンクリック提出の中継（tools/submit-relay。改善案とは別の Apps Script）。リポジトリの変数 GG_SUBMIT_URL で設定する
+const submitUrl = (process.env.GG_SUBMIT_URL || "").trim();
+for (const [name, url] of [
+  ["GG_FEEDBACK_URL", feedbackUrl],
+  ["GG_SUBMIT_URL", submitUrl],
+]) {
+  if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+    console.error(
+      `${name} が Apps Script のウェブアプリの URL ではありません: ${url}\n` +
+        "https://script.google.com/macros/s/〜/exec の形にしてください。",
+    );
+    process.exit(1);
+  }
 }
 
 if (!existsSync(engine)) {
@@ -210,6 +217,7 @@ writeFileSync(
 const config = {
   repo,
   feedbackUrl,
+  submitUrl,
   engineVersion,
   samples: games.filter((g) => g.group === "samples"),
   games: games.filter((g) => g.group !== "samples"),

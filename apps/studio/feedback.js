@@ -37,7 +37,8 @@ export function wantedOf(text) {
 
 /**
  * 送る1件を作る
- * @param {{ kind: "idea" | "request", gameId: string, title: string, studentId: string, ver: number | null, text: string }} o
+ * 学籍番号は入れない（送り先のシートは部員みんなが見るので、メンバーIDだけ）
+ * @param {{ kind: "idea" | "request", gameId: string, title: string, memberId: string, ver: number | null, text: string }} o
  */
 export async function makeItem(o) {
   const text = String(o.text ?? "").trim();
@@ -48,7 +49,7 @@ export async function makeItem(o) {
     kind: o.kind,
     gameId: o.gameId || "",
     title: o.title || "",
-    studentId: o.studentId || "",
+    memberId: o.memberId || "",
     ver: o.ver ?? "",
     wanted,
     text: text.slice(0, 4000),
@@ -93,7 +94,10 @@ export async function flush() {
         method: "POST",
         // text/plain にすると、Apps Script へ事前確認（CORS のプリフライト）なしで送れる
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ items: batch.map((e) => e.item) }),
+        // 前の版で送信待ちに入ったものには学籍番号（studentId）が入っているので、外してから送る
+        body: JSON.stringify({
+          items: batch.map(({ item: { studentId: _sid, ...item } }) => item),
+        }),
       });
       const data = await res.json();
       if (!data || data.ok !== true) throw new Error("受け口がエラーを返しました");
