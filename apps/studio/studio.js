@@ -399,7 +399,7 @@ function openRequestForm(req) {
 const PROMPT_MARKS = [
   "ここまでが説明書です",
   "game.js を実行したら次のエラーが出ました",
-  "game.js を出力するときは、メモ（#GG-NOTES）も書いてください",
+  "メモ（#GG-NOTES）付きで1つのコードブロックで出力してください",
   "のコードは使いません。",
 ];
 
@@ -1425,16 +1425,16 @@ function hideError() {
 function errorTextForAi() {
   const err = runState.error;
   if (!err) return "";
-  const lines = [
-    "game.js を実行したら次のエラーが出ました。原因を直した game.js の全文を、1つのコードブロックで出力してください。",
-    "",
-    `エラー: ${err.message}`,
-  ];
+  const lines = ["game.js を実行したら次のエラーが出ました。", "", `エラー: ${err.message}`];
   if (err.line) {
     lines.push(`場所: ${err.line} 行目`);
     const text = (runState.code || draft.code).split("\n")[err.line - 1];
     if (text !== undefined) lines.push(`その行: ${text.trim()}`);
   }
+  lines.push(
+    "",
+    "原因を直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
+  );
   return lines.join("\n");
 }
 

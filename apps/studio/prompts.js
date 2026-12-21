@@ -185,7 +185,11 @@ export function buildPrompt(purposeId, ctx) {
     .map((f) => f.label);
   const problems = [];
   const ver = ctx.ver ?? "?";
-  const verRule = "game.js を出力するときは、メモ（#GG-NOTES）も書いてください。";
+  // どの状況でも最後は「全文をメモ付きで」。後ろに状況ごとの一言を足す
+  const answer = (extra = "") =>
+    `直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。${extra}`;
+  // 説明書のあとに置く区切り（ここから先が今回のお願い）
+  const afterGuide = ["", "---", "", "ここまでが説明書です。ここからが今回のお願いです。", ""];
   const out = [];
 
   switch (purpose.id) {
@@ -193,11 +197,7 @@ export function buildPrompt(purposeId, ctx) {
       // 並び: 説明書 → 区切り → この作品の情報（写す値）→ 作りたいゲーム → お願い（1回目だけの決まり）
       out.push(
         guideBody(ctx.guide),
-        "",
-        "---",
-        "",
-        "ここまでが説明書です。ここからが今回のお願いです。",
-        "",
+        ...afterGuide,
         "## この作品の情報",
         "",
         `- 作品ID（gameId）: "${ctx.newGameId ?? ""}"（このまま写す）`,
@@ -215,23 +215,28 @@ export function buildPrompt(purposeId, ctx) {
       );
       break;
 
-    case "bug":
+    case "bug": {
       if (!ctx.code.trim())
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
+      const expect = String(v.expect ?? "").trim();
+      const snapshot = String(v.snapshot ?? "").trim();
       out.push(
-        "game.js を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。",
+        "さっきの game.js を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。",
         "",
         "## おかしいところ",
-        String(v.problem ?? "").trim(),
-      );
-      if (String(v.expect ?? "").trim())
-        out.push("", "## 本当はこうなってほしい", String(v.expect).trim());
-      if (String(v.snapshot ?? "").trim()) out.push("", String(v.snapshot).trim());
-      out.push(
         "",
-        `直した game.js の全文を出力してください。${verRule}直したところはメモの「バグ修正」に書いてください。`,
+        String(v.problem ?? "").trim(),
+        ...(expect ? ["", "## 本当はこうなってほしい", "", expect] : []),
+        ...(snapshot ? ["", snapshot] : []),
+        "",
+        "## お願い",
+        "",
+        answer(
+          "直したところはメモの「バグ修正」に書いてください。頼んだところ以外は変えないでください。",
+        ),
       );
       break;
+    }
 
     case "unstable":
     case "newai": {
@@ -258,16 +263,16 @@ export function buildPrompt(purposeId, ctx) {
       }
       out.push(
         guideBody(ctx.guide),
+        ...afterGuide,
+        purpose.id === "unstable"
+          ? "前の会話では話がうまく通じなくなったので、ここまでの内容を整理して渡します。"
+          : "別のチャットで作っていたゲームの続きを、ここから作ります。これまでの流れと今のコードを渡します。",
         "",
-        "ここまでが説明書です。",
-        ...(ctx.assetsText ? ["", ctx.assetsText] : []),
-        "",
-        "---",
-        "",
+        ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
       );
       if (timeline) {
         out.push(
-          "## これまでの流れ（ver ごとの変更と、そのときの私の意図）",
+          "## これまでの流れ（ver は制作ページが付けた版の番号。版ごとの変更と、そのときの私の意図）",
           "",
           "私が頼んだとき以外は、前に直してもらったところを元に戻したり、別のやり方に変えたりしないでください。",
           "",
@@ -299,11 +304,16 @@ export function buildPrompt(purposeId, ctx) {
           "",
           ask,
           "",
-          `上のことをふまえて直した game.js の全文を出力してください。${verRule}`,
+          "## お願い",
+          "",
+          "上のことをふまえて直してください。" +
+            answer("変えたところはメモの「変更点」に書いてください。"),
         );
       } else {
         out.push(
-          `まず内容を確認して「ver ${ver} から再開します。どう直しますか？」とだけ返事してください。次に ${verRule}`,
+          "## お願い",
+          "",
+          `今はまだコードを出さないでください。内容を読んだら「ver ${ver} から再開します。どう直しますか？」とだけ返事してください。そのあと私が頼んだら、${answer()}`,
         );
       }
       break;
@@ -323,9 +333,12 @@ export function buildPrompt(purposeId, ctx) {
         codeBlock(to.code),
         "",
         "## ここからやりたいこと",
+        "",
         String(v.wish ?? "").trim(),
         "",
-        `このコードをもとに直した game.js の全文を出力してください。${verRule}メモの「変更点」には、ver ${to.ver ?? "?"} からの変更を書いてください。`,
+        "## お願い",
+        "",
+        `上の ver ${to.ver ?? "?"} のコードをもとに作ってください。${answer(`メモの「変更点」には、ver ${to.ver ?? "?"} からの変更を書いてください。`)}`,
       );
       break;
     }
@@ -337,6 +350,8 @@ export function buildPrompt(purposeId, ctx) {
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       const usage = String(v.usage ?? "").trim();
       out.push(
+        "さっきの game.js に、素材（効果音など）を入れたいです。使える素材の一覧を渡します。",
+        "",
         ctx.catalogText,
         ...(ctx.assetsText ? ["", ctx.assetsText] : []),
         "",
@@ -345,8 +360,10 @@ export function buildPrompt(purposeId, ctx) {
         usage ||
           "このゲームに合う効果音を、上の素材一覧から名前を見て選び、合う場面で鳴らしてください。鳴らしすぎず、操作したときやイベントが起きたときを中心にしてください。",
         "",
+        "## お願い",
+        "",
         "素材一覧にない素材IDは使わないでください（番号付きの素材は、一覧にある範囲の番号だけ使えます）。",
-        `直した game.js の全文を出力してください。${verRule}使った素材は、メモの「変更点」に素材名で書いてください。`,
+        answer("使った素材は、メモの「変更点」に素材名で書いてください。"),
       );
       break;
     }
