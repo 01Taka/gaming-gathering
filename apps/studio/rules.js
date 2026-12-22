@@ -49,7 +49,48 @@ export function suggestAssetName(fileName) {
   return cleaned;
 }
 
-/** game.js から title・author・作品ID（gameId）・slug・ver を読み取る（実行はしない） */
+/** 操作の種類の名前 */
+export const CONTROL_KINDS = {
+  move: "移動（矢印・WASD）",
+  space: "スペース",
+  shift: "シフト",
+  mouse: "マウス・タッチ",
+};
+
+/** 作品が使う操作のテンプレート（game.js の controls）。エンジンの controls.ts と同じにする */
+export const CONTROLS = {
+  space: ["space"],
+  mouse: ["mouse"],
+  move: ["move"],
+  "move-space": ["move", "space"],
+  "move-space-shift": ["move", "space", "shift"],
+  "space-shift": ["space", "shift"],
+  "space-mouse": ["space", "mouse"],
+  "move-mouse": ["move", "mouse"],
+  all: ["move", "space", "shift", "mouse"],
+};
+
+/** 作品が使う操作の種類。書いていない・まちがっているときは全部 */
+export function controlKinds(controls) {
+  return Object.hasOwn(CONTROLS, controls) ? CONTROLS[controls] : CONTROLS.all;
+}
+
+/** 画面に出す文（例「移動（矢印・WASD）・スペース」） */
+export function controlsText(controls) {
+  return controlKinds(controls)
+    .map((k) => CONTROL_KINDS[k])
+    .join("・");
+}
+
+/** 今の操作に kind を足せる、いちばん少ないテンプレート */
+export function controlsWith(controls, kind) {
+  const need = [...controlKinds(controls), kind];
+  return Object.keys(CONTROLS)
+    .filter((name) => need.every((k) => CONTROLS[name].includes(k)))
+    .sort((a, b) => CONTROLS[a].length - CONTROLS[b].length)[0];
+}
+
+/** game.js から title・author・作品ID（gameId）・slug・controls・ver を読み取る（実行はしない） */
 export function readMeta(code) {
   code = metaPart(stripNotes(String(code ?? ""))).meta;
   const pick = (key) => {
@@ -63,6 +104,7 @@ export function readMeta(code) {
     author: pick("author"),
     id: pick("gameId"),
     slug: pick("slug"),
+    controls: pick("controls"),
     ver: ver ? Number(ver[1]) : null,
   };
 }
@@ -232,6 +274,15 @@ export function checkPackage(files) {
   if (code === null) errors.push("game.js が入っていません");
   else if (!/GG\s*\.\s*defineGame\s*\(/.test(code)) {
     errors.push("game.js に GG.defineGame( がありません");
+  } else {
+    const { controls } = readMeta(code);
+    if (!controls) {
+      warnings.push("controls（使う操作）が書いてないので、全部の操作を使う作品として扱います");
+    } else if (!Object.hasOwn(CONTROLS, controls)) {
+      errors.push(
+        `controls（使う操作）の「${controls}」は使えません。${Object.keys(CONTROLS).join(" / ")} のどれかにしてください`,
+      );
+    }
   }
   if (assets.length > LIMITS.assetCount) {
     errors.push(`素材が多すぎます（${assets.length}個、上限 ${LIMITS.assetCount}個）`);

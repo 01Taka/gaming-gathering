@@ -20,7 +20,8 @@ GG.defineGame({
 
   title: "スキル爆増クリッカー",
   slug: "skill-boom-clicker",
-  howToPlay: "💎をクリック（スペース）で数字をふやそう！出てくるスキルを ← ↑ → かクリックで選べ",
+  controls: "mouse",
+  howToPlay: "💎をクリックして数字をふやそう！出てくるスキルもクリックで選べ",
   timeLimit: 60,
   background: "#1d1b3a",
 

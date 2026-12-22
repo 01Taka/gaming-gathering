@@ -2,6 +2,7 @@ import Phaser from "phaser";
 
 import { playMusic, playSound, stopMusic } from "./audio";
 import { toColorNumber, toCssColor } from "./color";
+import { type ControlKind, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
@@ -66,6 +67,9 @@ interface PointerState {
   pressed: boolean;
 }
 
+/** 効かない操作をこれだけ押したら、制作ページに知らせる（1〜2回は押しまちがいとみなす） */
+const BLOCKED_PRESSES = 3;
+
 export class GGScene extends Phaser.Scene {
   private def!: GameDefinition;
   private phase: Phase = "title";
@@ -80,6 +84,12 @@ export class GGScene extends Phaser.Scene {
   private pressedNow = {} as Record<ButtonName, boolean>;
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
+  /** 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない */
+  private gamePointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
+  private allowed: ReadonlySet<ControlKind> = new Set();
+  /** 作品のコードが見た操作 */
+  private usedKinds = new Set<ControlKind>();
+  private blockedPresses = new Map<ControlKind, number>();
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
@@ -93,6 +103,8 @@ export class GGScene extends Phaser.Scene {
   create() {
     this.def = runtime.definition!;
     this.timeLimit = clampTimeLimit(this.def.timeLimit);
+    this.allowed = kindsOf(this.def.controls);
+    this.usedKinds.clear();
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
@@ -176,6 +188,34 @@ export class GGScene extends Phaser.Scene {
     this.pointer.isDown = p.isDown;
     this.pointer.pressed = this.pointerClicked;
     this.pointerClicked = false;
+    Object.assign(
+      this.gamePointer,
+      this.allowed.has("mouse")
+        ? this.pointer
+        : { x: WIDTH / 2, y: HEIGHT / 2, isDown: false, pressed: false },
+    );
+    if (runtime.mode === "studio" && this.phase === "play") this.countBlocked();
+  }
+
+  /** controls にない操作を何度も押していたら、制作ページに知らせる。種類ごとに1回だけ */
+  private countBlocked() {
+    const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(kindOfButton));
+    if (this.pointer.pressed) pressed.add("mouse");
+    for (const kind of pressed) {
+      if (this.allowed.has(kind)) continue;
+      const count = (this.blockedPresses.get(kind) ?? 0) + 1;
+      this.blockedPresses.set(kind, count);
+      if (count !== BLOCKED_PRESSES) continue;
+      runtime.post({ source: "gg", type: "blocked-input", kind, used: this.usedKinds.has(kind) });
+    }
+  }
+
+  /** 作品のコードがボタンを見たとき。controls にない操作なら、いつも押されていないことにする */
+  private button(name: string, state: Record<ButtonName, boolean>) {
+    const button = buttonName(name);
+    const kind = kindOfButton(button);
+    this.usedKinds.add(kind);
+    return this.allowed.has(kind) && state[button];
   }
 
   // ---------- 画面の流れ ----------
@@ -432,7 +472,7 @@ export class GGScene extends Phaser.Scene {
     const num = (v: unknown, fallback: number) =>
       typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
-    const pointer = this.pointer;
+    const pointer = this.gamePointer;
 
     const api = {
       width: WIDTH,
@@ -553,12 +593,13 @@ export class GGScene extends Phaser.Scene {
       },
       input: {
         isDown(name: ButtonName) {
-          return scene.down[buttonName(name)];
+          return scene.button(name, scene.down);
         },
         pressed(name: ButtonName) {
-          return scene.pressedNow[buttonName(name)];
+          return scene.button(name, scene.pressedNow);
         },
         get pointer() {
+          scene.usedKinds.add("mouse");
           return pointer;
         },
       },

@@ -1,15 +1,18 @@
 // 制作ページ本体。コードの貼り付け・実行・素材・下書き保存・提出用ZIPをまとめて扱う。
 import {
   ASSET_TYPES,
+  checkPackage,
+  CONTROL_KINDS,
+  controlsText,
+  controlsWith,
   extOf,
   formatSize,
   GAME_ID_RE,
   LIMITS,
-  readMeta,
-  checkPackage,
-  parseRequest,
-  parseNotes,
   newGameId,
+  parseNotes,
+  parseRequest,
+  readMeta,
   sanitizeSlug,
   setMetaFields,
   workFolderName,
@@ -1384,6 +1387,8 @@ function debugMode() {
 
 function stopGame() {
   clearTimeout(runState.timer);
+  blockedInput = null;
+  $("input-hint").hidden = true;
   if (runState.frame) runState.frame.remove();
   runState.frame = null;
   $("play-status").textContent = "";
@@ -1408,6 +1413,7 @@ function runGame() {
   }
   runState.code = code;
   stopGame();
+  $("keys").textContent = `操作: ${controlsText(readMeta(code).controls)}`;
   hideError();
   runState.ok = null;
   runState.looped = false;
@@ -1488,6 +1494,13 @@ function handleGameMessage(msg) {
     runState.snapshotFor = "";
     return;
   }
+  if (msg.type === "blocked-input") {
+    // いちばん新しいものを出す。作品のコードが使おうとしている操作を優先する
+    if (!Object.hasOwn(CONTROL_KINDS, msg.kind) || (blockedInput?.used && !msg.used)) return;
+    blockedInput = { kind: msg.kind, used: !!msg.used };
+    $("input-hint").hidden = false;
+    return;
+  }
   if (msg.type === "ready") {
     runState.ok = true;
     $("play-status").textContent = `「${msg.title}」を実行中`;
@@ -1505,6 +1518,35 @@ function handleGameMessage(msg) {
       line: msg.line,
     });
   }
+}
+
+/** この作品では効かない操作（エンジンが、3回押されたときに知らせる） */
+let blockedInput = null;
+
+function openInputDialog() {
+  if (!blockedInput) return;
+  const { kind, used } = blockedInput;
+  const name = CONTROL_KINDS[kind];
+  const now = controlsText(readMeta(runState.code).controls);
+  $("input-title").textContent = `${name}は、この作品では効きません`;
+  $("input-reason").textContent = used
+    ? `この作品が使う操作は「${now}」と書かれています。でも、コードの中では${name}も使おうとしています。AIが操作を書き忘れたのかもしれません。`
+    : `この作品が使う操作は「${now}」だけです。${name}を使わないように作られているので、問題ではありません。`;
+  $("input-advice").textContent = used
+    ? "修正依頼をコピーして、AIに送ってください。"
+    : `まちがえて押しただけなら、何もしなくて大丈夫です。${name}も使えるようにしたいときだけ、修正依頼をコピーしてAIに送ってください。`;
+  $("input-dialog").showModal();
+}
+
+function inputTextForAi() {
+  const { kind, used } = blockedInput;
+  const name = CONTROL_KINDS[kind];
+  const now = readMeta(runState.code).controls;
+  const next = controlsWith(now, kind);
+  const ask = used
+    ? `${name}を押しても効きません。コードでは${name}を使おうとしていますが、controls が "${now}" なので効かないようです。${name}が必要なゲームなら controls を "${next}" に変えてください。なくても遊べるなら、controls はそのままにして、${name}を使うコードと説明を消してください。`
+    : `${name}でも操作できるようにしたいです。controls を "${next}" に変えて、${name}を使った操作を足してください。何に使うかは、このゲームに合うように決めてください。`;
+  return `${ask}\n\n直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。`;
 }
 
 const PHASE_NAMES = {
@@ -3905,6 +3947,12 @@ async function init() {
     () => lastRequest && copyText(requestText(lastRequest), "request"),
   );
   $("request-close").addEventListener("click", hideRequest);
+  $("input-hint").addEventListener("click", openInputDialog);
+  $("input-close").addEventListener("click", () => $("input-dialog").close());
+  $("input-copy").addEventListener("click", async () => {
+    await copyText(inputTextForAi(), "error");
+    $("input-dialog").close();
+  });
   $("copy-error").addEventListener("click", () => copyText(errorTextForAi(), "error"));
   $("goto-line").addEventListener(
     "click",

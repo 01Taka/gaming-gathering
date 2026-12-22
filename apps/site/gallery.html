@@ -13,10 +13,16 @@
     <main>
       <h1>ギャラリー</h1>
       <div class="stage" id="stage"><p>作品を選ぶと、ここで遊べます</p></div>
+      <fieldset class="filter" id="filter">
+        <legend>この操作だけで遊べる作品</legend>
+      </fieldset>
+      <p class="empty" id="filter-count" aria-live="polite"></p>
       <div id="groups"></div>
     </main>
     <script src="config.js"></script>
-    <script>
+    <script type="module">
+      import { CONTROL_KINDS, controlKinds, controlsText } from "./studio/rules.js";
+
       (function () {
         var site = window.GG_SITE || { games: [], samples: [] };
         var stage = document.getElementById("stage");
@@ -54,13 +60,54 @@
             strong.textContent = game.title;
             var span = document.createElement("span");
             span.textContent = game.author ? "作: " + game.author : "";
-            card.append(strong, span);
+            var keys = document.createElement("span");
+            keys.className = "card-keys";
+            keys.textContent = "操作: " + controlsText(game.controls);
+            card.append(strong, span, keys);
+            entries.push({ card: card, kinds: controlKinds(game.controls), cards: cards, h: h });
             card.addEventListener("click", function () {
               play(game, card);
             });
             cards.appendChild(card);
           });
           groupsEl.append(h, cards);
+        }
+
+        // 使ってよい操作を選ぶと、それだけで遊べる作品を残す（文化祭のセットを選ぶときにも使う）
+        var entries = [];
+        var boxes = Object.keys(CONTROL_KINDS).map(function (kind) {
+          var label = document.createElement("label");
+          var box = document.createElement("input");
+          box.type = "checkbox";
+          box.value = kind;
+          box.checked = true;
+          box.addEventListener("change", filter);
+          label.append(box, CONTROL_KINDS[kind]);
+          document.getElementById("filter").append(label);
+          return box;
+        });
+
+        function filter() {
+          var ok = boxes
+            .filter(function (b) {
+              return b.checked;
+            })
+            .map(function (b) {
+              return b.value;
+            });
+          var shown = entries.filter(function (e) {
+            e.card.hidden = !e.kinds.every(function (k) {
+              return ok.includes(k);
+            });
+            return !e.card.hidden;
+          });
+          entries.forEach(function (e) {
+            e.h.hidden = e.cards.hidden = !shown.some(function (s) {
+              return s.cards === e.cards;
+            });
+          });
+          document.getElementById("filter-count").textContent =
+            shown.length + " 本（全 " + entries.length + " 本）";
         }
 
         var byYear = {};
@@ -78,6 +125,7 @@
           groupsEl.appendChild(p);
         }
         section("サンプル", site.samples);
+        filter();
       })();
     </script>
   </body>

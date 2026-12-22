@@ -5,6 +5,8 @@ export interface GameDefinition {
   author: string;
   howToPlay?: string;
   timeLimit?: number;
+  /** 使う操作のテンプレート（controls.ts） */
+  controls?: string;
   background?: string;
   setup?: (this: GameDefinition, g: unknown) => void;
   update?: (this: GameDefinition, g: unknown, dt: number) => void;
@@ -46,4 +48,11 @@ export type FestivalMessage =
     }
   /** 動いている合図（文化祭だけ。1秒ごと）。途切れたら、文化祭プレイヤーが固まったとみなして飛ばす */
   | { source: "gg"; type: "alive" }
+  /** 効かない操作を何度も押した（制作ページだけ。種類ごとに1回）。used は作品のコードがその操作を見ているか */
+  | {
+      source: "gg";
+      type: "blocked-input";
+      kind: "move" | "space" | "shift" | "mouse";
+      used: boolean;
+    }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

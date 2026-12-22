@@ -12,6 +12,7 @@ GG.defineGame({
 
   title: "りんごキャッチ",
   slug: "apple-catch",
+  controls: "move",
   howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
   timeLimit: 30,
   background: "#87ceeb",

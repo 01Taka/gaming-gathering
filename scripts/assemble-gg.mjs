@@ -60,7 +60,14 @@ const libraryById = new Map(catalog.assets.map((a) => [a.id, a]));
 const games = listGameRefs(gamesDir).map((ref) => {
   const meta = readMeta(readFileSync(join(gamesDir, ref, "game.js"), "utf8"));
   const path = `games/${ref}`;
-  return { ref, path, group: ref.split("/")[0], title: meta.title || path, author: meta.author };
+  return {
+    ref,
+    path,
+    group: ref.split("/")[0],
+    title: meta.title || path,
+    author: meta.author,
+    controls: meta.controls,
+  };
 });
 
 /** ファイルを data URL にする */
@@ -213,7 +220,13 @@ writeFileSync(
     .replace(versionMarker, engineVersion),
 );
 
-const listed = games.map(({ path, group, title, author }) => ({ path, group, title, author }));
+const listed = games.map(({ path, group, title, author, controls }) => ({
+  path,
+  group,
+  title,
+  author,
+  controls,
+}));
 const config = {
   repo,
   feedbackUrl,

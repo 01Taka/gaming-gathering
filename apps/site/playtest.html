@@ -43,7 +43,15 @@
       import { libraryIdsIn } from "./studio/library.js";
       import { guardLoops, loopMessage } from "./studio/loop-guard.js";
       import { MEMBER_ID_RE } from "./studio/member-id.js";
-      import { ASSET_TYPES, extOf, GAME_ID_RE, readMeta, SLUG_RE } from "./studio/rules.js";
+      import {
+        ASSET_TYPES,
+        controlKinds,
+        controlsText,
+        extOf,
+        GAME_ID_RE,
+        readMeta,
+        SLUG_RE,
+      } from "./studio/rules.js";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;
@@ -176,11 +184,17 @@
             throw new Error(`game.js: ${res.status}`);
           } else {
             const code = await res.text();
-            const title = readMeta(code).title || "（タイトルなし）";
+            const meta = readMeta(code);
+            const title = meta.title || "（タイトルなし）";
+            const kinds = controlKinds(meta.controls);
+            for (const button of $("pad").querySelectorAll("button")) {
+              const kind = { Space: "space", ShiftLeft: "shift" }[button.dataset.key] ?? "move";
+              button.hidden = !kinds.includes(kind);
+            }
             $("title").textContent = title;
             document.title = `${title} | テストプレイ`;
             $("lead").textContent =
-              `作: ${game.member}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
+              `作: ${game.member}。操作: ${controlsText(meta.controls)}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
             work = { code, assets: await loadAssets(code) };
             $("again").disabled = false;
             play();

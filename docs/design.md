@@ -56,7 +56,7 @@
 ## 4. エンジン（`packages/engine`）
 
 - Phaser 4 を中に包んだ IIFE。`window.GG` だけを出す。
-- 画面は 1280×720 固定。入力は `up/down/left/right/a/b` とマウス（`g.input.pointer`）。
+- 画面は 1280×720 固定。入力は `up/down/left/right/space/shift` とマウス（`g.input.pointer`）。`controls` のテンプレート（`controls.ts` と制作ページの `rules.js` に同じ表）にない操作は効かない。制作ページでは、効かない操作を3回押すと `blocked-input` の連絡を送る。
 - 作品の形:
 
 ```js
@@ -67,6 +67,7 @@ GG.defineGame({
   gameId /* 作品ID（制作ページが付ける） */,
   slug /* 安全な名前（英小文字と -） */,
   ver /* 制作ページが書き込む */,
+  controls /* 使う操作のテンプレート。なければ全部 */,
   howToPlay,
   timeLimit /* 最大90秒、既定30秒 */,
   setup(g) {},
@@ -90,7 +91,7 @@ GG.defineGame({
 - エラー画面（`overlay.ts`）: 白い画面に大きな番号と一言、「修正依頼をコピー」。
   - **400**: 読み込めない（文法エラーなど）。**500**: 遊んでいる途中で止まった。
   - 詳しい内容は「くわしく」の中。制作ページが版の番号つきの依頼文を `{type:"error-text"}` で渡すので、画面のボタンも制作ページのボタンも同じ文章をコピーする。
-- `ENGINE_VERSION`（`index.ts`、今は `0.5.0`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
+- `ENGINE_VERSION`（`index.ts`、今は `0.6.0`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
 - モード（`GG.config({ mode })`）: `studio`（制作ページ。エラーと準備完了を親へ通知）、`festival`（文化祭。結果を親へ渡す）。
 
 ## 5. AI への説明書（`apps/studio/guide.md`）

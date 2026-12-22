@@ -6,6 +6,7 @@ GG.defineGame({
 
   title: "ボールよけ",
   slug: "ball-dodge",
+  controls: "move-space",
   howToPlay: "← → で動いて、スペースでジャンプ。はねるボールと回るバーをよけきろう！",
   timeLimit: 30,
   background: "#fef9ef",

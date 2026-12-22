@@ -1,6 +1,7 @@
 // 制作ページを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・素材を作品ごとに持っていた前の版のデータが、全作品で共有の形に移る
 //   ・終わらないくり返しを止めて、行番号を出す
+//   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
 import assert from "node:assert/strict";
@@ -474,6 +475,56 @@ try {
 
   assert.deepEqual(pageErrors, []);
   console.log("終わらないくり返し: OK");
+
+  // 使う操作（controls）にない操作は効かない。3回押したら、控えめに知らせる
+  const seen = `(window.testSeen ||= { x: new Set() }); const p = g.input.pointer; window.testSeen.x.add(p.x);
+    for (const k of ["up", "space", "shift"]) if (g.input.isDown(k)) window.testSeen[k] = true; if (p.isDown || p.pressed) window.testSeen.mouse = true;`;
+  const press = async (key, n) => {
+    for (let i = 0; i < n; i++) {
+      await page.keyboard.press(key, { delay: 120 });
+      await page.waitForTimeout(120);
+    }
+  };
+  await play(`controls: "move", update(g) { ${seen} }`);
+  await frameOf().waitForFunction(() => window.testSeen);
+  assert.equal(await page.innerText("#keys"), "操作: 移動（矢印・WASD）");
+  await press("ArrowUp", 4);
+  await press("Space", 2);
+  await page.locator("#stage iframe").click();
+  assert.ok(await page.isHidden("#input-hint")); // 1〜2回の押しまちがいでは出さない
+  await press("Space", 1);
+  await page.locator("#input-hint").waitFor();
+  assert.deepEqual(
+    await frameOf().evaluate(() => {
+      const { x, ...keys } = window.testSeen;
+      return [[...x], keys];
+    }),
+    [[640], { up: true }],
+  );
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "input-hint.png") });
+  await page.click("#input-hint");
+  assert.match(await page.innerText("#input-title"), /スペースは、この作品では効きません/);
+  assert.match(await page.innerText("#input-reason"), /コードの中ではスペースも使おうとしています/);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, "input-dialog.png") });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("#input-copy");
+  await page.locator("#input-dialog").waitFor({ state: "hidden" });
+  const asked = await page.evaluate(() => navigator.clipboard.readText());
+  await context.clearPermissions(); // このあとは、また貼り付け欄から貼る
+  assert.match(asked, /controls が "move" なので/);
+  assert.match(asked, /controls を "move-space" に変えて/);
+
+  // コードが使っていない操作なら、問題ではないと伝える
+  await play('controls: "mouse", update(g) { window.testDone = g.input.pointer.x; }');
+  await frameOf().waitForFunction(() => window.testDone !== undefined);
+  assert.ok(await page.isHidden("#input-hint")); // 動かし直すと消える
+  await press("Shift", 3);
+  await page.click("#input-hint");
+  assert.match(await page.innerText("#input-reason"), /問題ではありません/);
+  await page.click("#input-close");
+  assert.deepEqual(pageErrors, []);
+  console.log("効かない操作のお知らせ: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);
