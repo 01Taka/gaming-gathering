@@ -14,7 +14,6 @@ import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } f
 /** オリジナル素材の ID（icon-mine-1 など。ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
 const OWN_SLOT_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
 const BLANK = "__gg-blank";
-const TITLE_BG = "__gg-title";
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -257,26 +256,20 @@ export class GGScene extends Phaser.Scene {
     return r;
   }
 
-  /** タイトル画面の背景: 2色のグラデーション。明るい色でも文字が読めるよう、少し暗くする */
+  /**
+   * タイトル画面の背景: 2色のグラデーション。明るい色でも文字が読めるよう、30% 暗くする。
+   * 画像や、暗くする四角を重ねる描き方は、描画の遅い PC でコマ数が大きく落ちるので、暗くした2色で直接塗る
+   */
   private titleBackground() {
-    if (!this.textures.exists(TITLE_BG)) {
-      const texture = this.textures.createCanvas(TITLE_BG, 2, HEIGHT);
-      if (!texture) return void this.uiDim(1);
-      const ctx = texture.getContext();
-      const [top, bottom] = titleColors(this.def.colorTop, this.def.colorBottom);
-      const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-      gradient.addColorStop(0, top);
-      gradient.addColorStop(1, bottom);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, 2, HEIGHT);
-      texture.refresh();
-    }
-    const image = this.add
-      .image(WIDTH / 2, HEIGHT / 2, TITLE_BG)
-      .setDisplaySize(WIDTH, HEIGHT)
-      .setDepth(UI_DEPTH);
-    this.ui.push(image);
-    this.uiDim(0.3);
+    const [top, bottom] = titleColors(this.def.colorTop, this.def.colorBottom).map((c) => {
+      const n = toColorNumber(c);
+      const dark = (shift: number) => Math.round(((n >> shift) & 255) * 0.7) << shift;
+      return dark(16) | dark(8) | dark(0);
+    });
+    const g = this.add.graphics().setDepth(UI_DEPTH);
+    g.fillGradientStyle(top, top, bottom, bottom, 1);
+    g.fillRect(0, 0, WIDTH, HEIGHT);
+    this.ui.push(g);
   }
 
   private showTitle() {
