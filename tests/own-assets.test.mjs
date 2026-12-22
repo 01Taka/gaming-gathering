@@ -5,8 +5,8 @@ import {
   assetsInCode,
   countWishes,
   desiredAssets,
+  dropMissing,
   dropWish,
-  forgetAsset,
   readWishes,
   takeCode,
   unmetWishes,
@@ -311,7 +311,14 @@ assert.deepEqual(desiredAssets(base, wishSwap(none, "coin", "se-coin")).library,
   "se-coin",
 ]);
 assert.deepEqual(wishSwap(wish, "coin", "se-pop").swaps, { coin: "se-pop" }, "選び直せる");
-assert.deepEqual(forgetAsset(wish, "se-mine-c"), none);
+// ファイルを消した素材についての変更は、なかったことにする
+const gone = (id) => id !== "se-mine-c";
+for (const w of [wish, wishImport(none, "se-mine-c", true), wishStandIn(none, "se-mine-c", "hit")])
+  assert.deepEqual(dropMissing(w, gone), none);
+assert.deepEqual(
+  dropMissing(wish, () => true),
+  wish,
+);
 // 入れ替えは、もとの素材が残っていれば終わっていない
 assert.equal(count(wish, at(["coin", "se-mine-c"])), 1);
 assert.equal(count(wish, at(["se-mine-c"])), 0);
@@ -343,6 +350,17 @@ got = take([...plays, "se-coin", "se-mine-x"], mine, none);
 assert.deepEqual(got.assets.imports, ["se-pop", "se-coin"]);
 assert.equal(got.assets.standIns["se-mine-x"], null);
 assert.deepEqual(got.added, ["se-coin"]);
+// AI が imports に内蔵の音・オリジナル素材・ない ID を、standIns にライブラリの素材を書いても、取り込みとして残さない
+const slip = { imports: ["coin", "se-mine-a", "se-nothing", "se-pop"] };
+slip.standIns = { ...mine.standIns, "se-coin": "jump" };
+got = take(plays, slip, none);
+assert.deepEqual([got.assets, got.added], [mine, []]);
+assert.deepEqual(takeCode(at(plays, mine), at(plays, slip), none).restored, []);
+assert.deepEqual(
+  assetsInCode(code, { assets: [] }).library,
+  ["se-pop"],
+  "一覧を読めないときは消さない",
+);
 // 頼んだ取り込みは、AI が書くまで補わない。やめたものは、AI が消したら戻さない
 wish = wishImport(wishImport(none, "se-coin", true), "se-pop", false);
 got = take(plays, mine, wish);

@@ -18,7 +18,7 @@ import { initOwnAdd, openAddOwn } from "./own-add.js";
 import { foldersOf, LABEL_MAX, uniqueLabel } from "./own-assets.js";
 import { formatSize } from "./rules.js";
 import { saveOwnAsset } from "./store.js";
-import { $, makeButton, makeText, toast } from "./ui.js";
+import { $, makeButton, toast } from "./ui.js";
 
 /** 選んだあとの動きと、いまの状態を聞く相手（asset-editor.js） */
 let host = {
@@ -64,7 +64,7 @@ export function openPicker(mode, { id = "", value = null } = {}) {
   $("lib-mode").hidden = mode === "standin";
   $("lib-genre").hidden = mode !== "import";
   prepareCustom();
-  renderPicker();
+  drawPicker();
   $("picker-dialog").showModal();
   $("picker-body").scrollTop = 0;
   // ほかのタブで足した素材も出す
@@ -73,7 +73,12 @@ export function openPicker(mode, { id = "", value = null } = {}) {
     .catch(() => {});
 }
 
+/** 素材が変わったときに描き直す（開いているときだけ） */
 export function renderPicker() {
+  if ($("picker-dialog").open) drawPicker();
+}
+
+function drawPicker() {
   for (const btn of document.querySelectorAll("[data-libmode]"))
     btn.setAttribute("aria-checked", String(btn.dataset.libmode === ui.source));
   $("lib-view").hidden = ui.source !== "library";
