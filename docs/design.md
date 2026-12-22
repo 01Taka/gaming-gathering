@@ -43,7 +43,7 @@
 | `apps/site/`                                     | トップページとギャラリー                                                          |
 | `apps/festival/`                                 | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html`             |
 | `games/samples/`                                 | お手本5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ） |
-| `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。前の形の作品ID はフォルダ名も作品ID だけ                   |
+| `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。                                                           |
 | `festival/2027.js`                               | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）                   |
 | `scripts/assemble-gg.mjs`                        | `dist/site` と `dist/festival` を組み立てる                                       |
 | `scripts/submission.mjs`                         | 提出 Issue をチェックして PR を作る（Actions 用）                                 |
@@ -64,7 +64,7 @@ GG.defineGame({
   api: 1,
   title,
   author /* メンバーID */,
-  gameId /* 作品ID（制作ページが付ける。前のコードは id） */,
+  gameId /* 作品ID（制作ページが付ける） */,
   slug /* 安全な名前（英小文字と -） */,
   ver /* 制作ページが書き込む */,
   howToPlay,
@@ -170,12 +170,12 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - **自分だけの素材を追加**（#25 で置き換え式に）: この作品に取り込んだライブラリ素材をジャンルごとに並べ、1つずつ「自分の素材で置き換える」（ファイルを選ぶ。画像2MB、音5MB、40個まで。`rules.js` の `LIMITS`）。置き換えた行には元の素材と自分の素材を並べ、「別のファイルにする」「元に戻す」、画像なら「✂ コマを選ぶ」。ゲーム画面ではその素材IDの中身が自分の素材に上書きされ、AI と提出には元の素材として伝わる。ジャンルは置き換える素材のジャンルになるので、ジャンルの見当付け（`guessGenre`）とドラッグでの追加はなくした。ファイルはブラウザの中だけ。
 - **＋ 新しく追加（置き換えずに）**（#25、taka01）: 選ぶ手間をなくすため、ライブラリにない自分の素材を専用の ID（`se-mine-1`・`icon-mine-2` など。ジャンルごとに自動で連番）に入れる。AI には「se-mine-1: 自分の素材「ジャンプ音」」と部員が付けた名前で伝える。提出した作品にはファイルがないので、音は鳴らず、画像は透明な四角になる（エンジン 0.2.0 で、`icon-mine-N`・`bg-mine-N` の画像がなければ透明にする。大きさは w/h、なければアイコン 64、背景は画面いっぱい）。提出のチェックでは注意（止めない）。カタログでは `-mine-` の ID は使えない。
 - **スプライトシート**: 透明なすき間から分け方の見当を付け（`detectGrid`）、幅・高さ・余白・すき間を直して、使うコマを選ぶ。切り出した画像を使い、元のシートと分け方は `a.sheet` に残す。
-- 内部の ID（`img001`、`sound001`）は自分だけの素材の見分けに使うだけ。前からの作品で代わりの素材がないものは、ゲーム画面ではこの名前のまま使える。
-- 提出用 ZIP には自分だけの素材を入れない（`gg.json` の `library` に取り込んだ ID）。バックアップ ZIP には入れて、`assetLabels` と `assetMeta`（ジャンル・代わりの素材）で戻す。コードが代わりのない自分だけの素材を使っていると、提出のチェックで止める。
+- 内部の ID（`img001`、`sound001`）は自分だけの素材の見分けに使うだけ。
+- 提出用 ZIP には自分だけの素材を入れない（`gg.json` の `library` に取り込んだ ID）。バックアップ ZIP には入れて、`assetLabels` と `assetMeta`（ジャンル・代わりの素材）で戻す。
 
 ### 6.6 保存
 
-- IndexedDB `gg-studio`（version 4）: `drafts`（設定。`setting:<名前>` のキー、古い下書きの引っ越し元）、`projects`（作品）、`history`（バージョン）、`outbox`（自動送信の送信済みの目印）。
+- IndexedDB `gg-studio`（version 4）: `drafts`（設定。`setting:<名前>` のキー）、`projects`（作品）、`history`（バージョン）、`outbox`（自動送信の送信済みの目印）。
 - localStorage は 5MB ほどしか入らないので使わない。
 - 同じ PC・同じブラウザでしか見えない。別の PC へは ZIP で移す。
 
@@ -213,8 +213,8 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 2. Actions が ZIP を取り、形と大きさと文法をチェックする（PR を作るジョブでは**実行しない**。Issue の本文はコマンドに埋め込まない）。
    - それと並べて、書き込みの権限もトークンもない別のジョブ（`launch`）が game.js を取り出し、ヘッドレスの Chrome で文化祭と同じ形で**倍速**で動かす（`scripts/launch-test.mjs`。ボタンを適当に押しながら、終わるまで）。PR は待たずに作り、結果はあとで `report` ジョブが PR（固まったらラベル「起動テストで止まった」）・Issue・中継に知らせる。8 秒以上返事がない（無限ループ）か、起動できなければ「提出失敗」。制作ページは 提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み / 提出失敗 で見せる（PR #56、taka01）。
 3. `games/<年（JST）>/<メンバーID>/<作品ID>-<安全な名前>/` に足す PR を作り、Issue に結果をコメント。作品IDは `game.js` の `gameId` が優先。
-   - フォルダは作品ID の部分で照合する（名前が ID そのもの、または `ID-` で始まり中の `gameId` が同じもの）。安全な名前が変わっていたら `git mv` で名前を変え、`festival/*.js` の場所も書き換える。
-   - 制作ページが作る作品ID は数字を1つ以上ふくむ（前の形の読める ID「shooting」などと見分けるため）。前の形の ID はフォルダ名も ID のまま。
+   - フォルダは作品ID の部分で照合する（名前が `ID-` で始まるもの）。安全な名前が変わっていたら `git mv` で名前を変え、`festival/*.js` の場所も書き換える。
+   - 制作ページが作る作品ID は数字を1つ以上ふくむ（AI が自分で考えた「shooting」のような名前と取り違えないため）。この形でないものは作品ID として扱わない。
 4. 部員が PR をマージすると、Pages に公開され、ギャラリーと文化祭に入る。
 
 相談（`[相談]` Issue、`request-feature.yml`）は自動チェックを動かさない。
@@ -252,6 +252,6 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 | `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox・physics       |
 | `npm run dev`   | ビルドして制作ページを開く                                                                   |
 
-- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材と作品の `assets/` から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
+- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - 画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。

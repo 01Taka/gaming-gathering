@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import {
   GAME_ID_RE,
-  NEW_GAME_ID_RE,
   newGameId,
   parseNotes,
   readMeta,
@@ -12,20 +11,19 @@ import {
   workFolderName,
 } from "../apps/studio/rules.js";
 
-// 作品ID: 英小文字1文字 + 英小文字・数字7文字。今の作品ID の決まりにも収まる
+// 作品ID: 英小文字1文字 + 英小文字・数字7文字
 for (let i = 0; i < 200; i++) {
   const id = newGameId();
-  assert.match(id, NEW_GAME_ID_RE);
   assert.match(id, GAME_ID_RE);
 }
-// 数字が1つもないときは作り直す（前の形の作品ID「shooting」などと見分けるため）
+// 数字が1つもないときは作り直す（AI が考えた「shooting」のような名前と取り違えないため）
 const seq = [0, ...Array(7).fill(0), 0, ...Array(6).fill(0), 0.99];
 assert.equal(
   newGameId(() => seq.shift()),
   "aaaaaaa9",
 );
-assert.ok(!NEW_GAME_ID_RE.test("shooting"));
-assert.equal(workFolderName("shooting", "star"), "shooting");
+assert.ok(!GAME_ID_RE.test("shooting"));
+assert.ok(!GAME_ID_RE.test("flappy-bird"));
 
 // 安全な名前: 英小文字と - だけ、2〜21文字。直せないときは game
 const slugs = {
@@ -44,11 +42,10 @@ for (const [input, want] of Object.entries(slugs)) {
   assert.match(sanitizeSlug(input), SLUG_RE);
 }
 
-// フォルダ名: 制作ページが作った ID は ID-安全な名前、前の形の ID はそのまま
+// フォルダ名: いつも ID-安全な名前（安全な名前がなければ game）
 assert.equal(workFolderName("k7q2xm4p", "cat-fish"), "k7q2xm4p-cat-fish");
 assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "k7q2xm4p-cat-fish");
-assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p");
-assert.equal(workFolderName("flappy-bird", "flappy-bird"), "flappy-bird");
+assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p-game");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
 // コードへの書き戻し: あれば書き換え、なければ説明書の並び（api・gameId・ver・author → title・slug）に足す。メモの中はさわらない
@@ -101,15 +98,14 @@ assert.ok(
   ),
 );
 
-// メモの「前回のバージョン」は制作ページが渡す。古いメモに書いてあればそちらを使う
+// どの版をもとにしたかは制作ページが渡す
 const notes =
   "/* #GG-NOTES\n変更点:\n- 敵を増やした\nバグ修正:\n- 当たり判定を直した\n改善案: なし\n*/\n";
 assert.equal(parseNotes(notes, 4).prev, 4);
 assert.equal(parseNotes(notes, 4).bugfixOf, 4);
 assert.equal(parseNotes(notes).prev, null);
-assert.equal(parseNotes("/* #GG-NOTES\n前回のバージョン: 2\n変更点: なし\n*/", 4).prev, 2);
 
-// メッセージ（AI から作っている人へ）。なし・見出しがない古いメモは空
+// メッセージ（AI から作っている人へ）。なし・見出しがないメモは空
 const withMsg = parseNotes(
   "/* #GG-NOTES\nメッセージ:\n- 敵の速さは自分で決めました\n  遊んで確かめてください\n- 色は青にしました\n変更点: なし\n*/",
 );
@@ -130,19 +126,8 @@ const innerFilled = setMetaFields(inner, { gameId: "k7q2xm4p", ver: 1 });
 assert.ok(innerFilled.includes('g.add.box({ id: "enemy", ver: 2 })'));
 assert.equal(readMeta(innerFilled).id, "k7q2xm4p");
 
-// 前の形の id: は読めて、書き戻すときに gameId: に名前を変える（場所はそのまま）
-const legacy =
-  'GG.defineGame({\n  api: 1,\n  id: "flappy-bird",\n  title: "t",\n  setup(g) {\n    g.add.box({ id: "enemy" });\n  },\n});';
-assert.equal(readMeta(legacy).id, "flappy-bird");
-const renamed = setMetaFields(legacy, { gameId: "flappy-bird" });
-assert.ok(renamed.includes('api: 1,\n  gameId: "flappy-bird",\n  title: "t",'));
-assert.ok(renamed.includes('g.add.box({ id: "enemy" })'));
-assert.ok(!/\bid:\s*"flappy/.test(renamed));
-// gameId があれば id より優先
-assert.equal(
-  readMeta('GG.defineGame({ gameId: "k7q2xm4p", id: "x" , setup(g) {} });').id,
-  "k7q2xm4p",
-);
+// 作品の情報でも、読むのは gameId だけ（id は作品ID として扱わない）
+assert.equal(readMeta('GG.defineGame({ id: "k7q2xm4p", setup(g) {} });').id, "");
 
 console.log("rules: ok");
 
@@ -202,7 +187,7 @@ console.log("prompts (ver): ok");
   const dir = new URL("../games/samples/", import.meta.url);
   for (const name of readdirSync(dir)) {
     const meta = readMeta(readFileSync(new URL(`${name}/game.js`, dir), "utf8"));
-    assert.match(meta.id, NEW_GAME_ID_RE, name);
+    assert.match(meta.id, GAME_ID_RE, name);
     assert.equal(meta.slug, name, name);
   }
 }

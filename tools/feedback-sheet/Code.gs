@@ -3,7 +3,6 @@
 
 const SHEET_INBOX = "受信";
 const SHEET_SUMMARY = "要望の一覧";
-const OLD_SUMMARY = "要望の集計"; // 前の版の名前（setup で名前を変える）
 // 列は見出しの名前で探す。部員が列を並べ替えたり隠したりしても動く（見出しの文字だけは変えない）。
 // setup はこの順に並べ直す（知らない列は右へ）。左から「何を作るか → なぜ → どの作品か → 元の文」の順
 const HEADERS = [
@@ -23,8 +22,6 @@ const HEADERS = [
   "本文", // AI が書いたそのまま（取り出しに失敗したときの元）
   "目印", // 二重送信を見分ける
 ];
-// 前の版にあって、今は使わない列（setup で中身ごと消す）
-const DROPPED_HEADERS = ["要望の目印"];
 // 文字のまま入れる列（目印などが数や日付に変わると、重複の確認が効かなくなる）
 const TEXT_HEADERS = ["目印", "作品ID", "メンバーID", "ver", "エンジン"];
 const STATES = ["未対応", "対応中", "対応済み", "見送り"];
@@ -43,11 +40,7 @@ const MAX_TEXT = 4000;
 function setup() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
   const inbox = book.getSheetByName(SHEET_INBOX) || book.insertSheet(SHEET_INBOX);
-  // 前の版の列を消し、足りない列を足してから、決まった順に並べ直す
-  for (const name of DROPPED_HEADERS) {
-    const at = headerRow(inbox).indexOf(name);
-    if (at >= 0) inbox.deleteColumn(at + 1);
-  }
+  // 足りない列を足してから、決まった順に並べ直す
   ensureHeaders(inbox);
   HEADERS.forEach((name, i) => {
     const at = headerRow(inbox).indexOf(name) + 1;
@@ -62,25 +55,7 @@ function setup() {
   inbox
     .getRange(2, cols["状態"], rows - 1, 1)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATES, true).build());
-  const last = inbox.getLastRow();
-  if (last > 1) {
-    // 前の版で状態が空のまま入った行は 未対応 にそろえる
-    const range = inbox.getRange(2, cols["状態"], last - 1, 1);
-    range.setValues(range.getValues().map((r) => [r[0] === "" ? "未対応" : r[0]]));
-    // 前の版で入った行は、本文から「やりたいこと」などを取り出して埋める（空の欄だけ）
-    const texts = inbox.getRange(2, cols["本文"], last - 1, 1).getValues();
-    for (const [name, column] of FIELDS) {
-      const cells = inbox.getRange(2, cols[column], last - 1, 1);
-      const now = cells.getValues();
-      cells.setValues(
-        now.map((r, i) => [r[0] !== "" ? r[0] : clean(fieldsOf(String(texts[i][0]))[name], 1000)]),
-      );
-    }
-  }
-  const summary =
-    book.getSheetByName(SHEET_SUMMARY) ||
-    (book.getSheetByName(OLD_SUMMARY) && book.getSheetByName(OLD_SUMMARY).setName(SHEET_SUMMARY)) ||
-    book.insertSheet(SHEET_SUMMARY);
+  const summary = book.getSheetByName(SHEET_SUMMARY) || book.insertSheet(SHEET_SUMMARY);
   summary.clear();
   // 対応が済んでいない要望を、新しい順に。列を範囲で指すので、受信の列を並べ替えても合ったまま
   const col = (name) => `${SHEET_INBOX}!${letter(cols[name])}2:${letter(cols[name])}`;
@@ -122,11 +97,6 @@ function ensureHeaders(sheet) {
   row.forEach((name, i) => {
     if (name && !cols[name]) cols[name] = i + 1;
   });
-  // 前の版の見出しを今の名前に（F列が「学籍番号」だったころのシート）
-  if (!cols["メンバーID"] && cols["学籍番号"]) {
-    sheet.getRange(1, cols["学籍番号"]).setValue("メンバーID");
-    cols["メンバーID"] = cols["学籍番号"];
-  }
   let next = row.every((n) => !n) ? 1 : row.length + 1;
   for (const name of HEADERS) {
     if (cols[name]) continue;
