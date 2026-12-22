@@ -4,8 +4,13 @@
 
   var config = window.__festivalConfig || { title: "Gaming Gathering", sets: [] };
   var MAX_PLAYERS = 4;
-  var GAME_TIMEOUT_SEC = 90 + 40; // 上限90秒 + タイトル・結果画面の分
-  var LOAD_TIMEOUT_SEC = 15;
+  var LOAD_TIMEOUT_SEC = 15; // 読み込みが終わる（ready が届く）まで
+  var SILENCE_LIMIT_SEC = 10; // 作品からの合図（1秒ごと）がこれだけ途切れたら、固まったとみなす
+  // 固まった枠を消しても、ブラウザは裏の処理（プロセス）を数秒残し、すぐに作った次の枠もその中で動かそうとする。
+  // すると次の作品まで固まるので、消えるまで待つ（4秒で足りた。余裕をみて5秒）
+  var AFTER_HANG_MS = 5000;
+  var FRAME_LOAD_MS = 4000; // 空の枠が開くまで。これより遅ければ、固まった処理の中に入ったとみて作り直す
+  var EXTRA_SEC = 30; // 制限時間のほかに待つ時間（タイトル・カウントダウン・結果画面と、遅いPCの分）
   var RESULT_WAIT_MS = 2800;
   var IDLE_TO_LOBBY_SEC = 90;
 
@@ -16,11 +21,11 @@
     games: [],
     index: 0,
     results: [],
-    watchdog: null,
+    freshAt: 0, // この時刻までは次の枠を作らない（AFTER_HANG_MS）
+    play: null, // 遊んでいる作品の見張り（startGame で作り直す）
     advanceTimer: null,
     lastInput: Date.now(),
     finalShownAt: 0,
-    current: null, // 遊んでいる作品のタイトルと作者（作品から届いたもの）
   };
 
   var $ = function (id) {
@@ -105,52 +110,166 @@
     show("swap");
   }
 
+  // ---------- 作品の読み込み ----------
+  // 作品のコードは、ビルドで作った games/<場所>.js（中身は文字だけ）と engine.js から受け取る。
+  // ファイルを直接開いた（file://）ときも、sandbox の中へ中身を渡せるようにするため。
+  var engineCode = window.__ggEngine || "";
+  var bundles = {};
+  window.GG_GAME = function (ref, bundle) {
+    bundles[ref] = bundle;
+  };
+
+  function loadBundle(ref, done) {
+    var script = document.createElement("script");
+    function finish() {
+      script.remove();
+      var bundle = bundles[ref] || null;
+      delete bundles[ref];
+      done(bundle);
+    }
+    script.onload = finish;
+    script.onerror = finish;
+    script.src = "games/" + ref + ".js";
+    document.body.appendChild(script);
+  }
+
+  // 枠の中のページで動く関数（文字にして渡す）。親からエンジンと作品を受け取って動かす
+  function runner() {
+    window.addEventListener("message", function start(e) {
+      var msg = e.data;
+      if (e.source !== parent || !msg || msg.source !== "gg-festival") return;
+      window.removeEventListener("message", start);
+      function run(code, name) {
+        var script = document.createElement("script");
+        script.textContent = code + "\n//# sourceURL=" + name;
+        document.body.appendChild(script);
+      }
+      run(msg.engine, "gg-engine.js");
+      var GG = window.GG;
+      GG.config({ mode: "festival", player: msg.player });
+      GG.addAssets(msg.assets);
+      run(msg.code, "game.js");
+      GG.boot();
+    });
+  }
+  var RUNNER_HTML =
+    '<!doctype html><html lang="ja"><meta charset="utf-8"><title>GG runner</title><style>' +
+    "html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;" +
+    'font-family:system-ui,"Segoe UI","Yu Gothic UI",Meiryo,sans-serif}' +
+    "#gg-root{width:100vw;height:100vh}</style>" +
+    '<body><div id="gg-root"></div><script>(' +
+    runner +
+    ")()</" +
+    "script></body></html>";
+
   // ---------- プレイ ----------
   function startGame() {
     clearTimers();
-    var path = "games/" + state.games[state.index];
+    var wait = state.freshAt - Date.now();
+    if (wait > 0) {
+      $("swap-hint").textContent = "準備しています…";
+      state.advanceTimer = setTimeout(startGame, wait);
+      return;
+    }
     show("play");
     removeFrame();
-    frame = document.createElement("iframe");
-    frame.id = "frame";
-    frame.title = "game";
+    var ref = state.games[state.index];
+    var play = {
+      title: ref,
+      author: "",
+      ready: false,
+      recorded: false, // 結果は1本につき1回だけ数える
+      limitSec: LOAD_TIMEOUT_SEC,
+      elapsed: 0,
+      silence: 0,
+      lastTick: Date.now(),
+    };
+    state.play = play;
+    loadBundle(ref, function (bundle) {
+      if (state.play !== play || state.screen !== "play" || play.recorded) return; // 待機画面に戻った・スキップした
+      if (!bundle || !engineCode) {
+        console.warn("作品を読み込めませんでした:", ref);
+        finishGame(skippedResult(), 0);
+        return;
+      }
+      openFrame(play, bundle);
+    });
+  }
+
+  function openFrame(play, bundle) {
+    var player = currentPlayer();
+    var el = document.createElement("iframe");
+    frame = el;
+    el.id = "frame";
+    el.title = "game";
     // 作品のコードが制作ページの保存データ（下書き・学籍番号）に触れないよう、sandbox の中で動かす。
     // 別オリジン扱いになるので、作品が無限ループで固まっても、この画面（自動スキップの見張り）は止まらない。
-    // ファイルを直接開いた（file://）文化祭PCでは付けない: sandbox の中からは作品のファイルを読めなくなるため。
-    // file:// ではもともとファイルごとに別オリジン扱いで、制作ページの保存データもないので、困らない
-    if (location.protocol !== "file:")
-      frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
-    frame.setAttribute("allow", "autoplay; gamepad");
-    frame.onload = function () {
-      frame.focus();
-      try {
-        frame.contentWindow.focus();
-      } catch (_e) {
-        // sandbox の中は別オリジン扱い。iframe 自体のフォーカスで十分
-      }
+    el.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
+    el.setAttribute("allow", "autoplay *; gamepad *");
+    var retry = setTimeout(function () {
+      if (frame !== el) return;
+      console.warn("枠が開かないので作り直します:", play.title);
+      removeFrame();
+      setTimeout(function () {
+        if (state.play !== play || state.screen !== "play" || play.recorded) return;
+        openFrame(play, bundle);
+      }, AFTER_HANG_MS);
+    }, FRAME_LOAD_MS);
+    el.onload = function () {
+      clearTimeout(retry);
+      if (frame !== el) return;
+      el.focus();
+      el.contentWindow.postMessage(
+        {
+          source: "gg-festival",
+          engine: engineCode,
+          assets: bundle.assets,
+          code: bundle.code,
+          player: player,
+        },
+        "*",
+      );
     };
-    frame.src = "runner.html?game=" + encodeURIComponent(path) + "&player=" + currentPlayer();
-    document.body.appendChild(frame);
-    // 読み込みに失敗して何も返ってこない場合に備える
-    state.current = null;
-    state.watchdog = setTimeout(function () {
-      recordAndNext(skippedResult());
-    }, LOAD_TIMEOUT_SEC * 1000);
+    el.srcdoc = RUNNER_HTML;
+    document.body.appendChild(el);
   }
+
+  // 見張り: 読み込めない・固まった・終わらない作品を飛ばす。
+  // 画面が隠れているあいだと、PCのスリープなどでこの画面も止まっていたあいだは数えない（ブラウザが作品も止めるため）
+  setInterval(function () {
+    var play = state.play;
+    if (state.screen !== "play" || !play || play.recorded) return;
+    var now = Date.now();
+    var sec = (now - play.lastTick) / 1000;
+    play.lastTick = now;
+    if (document.hidden || sec > 3) {
+      play.silence = 0;
+      return;
+    }
+    play.elapsed += sec;
+    play.silence += sec;
+    if (play.elapsed > play.limitSec || (play.ready && play.silence > SILENCE_LIMIT_SEC)) {
+      console.warn("作品が止まったのでスキップします:", play.title);
+      state.freshAt = now + AFTER_HANG_MS;
+      finishGame(skippedResult(), 0);
+    }
+  }, 500);
 
   function skippedResult() {
-    var info = state.current || { title: state.games[state.index], author: "" };
-    return { title: info.title, author: info.author, stars: 0, skipped: true };
+    return { title: state.play.title, author: state.play.author, stars: 0, skipped: true };
   }
 
-  function recordAndNext(result) {
-    if (state.screen !== "play") return;
-    clearTimers();
+  /** 作品の結果を1回だけ記録し、waitMs のあとに次へ進む */
+  function finishGame(result, waitMs) {
+    if (state.screen !== "play" || state.play.recorded) return;
+    state.play.recorded = true;
     state.results.push(result);
-    state.advanceTimer = setTimeout(next, result.skipped ? 0 : RESULT_WAIT_MS);
+    clearTimers();
+    state.advanceTimer = setTimeout(next, waitMs);
   }
 
   function next() {
+    clearTimers();
     state.index += 1;
     if (state.index >= state.games.length) {
       showFinal();
@@ -196,9 +315,7 @@
   }
 
   function clearTimers() {
-    clearTimeout(state.watchdog);
     clearTimeout(state.advanceTimer);
-    state.watchdog = null;
     state.advanceTimer = null;
   }
 
@@ -207,25 +324,27 @@
     var msg = e.data;
     if (!msg || msg.source !== "gg") return;
     if (!frame || e.source !== frame.contentWindow) return;
+    var play = state.play;
+    play.silence = 0; // どの連絡も「動いている」合図になる（alive は1秒ごとに届く）
     if (msg.type === "ready") {
-      state.current = { title: String(msg.title), author: String(msg.author) };
-      clearTimeout(state.watchdog);
-      state.watchdog = setTimeout(function () {
-        recordAndNext(skippedResult());
-      }, GAME_TIMEOUT_SEC * 1000);
+      if (play.ready) return;
+      play.ready = true;
+      play.title = String(msg.title);
+      play.author = String(msg.author);
+      play.elapsed = 0;
+      play.limitSec = Math.max(5, Math.min(90, Number(msg.timeLimit) || 90)) + EXTRA_SEC;
     } else if (msg.type === "result") {
-      recordAndNext({
-        title: msg.title,
-        author: msg.author,
-        stars: Math.max(0, Math.min(3, Number(msg.stars) || 0)),
-        cleared: Boolean(msg.cleared),
-      });
+      finishGame(
+        {
+          title: play.title,
+          author: play.author,
+          stars: Math.max(0, Math.min(3, Number(msg.stars) || 0)),
+        },
+        RESULT_WAIT_MS,
+      );
     } else if (msg.type === "error") {
-      console.warn("作品でエラー:", msg.title, msg.message);
-      state.results.push({ title: msg.title, author: msg.author, stars: 0, skipped: true });
-      clearTimers();
-      state.advanceTimer = setTimeout(next, RESULT_WAIT_MS);
-      state.screen = "play-error";
+      console.warn("作品でエラー:", play.title, msg.message);
+      finishGame(skippedResult(), RESULT_WAIT_MS);
     } else if (msg.type === "admin") {
       admin(msg.action);
     }
@@ -234,9 +353,10 @@
   function admin(action) {
     if (action === "lobby") {
       toLobby();
-    } else if (action === "skip" && (state.screen === "play" || state.screen === "play-error")) {
-      state.screen = "play";
-      recordAndNext(skippedResult());
+    } else if (action === "skip" && state.screen === "play") {
+      // もう結果が出ているときは、数え直さずに次へ進むだけ
+      if (state.play.recorded) next();
+      else finishGame(skippedResult(), 0);
     }
   }
 

@@ -44,4 +44,6 @@ export type FestivalMessage =
       /** 400 = 読み込めない、500 = 動いている途中で止まった */
       code?: 400 | 500;
     }
+  /** 動いている合図（文化祭だけ。1秒ごと）。途切れたら、文化祭プレイヤーが固まったとみなして飛ばす */
+  | { source: "gg"; type: "alive" }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

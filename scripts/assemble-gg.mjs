@@ -8,14 +8,14 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { libraryIdsIn, validateCatalog } from "../apps/studio/library.js";
 import { ASSET_TYPES, extOf, readMeta } from "../apps/studio/rules.js";
+import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -47,18 +47,6 @@ if (!existsSync(engine)) {
   process.exit(1);
 }
 
-/** games/ の下の、game.js がある作品フォルダを全部探す */
-function findGames(dir = gamesDir) {
-  const found = [];
-  for (const name of readdirSync(dir).sort()) {
-    const full = join(dir, name);
-    if (!statSync(full).isDirectory()) continue;
-    if (existsSync(join(full, "game.js"))) found.push(full);
-    found.push(...findGames(full));
-  }
-  return found;
-}
-
 // 素材ライブラリ（library/）。決まりに合わなければビルドを止める
 const libDir = join(root, "library");
 const catalog = JSON.parse(readFileSync(join(libDir, "catalog.json"), "utf8"));
@@ -69,10 +57,10 @@ if (catalogErrors.length) {
 }
 const libraryById = new Map(catalog.assets.map((a) => [a.id, a]));
 
-const games = findGames().map((full) => {
-  const path = relative(root, full).split("\\").join("/");
-  const meta = readMeta(readFileSync(join(full, "game.js"), "utf8"));
-  return { path, group: path.split("/")[1], title: meta.title || path, author: meta.author };
+const games = listGameRefs(gamesDir).map((ref) => {
+  const meta = readMeta(readFileSync(join(gamesDir, ref, "game.js"), "utf8"));
+  const path = `games/${ref}`;
+  return { ref, path, group: ref.split("/")[0], title: meta.title || path, author: meta.author };
 });
 
 /** ファイルを data URL にする */
@@ -80,29 +68,41 @@ function dataUrl(file) {
   return `data:${ASSET_TYPES[extOf(file)].mime};base64,${readFileSync(file).toString("base64")}`;
 }
 
-/**
- * game.js が使っているライブラリの素材を、1つの assets.js（data URL）にまとめる
- */
-function assetsScript(gameFull) {
+/** game.js が使っているライブラリの素材を { 素材ID: data URL } にする */
+function assetsOf(gameFull) {
   const entries = {};
   const code = readFileSync(join(gameFull, "game.js"), "utf8");
   for (const id of libraryIdsIn(code, catalog)) {
     entries[id] = dataUrl(join(libDir, libraryById.get(id).file));
   }
-  if (!Object.keys(entries).length) return null;
-  return (
-    "// ビルド時に、使っているライブラリの素材から自動で作られるファイルです\n" +
-    `GG.addAssets(${JSON.stringify(entries)});\n`
-  );
+  return entries;
 }
 
-/** games/ をコピーし、作品ごとに assets.js を作る */
+/** games/ をコピーし、作品ごとに、使っている素材をまとめた assets.js を作る（ギャラリー用） */
 function copyGames(dest) {
   cpSync(gamesDir, dest, { recursive: true });
   for (const game of games) {
-    const script = assetsScript(join(root, game.path));
-    if (script)
-      writeFileSync(join(dest, relative(gamesDir, join(root, game.path)), "assets.js"), script);
+    const assets = assetsOf(join(gamesDir, game.ref));
+    if (!Object.keys(assets).length) continue;
+    writeFileSync(
+      join(dest, game.ref, "assets.js"),
+      "// ビルド時に、使っているライブラリの素材から自動で作られるファイルです\n" +
+        `GG.addAssets(${JSON.stringify(assets)});\n`,
+    );
+  }
+}
+
+/**
+ * 文化祭プレイヤー用: 作品ごとに、コードと素材を文字のまま入れた games/<場所>.js を作る。
+ * プレイヤーが読み込んで sandbox の中へ渡す（file:// では、sandbox の中から作品のファイルを読めないため）
+ */
+function bundleGames(dest) {
+  for (const { ref } of games) {
+    const full = join(gamesDir, ref);
+    const bundle = { assets: assetsOf(full), code: readFileSync(join(full, "game.js"), "utf8") };
+    const file = join(dest, `${ref}.js`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `GG_GAME(${JSON.stringify(ref)}, ${JSON.stringify(bundle)});\n`);
   }
 }
 
@@ -114,11 +114,14 @@ function fresh(dir) {
 // ---------- 文化祭プレイヤー ----------
 const festival = join(dist, "festival");
 fresh(festival);
-for (const name of ["index.html", "festival.js", "runner.html"]) {
+for (const name of ["index.html", "festival.js"]) {
   cpSync(join(root, "apps", "festival", name), join(festival, name));
 }
-cpSync(engine, join(festival, "gg-engine.js"));
-copyGames(join(festival, "games"));
+writeFileSync(
+  join(festival, "engine.js"),
+  `window.__ggEngine = ${JSON.stringify(readFileSync(engine, "utf8"))};\n`,
+);
+bundleGames(join(festival, "games"));
 
 const year = process.argv[2];
 const playlists = readdirSync(join(root, "festival"))
@@ -127,6 +130,14 @@ const playlists = readdirSync(join(root, "festival"))
 const playlist = year ? `${year}.js` : playlists.at(-1);
 if (!playlist || !playlists.includes(playlist)) {
   console.error(`festival/${playlist ?? "<年度>.js"} が見つかりません。`);
+  process.exit(1);
+}
+const playlistProblems = festivalProblems(
+  readFestival(join(root, "festival", playlist)),
+  games.map((g) => g.ref),
+);
+if (playlistProblems.length) {
+  console.error(`festival/${playlist} に間違いがあります:\n  ${playlistProblems.join("\n  ")}`);
   process.exit(1);
 }
 cpSync(join(root, "festival", playlist), join(festival, "playlist.js"));
@@ -195,13 +206,14 @@ writeFileSync(
     .replace(versionMarker, engineVersion),
 );
 
+const listed = games.map(({ path, group, title, author }) => ({ path, group, title, author }));
 const config = {
   repo,
   feedbackUrl,
   submitUrl,
   engineVersion,
-  samples: games.filter((g) => g.group === "samples"),
-  games: games.filter((g) => g.group !== "samples"),
+  samples: listed.filter((g) => g.group === "samples"),
+  games: listed.filter((g) => g.group !== "samples"),
 };
 writeFileSync(
   join(site, "config.js"),
