@@ -19,6 +19,10 @@ type Shape =
   | Phaser.GameObjects.Text
   | Phaser.GameObjects.Image;
 
+function numberOr(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
 /**
  * 生徒が触るゲームオブジェクト。Phaserのオブジェクトを包み、
  * x / y / vx / vy / w / h / color などの単純なプロパティだけを見せる。
@@ -33,6 +37,11 @@ export class GGObject {
   _contacts: Contact<GGObject>[] = [];
   private _solid = false;
   private _blocked = false;
+  private _gravity = 0;
+  private _bounce = 0;
+  private _drag = 1;
+  private _spin = 0;
+  private _maxSpeed = Infinity;
   private shape: Shape;
   private _alive = true;
   /** エンジン内部用: 最後に g.hit で当たった時刻（当たり判定の表示に使う） */
@@ -79,6 +88,46 @@ export class GGObject {
   }
   set blocked(v: boolean) {
     this._blocked = Boolean(v);
+  }
+
+  /** 下向きの重力（1秒あたりに vy が増える量）。マイナスなら上へ */
+  get gravity(): number {
+    return this._gravity;
+  }
+  set gravity(v: number) {
+    this._gravity = numberOr(v, 0);
+  }
+
+  /** 壁に当たったときのはね返り（0 = 止まる、1 = 同じ速さで返る） */
+  get bounce(): number {
+    return this._bounce;
+  }
+  set bounce(v: number) {
+    this._bounce = Math.max(0, Math.min(1, numberOr(v, 0)));
+  }
+
+  /** 空気の抵抗。1秒でこの割合まで速度が残る（1 = 抵抗なし） */
+  get drag(): number {
+    return this._drag;
+  }
+  set drag(v: number) {
+    this._drag = Math.max(0, Math.min(1, numberOr(v, 1)));
+  }
+
+  /** 回転の速さ（1秒あたりの角度。プラスで時計回り） */
+  get spin(): number {
+    return this._spin;
+  }
+  set spin(v: number) {
+    this._spin = numberOr(v, 0);
+  }
+
+  /** 速さの上限（書かなければ上限なし） */
+  get maxSpeed(): number {
+    return this._maxSpeed;
+  }
+  set maxSpeed(v: number) {
+    this._maxSpeed = Math.max(0, numberOr(v, Infinity));
   }
 
   /** 触れている壁の一覧。normal は壁から自分へ向かう長さ1のベクトル */

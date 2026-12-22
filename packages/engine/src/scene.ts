@@ -50,6 +50,11 @@ interface CommonOptions {
   hitbox?: HitboxInput;
   solid?: boolean;
   blocked?: boolean;
+  gravity?: number;
+  bounce?: number;
+  drag?: number;
+  spin?: number;
+  maxSpeed?: number;
 }
 
 interface PointerState {
@@ -414,6 +419,10 @@ export class GGScene extends Phaser.Scene {
       if (opts.hitbox !== undefined) o.hitbox = opts.hitbox;
       if (opts.solid !== undefined) o.solid = opts.solid;
       if (opts.blocked !== undefined) o.blocked = opts.blocked;
+      for (const key of ["gravity", "bounce", "drag", "spin", "maxSpeed"] as const) {
+        const value = opts[key];
+        if (value !== undefined) o[key] = value;
+      }
       // 重なり順。書かなければ 0（説明書では必ず書くようAIに頼んでいる）
       if (typeof opts.layer === "number" && Number.isFinite(opts.layer)) o.layer = opts.layer;
       return o;

@@ -1,4 +1,4 @@
-// 物理の第1段階: 壁（solid）と、壁で止まる物（blocked）。
+// 物理: 壁（solid）と、壁で止まる物（blocked）、重力・はね返り・空気の抵抗・回転・速さの上限。
 // Phaser にはさわらず、位置と速度と当たり判定の形だけで計算する（Node でテストできる）。
 //
 // 考え方: 物 a を点に縮め、そのぶん壁 b をふくらませる。四角・円・カプセルはどれも
@@ -24,6 +24,17 @@ export interface Body {
   y: number;
   vx: number;
   vy: number;
+  angle: number;
+  /** 下向きの重力（1秒あたりに vy が増える量） */
+  gravity: number;
+  /** 壁に当たったときのはね返り（0〜1） */
+  bounce: number;
+  /** 空気の抵抗。1秒でこの割合まで速度が残る（1 なら抵抗なし） */
+  drag: number;
+  /** 回転の速さ（1秒あたりの角度） */
+  spin: number;
+  /** 速さの上限（なければ Infinity） */
+  maxSpeed: number;
   readonly alive: boolean;
   solid: boolean;
   blocked: boolean;
@@ -143,11 +154,56 @@ function stopInto(b: Body, nx: number, ny: number) {
   b.vy = b.vy - into * ny + 0;
 }
 
+/** 速さが上限をこえていたら、向きを変えずに上限まで落とす */
+function limitSpeed(b: Body) {
+  const speed = Math.hypot(b.vx, b.vy);
+  if (speed <= b.maxSpeed) return;
+  b.vx *= b.maxSpeed / speed;
+  b.vy *= b.maxSpeed / speed;
+}
+
+/**
+ * 重力で vy を変え、そのあいだに縦に進む量を返す。
+ * 前と後の速さの平均で進めるので、フレームの長さが変わってもジャンプの高さが変わらない。
+ */
+function fall(b: Body, dt: number): number {
+  const before = b.vy;
+  if (b.gravity !== 0) {
+    b.vy += b.gravity * dt;
+    limitSpeed(b);
+  }
+  return ((before + b.vy) / 2) * dt;
+}
+
+/** 壁に当たったときの速度。bounce が 0 なら止まり、あればはね返る。dt は1フレームの秒数 */
+function respond(m: Mover, w: Wall, nx: number, ny: number, depth: number, dt: number) {
+  const b = m.body;
+  if (b.bounce <= 0) return stopInto(b, nx, ny);
+  const pull = Math.max(0, -b.gravity * ny);
+  const into = -(b.vx * nx + b.vy * ny);
+  // めり込んだぶん重力で速くなりすぎているので、触れた瞬間の速さに直す（bounce: 1 で高さが変わらない）
+  const speed = into > 0 ? Math.sqrt(Math.max(0, into * into - 2 * pull * depth)) : into;
+  // 重力1〜2フレーム分より弱いはね返りは止める（床の上で細かく震え続けないように）
+  const rest = pull * dt * 1.5;
+  const wasTouching = b._contacts.some((c) => c.other === w.body);
+  if (rest > 0 && wasTouching && speed <= rest + EPS) return stopInto(b, nx, ny);
+  // 動く壁には、壁から見た速さではね返る
+  const wallSpeed = w.body.vx * nx + w.body.vy * ny;
+  const approach = speed + wallSpeed;
+  if (approach <= 0) return;
+  if (approach * b.bounce <= rest) return stopInto(b, nx, ny);
+  const change = into + wallSpeed + approach * b.bounce;
+  b.vx += change * nx;
+  b.vy += change * ny;
+  limitSpeed(b);
+}
+
 /**
  * 重なりがなくなるまで押し戻す。深いものから順に戻すと、並んだ壁のつなぎ目に引っかからない。
  * moveX・moveY は直前に動かした量（縦か横の片方だけ）。四角どうしは、来た向きの反対へ戻す。
+ * hitDt（1フレームの秒数）を渡すと、接触を記録して速度も変える。
  */
-function pushOut(m: Mover, walls: Wall[], moveX: number, moveY: number, record: boolean) {
+function pushOut(m: Mover, walls: Wall[], moveX: number, moveY: number, hitDt = 0) {
   for (let i = 0; i < MAX_PUSHES; i++) {
     let best: Overlap | null = null;
     let bestWall: Wall | null = null;
@@ -172,9 +228,9 @@ function pushOut(m: Mover, walls: Wall[], moveX: number, moveY: number, record: 
     if (!best || !bestWall) return;
     m.x += best.nx * best.depth;
     m.y += best.ny * best.depth;
-    if (record) {
+    if (hitDt > 0) {
       addContact(m, bestWall, best.nx, best.ny, best.depth);
-      stopInto(m.body, best.nx, best.ny);
+      respond(m, bestWall, best.nx, best.ny, best.depth, hitDt);
     }
   }
 }
@@ -203,21 +259,26 @@ function shift(m: Mover, dx: number, dy: number, walls: Wall[]) {
   const steps = stepsFor(m, distance);
   for (let i = 0; i < steps; i++) {
     m.x += dx / steps;
-    if (dx !== 0) pushOut(m, near, dx / steps, 0, false);
+    if (dx !== 0) pushOut(m, near, dx / steps, 0);
     m.y += dy / steps;
-    if (dy !== 0) pushOut(m, near, 0, dy / steps, false);
+    if (dy !== 0) pushOut(m, near, 0, dy / steps);
   }
 }
 
 /** 物の速度で動かす。壁に当たると速度が変わるので、少しずつ進むたびに読み直す */
 function moveByVelocity(m: Mover, walls: Wall[], dt: number) {
   const b = m.body;
-  const distance = Math.hypot(b.vx, b.vy) * dt;
+  // このフレームで出る可能性のある最大の速さ（重力と、動く壁にはじかれた分も入れる）
+  let top = Math.hypot(b.vx, b.vy) + Math.abs(b.gravity) * dt;
+  if (b.bounce > 0) {
+    top += 2 * walls.reduce((v, w) => Math.max(v, Math.hypot(w.body.vx, w.body.vy) || 0), 0);
+  }
+  const distance = top * dt;
   if (distance === 0) return;
   const near = nearby(m, walls, distance);
   if (near.length === 0) {
     m.x += b.vx * dt;
-    m.y += b.vy * dt;
+    m.y += fall(b, dt);
     return;
   }
   const steps = stepsFor(m, distance);
@@ -226,10 +287,10 @@ function moveByVelocity(m: Mover, walls: Wall[], dt: number) {
   for (let i = 0; i < steps; i++) {
     const dx = b.vx * h;
     m.x += dx;
-    if (dx !== 0) pushOut(m, near, dx, 0, true);
-    const dy = b.vy * h;
+    if (dx !== 0) pushOut(m, near, dx, 0, dt);
+    const dy = fall(b, h);
     m.y += dy;
-    if (dy !== 0) pushOut(m, near, 0, dy, true);
+    if (dy !== 0) pushOut(m, near, 0, dy, dt);
   }
 }
 
@@ -237,7 +298,7 @@ function moveByVelocity(m: Mover, walls: Wall[], dt: number) {
 function moveWall(w: Wall, walls: Wall[], movers: Mover[], dt: number) {
   const b = w.body;
   const dx = b.vx * dt;
-  const dy = b.vy * dt;
+  const dy = fall(b, dt);
   if ((dx === 0 && dy === 0) || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
   w.x += dx;
   w.y += dy;
@@ -254,13 +315,21 @@ function moveWall(w: Wall, walls: Wall[], movers: Mover[], dt: number) {
       m.y += dy;
       shift(m, -dx, -dy, [w]);
     } else {
-      pushOut(m, [w], 0, 0, false);
+      pushOut(m, [w], 0, 0);
     }
     const pushX = m.x - x;
     const pushY = m.y - y;
     m.x = x;
     m.y = y;
-    if (Math.abs(pushX) > EPS || Math.abs(pushY) > EPS) shift(m, pushX, pushY, others);
+    if (Math.abs(pushX) <= EPS && Math.abs(pushY) <= EPS) continue;
+    if (!riding && m.body.bounce > 0) {
+      // 動いてきた壁に、はじかれる
+      const length = Math.hypot(pushX, pushY);
+      const [nx, ny] = [pushX / length, pushY / length];
+      addContact(m, w, nx, ny, length);
+      respond(m, w, nx, ny, 0, dt);
+    }
+    shift(m, pushX, pushY, others);
   }
 }
 
@@ -277,15 +346,23 @@ function collectTouching(m: Mover, walls: Wall[]) {
 
 function freeMove(b: Body, dt: number) {
   if (b.vx !== 0) b.x += b.vx * dt;
-  if (b.vy !== 0) b.y += b.vy * dt;
+  const dy = fall(b, dt);
+  if (dy !== 0) b.y += dy;
 }
 
-/** 1フレーム分、すべての物を動かす。solid・blocked がなければ、速度のとおりに動かすだけ */
+/** 1フレーム分、すべての物を動かす。物理の項目を書いていない物は、速度のとおりに動かすだけ */
 export function stepPhysics(objects: readonly Body[], dt: number): void {
   const walls: Wall[] = [];
   const movers: Mover[] = [];
   for (const b of objects) {
     if (!b.alive) continue;
+    if (b.spin !== 0) b.angle += b.spin * dt;
+    if (b.drag !== 1) {
+      const keep = b.drag ** dt;
+      b.vx *= keep;
+      b.vy *= keep;
+    }
+    limitSpeed(b);
     const blocked = b.blocked && !b.solid;
     const form = b.solid || blocked ? formOf(b) : null;
     const finite = Number.isFinite(b.vx) && Number.isFinite(b.vy);
@@ -297,7 +374,7 @@ export function stepPhysics(objects: readonly Body[], dt: number): void {
   }
 
   // 1. 動く前から重なっていたら（x を直接書きかえた・大きくなったなど）、先に外へ出す
-  for (const m of movers) pushOut(m, nearby(m, walls, 0), 0, 0, false);
+  for (const m of movers) pushOut(m, nearby(m, walls, 0), 0, 0);
   // 2. 壁を動かす
   for (const w of walls) moveWall(w, walls, movers, dt);
   // 3. 物を動かす

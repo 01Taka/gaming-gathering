@@ -1,4 +1,4 @@
-// 物理の第1段階（packages/engine/src/physics.ts）のテスト。角・速い物・動く床・触れている向きを見る
+// 物理（packages/engine/src/physics.ts）のテスト。角・速い物・動く床・触れている向きを見る
 import assert from "node:assert/strict";
 
 import { areaOf, areasHit } from "../packages/engine/src/hitbox.ts";
@@ -19,12 +19,18 @@ function make(shape, x, y, w, h, more = {}) {
     y,
     vx: 0,
     vy: 0,
+    angle,
+    gravity: 0,
+    bounce: 0,
+    drag: 1,
+    spin: 0,
+    maxSpeed: Infinity,
     alive: true,
     solid: false,
     blocked: false,
     _contacts: [],
     _area() {
-      return areaOf({ shape, size: 1, x: 0, y: 0 }, this.x, this.y, w, h, angle);
+      return areaOf({ shape, size: 1, x: 0, y: 0 }, this.x, this.y, w, h, this.angle);
     },
     ...rest,
   };
@@ -254,13 +260,16 @@ for (const speed of [500, 2000, 10000, 25000]) {
       room.push(make(shape, x, y, random(20, 90), random(20, 90), { solid: true }));
     }
     const shape = ["box", "circle", "capsule"][round % 3];
-    const o = make(shape, 640, 60, random(10, 50), random(10, 50), { blocked: true });
+    const o = make(shape, 640, 60, random(10, 50), random(10, 50), {
+      blocked: true,
+      bounce: round % 2 ? 0.9 : 0,
+      gravity: GRAVITY,
+    });
     run([o, ...room], 400, (i) => {
       if (i % 20 === 0) {
         o.vx = random(-4000, 4000);
         o.vy = random(-4000, 4000);
       }
-      o.vy += GRAVITY * DT;
       assert.ok(o.x > 0 && o.x < 1280 && o.y > 0 && o.y < 720, `部屋の外: ${o.x}, ${o.y}`);
       const a = o._area();
       for (const w of room) {
@@ -274,6 +283,118 @@ for (const speed of [500, 2000, 10000, 25000]) {
       }
     });
   }
+}
+
+// ==== 第2段階: 重力・はね返り・空気の抵抗・回転・速さの上限 ====
+const floorAt = (y) => wall(0, y, 4000, 40);
+
+// ---- 重力: フレームの長さが変わっても、ジャンプの高さは同じ ----
+for (const dt of [1 / 144, 1 / 60, 1 / 30]) {
+  const p = player(0, 80, { gravity: 1500 });
+  const world = [p, floorAt(120)];
+  run(world, 3, undefined, dt);
+  assert.equal(sides(p), "down");
+  near(p.vy, 0, "立っているあいだ vy がたまらない", 1e-9);
+  p.vy = -650;
+  let top = p.y;
+  run(world, Math.ceil(1.2 / dt), () => (top = Math.min(top, p.y)), dt);
+  near(80 - top, 650 ** 2 / 3000, `dt ${dt} のジャンプの高さ`, 0.4);
+  near(p.y, 80, "また床に立つ");
+}
+{
+  const free = make("box", 0, 0, 40, 40, { gravity: 600 });
+  run([free], 60);
+  near(free.y, 300, "blocked でなくても落ちる");
+  const up = player(0, 300, { gravity: -900 });
+  run([up, floorAt(0)], 120);
+  near(up.y, 40, "マイナスの重力なら天井に立つ");
+  assert.equal(sides(up), "up");
+}
+
+// ---- はね返り ----
+for (const dt of [1 / 144, 1 / 60, 1 / 20]) {
+  const b = ball(0, 100, 20, { gravity: 1500, bounce: 1 });
+  let top = Infinity;
+  let hits = 0;
+  const watch = (i) => {
+    if (i * dt > 15) top = Math.min(top, b.y);
+    if (b._contacts.length > 0) hits += 1;
+  };
+  run([b, floorAt(520)], Math.round(20 / dt), watch, dt);
+  assert.ok(hits > 8, "はね返ったフレームは contacts に入る");
+  near(top, 100, `bounce: 1 なら同じ高さまで戻る（dt ${dt}）`, 5);
+}
+{
+  const b = ball(0, 100, 20, { gravity: 1500, bounce: 0.6 });
+  const world = [b, floorAt(520)];
+  let rising = false;
+  let top = Infinity;
+  run(world, 90, () => {
+    if (b.vy < 0) rising = true;
+    if (rising) top = Math.min(top, b.y);
+  });
+  near(480 - top, 380 * 0.36, "0.6 倍の速さなら、高さは 0.36 倍", 2);
+  run(world, 400);
+  near(b.vy, 0, "最後は止まる", 1e-9);
+  const y = b.y;
+  run(world, 60, () => {
+    near(b.y, y, "止まったあと震えない", 1e-6);
+    assert.equal(sides(b), "down");
+  });
+}
+// 重力のないボール: 遅くても止まらず、部屋の中を同じ速さで動き続ける
+for (const speed of [5, 400, 3000]) {
+  const b = ball(200, 200, 10, { vx: speed, vy: speed * 0.7, bounce: 1 });
+  const room = [
+    wall(-20, 200, 40, 500),
+    wall(420, 200, 40, 500),
+    wall(200, -20, 500, 40),
+    wall(200, 420, 500, 40),
+  ];
+  run([b, ...room], 1200);
+  near(Math.hypot(b.vx, b.vy), Math.hypot(speed, speed * 0.7), "速さが変わらない", 1e-6);
+  assert.ok(b.x > 0 && b.x < 400 && b.y > 0 && b.y < 400);
+}
+{
+  // 止まっている球を、動いてきた壁がはじく
+  const b = ball(200, 0, 10, { bounce: 1 });
+  run([b, wall(100, 0, 20, 200, { vx: 300 })], 60);
+  near(b.vx, 600, "壁から見て同じ速さで離れる", 1e-6);
+  // 上がる床の上でも、はねる物が落ち着いて運ばれる
+  const lift = wall(0, 600, 400, 20, { vx: 20, vy: -60 });
+  const c = ball(0, 500, 20, { gravity: 1500, bounce: 0.5 });
+  run([c, lift], 300);
+  near(c.y, lift.y - 30, "上がる床の上で落ち着く", 0.5);
+  assert.equal(sides(c), "down");
+  const gap = c.x - lift.x;
+  run([c, lift], 30);
+  near(c.x - lift.x, gap, "横にも運ばれる");
+}
+
+// ---- 空気の抵抗・上限・回転 ----
+for (const dt of [1 / 144, 1 / 30]) {
+  const o = make("box", 0, 0, 40, 40, { vx: 400, drag: 0.25, spin: 180 });
+  run([o], Math.round(1 / dt), undefined, dt);
+  near(o.vx, 100, "1秒で 0.25 倍");
+  near(o.angle, 180, "1秒で 180 度");
+}
+{
+  const o = make("box", 0, 0, 40, 40, { vx: 600, vy: 800, maxSpeed: 500 });
+  run([o], 1);
+  near(o.vx, 300, "向きは変わらない");
+  near(o.vy, 400);
+  const f = make("box", 0, 0, 40, 40, { gravity: 1500, maxSpeed: 500 });
+  run([f], 120);
+  near(f.vy, 500, "落ちる速さも上限まで");
+  // 床の上で回る物は、外側の四角で止まるのでめり込まない
+  const floor = floorAt(120);
+  const s = player(100, 60, { gravity: 1500, spin: 90 });
+  run([s, floor], 200, (i) => {
+    if (i > 0)
+      assert.ok(
+        s._area().y + 20 <= 100.01 && !areasHit({ ...s._area(), w: 39.9, h: 39.9 }, floor._area()),
+      );
+  });
 }
 
 console.log("physics: OK");

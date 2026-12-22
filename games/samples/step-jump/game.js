@@ -43,6 +43,7 @@ GG.defineGame({
       layer: 30,
       hitbox: 0.8,
       blocked: true,
+      gravity: 1500,
     });
 
     this.stars = [
@@ -66,14 +67,13 @@ GG.defineGame({
     this.text = g.add.text({ x: 130, y: 50, text: "", size: 36, layer: 50, hitbox: "none" });
   },
 
-  update(g, dt) {
+  update(g) {
     const p = this.player;
     p.vx = 0;
     if (g.input.isDown("left")) p.vx = -320;
     if (g.input.isDown("right")) p.vx = 320;
 
-    // 重力。床に立っているあいだは、エンジンが vy を 0 に戻す
-    p.vy += 1500 * dt;
+    // 重力（gravity）で自動で落ちる。床に立っているときだけジャンプできる
     if (g.input.pressed("a") && p.touching.down) {
       p.vy = -720;
       g.sound.play("jump");
