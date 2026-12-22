@@ -31,6 +31,7 @@ import {
   hideAssets,
   hideMeta,
   mergeStandIns,
+  nullImagesIn,
   readAssets,
   readMeta,
   setAssets,
@@ -159,7 +160,7 @@ let made;
 new Function("GG", tidy)({ defineGame: (d) => (made = d) });
 assert.deepEqual([made.gameId, made.meta.title, made.timeLimit], ["m3q2xm4p", "い", 30]);
 assert.deepEqual(made.standIns, want.standIns);
-// 代わりがまだない素材は null。空文字や undefined でも、null にそろえる
+// 音の null は無音。空文字や undefined でも、null にそろえる
 const empty = setAssets(bare, { standIns: { "se-mine-a": null, "se-mine-b": "se-coin" } });
 assert.match(empty, /"se-mine-a": null,\n {4}"se-mine-b": "se-coin",/);
 assert.deepEqual(readAssets(empty).standIns, { "se-mine-a": null, "se-mine-b": "se-coin" });
@@ -167,6 +168,17 @@ assert.equal(hideAssets(empty), bare);
 assert.deepEqual(
   readAssets(empty.replace("null", '""').replace('"se-coin"', "undefined")).standIns,
   { "se-mine-a": null, "se-mine-b": null },
+);
+// 画像に null は使えない。初期値の色として読み、書き直すと色が入る
+const nulls = 'standIns: { "bg-mine-a": null, "icon-mine-a": "", "se-mine-a": null },';
+const nullCode = bare.replace("  api: 1,", `  api: 1, ${nulls}`);
+const filledIn = { "bg-mine-a": "#ffffff", "icon-mine-a": "#000000", "se-mine-a": null };
+assert.deepEqual(readAssets(nullCode).standIns, filledIn);
+assert.deepEqual(nullImagesIn(nullCode), ["bg-mine-a", "icon-mine-a"]);
+assert.deepEqual(nullImagesIn(setAssets(nullCode, {})), []);
+assert.deepEqual(
+  mergeStandIns({}, {}, ["bg-mine-a", "icon-mine-a", "se-mine-a"]).standIns,
+  filledIn,
 );
 // 色と絵文字も書ける
 const looks = { "bg-mine-a": "#7b3fe4", "icon-mine-a": "⭐", "icon-mine-b": "👨‍👩‍👧" };
@@ -276,6 +288,14 @@ assert.equal(count(state), 1);
 assert.equal(count({ ...state, swaps: [] }), 0, "入れ替えをやめれば、取り込みもなくなる");
 assert.equal(addSwap(base, swap("se-mine-a", "se-mine-b")).standIns["se-mine-b"], "se-coin");
 assert.deepEqual(withSwaps(addSwap(base, swap("coin", "se-coin"))).library, ["se-pop", "se-coin"]);
+assert.equal(addImport(base, "icon-mine-a").standIns["icon-mine-a"], "#000000");
+const twoIcons = addImport(addImport(base, "icon-mine-a"), "icon-mine-b");
+twoIcons.standIns["icon-mine-a"] = "⭐";
+assert.equal(
+  addSwap(twoIcons, swap("icon-mine-a", "icon-mine-b")).standIns["icon-mine-b"],
+  "⭐",
+  "初期値のままなら引き継ぐ",
+);
 // 同じ素材の入れ替えは、場面が違えば両方できる。両立しなければあとのほう
 state = addSwap(addSwap(base, swap("coin", "se-pop", "ゴール")), swap("coin", "se-coin", "敵"));
 assert.equal(state.swaps.length, 2);

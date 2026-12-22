@@ -18,6 +18,7 @@ import {
   parseNotes,
   parseRequest,
   mergeStandIns,
+  nullImagesIn,
   parseSetup,
   readAssets,
   readMeta,
@@ -1345,9 +1346,10 @@ async function removeProject(p) {
  */
 async function placePastedCode(code, setup) {
   // 素材の割り当てを決まった場所と形にそろえる（書いていなければ、手で変える前の番号になる）
-  const pastedAssets = readAssets(code).standIns;
+  const nullImages = nullImagesIn(code);
+  const written = readAssets(code).standIns;
   code = setAssets(code, {
-    standIns: mergeStandIns(pastedAssets, pastedAssets, ownIdsIn(hideAssets(code))).standIns,
+    standIns: mergeStandIns(written, written, ownIdsIn(hideAssets(code))).standIns,
   });
   const pasted = readMeta(code);
   const hasWork = Boolean(draft.key && draft.code.trim());
@@ -1382,7 +1384,7 @@ async function placePastedCode(code, setup) {
 
   if (hasWork && !(await checkAssetVer(code))) return false;
   const notices = [];
-  if (hasWork) code = keepImports(code, notices);
+  if (hasWork) code = keepImports(code, { written, nullImages }, notices);
 
   const prevMeta = readMeta(draft.code);
   const ver = hasWork ? (sameAsNow(code) ? prevMeta.ver : nextVer()) : 1;
@@ -1421,8 +1423,10 @@ async function checkAssetVer(code) {
 /**
  * 貼り付けたコードの standIns を、今の取り込みに合わせる。
  * 補ったことと、AI がやり残したことは notices に足す
+ * @param {{ written: Record<string, string | null>, nullImages: string[] }} ai
+ *   written: AI が書いたとおりの standIns / nullImages: 代わりを null と書いた画像（null は音だけ。前の代わりのままにする）
  */
-function keepImports(code, notices) {
+function keepImports(code, { written, nullImages }, notices) {
   const pasted = readAssets(code).standIns;
   let now = readAssets(draft.code).standIns;
   // 「前のバージョンに戻して作る」のコードなら、取り込みもその版に戻す（取り込みが今と同じなら、もう戻したあと）
@@ -1431,9 +1435,15 @@ function keepImports(code, notices) {
   const reverting = Boolean(back) && keys(pasted) !== keys(now);
   if (reverting) now = readAssets(back.code).standIns;
   const used = ownIdsIn(hideAssets(code));
-  const { standIns, restored } = mergeStandIns(pasted, now, used);
+  const { standIns, restored } = mergeStandIns(written, now, used);
   if (restored.length)
     notices.push(`コードから抜けていた取り込みを補いました（${restored.map(assetName).join("")}）`);
+  const kept = nullImages.filter((id) => Object.hasOwn(standIns, id));
+  for (const id of kept) standIns[id] = now[id] ?? standIns[id];
+  if (kept.length)
+    notices.push(
+      `画像の代わりに null は使えないので、前の代わりか初期値にしました（${kept.map(assetName).join("")}）`,
+    );
   const undone = reverting ? [] : undoneSwapNames(code);
   if (undone.length)
     notices.push(
@@ -2197,7 +2207,7 @@ function renderChecks() {
     add("ng", "作品ID がありません（コードを貼り付けて実行してください）");
   else add("ok", `提出するフォルダの名前: ${folderNameOf()}`);
 
-  // オリジナル素材は提出に入らない。代わりを決めていないものは1つずつ知らせる
+  // オリジナル素材は提出に入らない。代わりが初期値のままのものは1つずつ知らせる
   for (const { state, text } of assetChecks()) add(state, text);
   if (draft.code.length > LIMITS.code)
     add("ng", `コードが大きすぎます（${formatSize(draft.code.length)}）`);

@@ -273,20 +273,44 @@ function splitTop(body) {
   return [body.slice(0, begin), body.slice(begin, end), body.slice(end)];
 }
 
-/**
- * 素材の割り当てを読む。
- *   ver: 割り当てを手で変えた回数を数える番号（書いていなければ 1 = まだ手で変えていない）
- *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使うもの（素材ID・色・絵文字。なければ null） }。取り込んだ素材は全部ここに書く
- */
-export function readAssets(code) {
+/** 代わりを選んでいない画像の色（エンジンの scene.ts と同じ） */
+const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
+
+/** オリジナル素材の代わりの初期値。画像には必ず色が入り、音は null（無音） */
+export function defaultStandIn(id) {
+  return DEFAULT_COLOR[id.slice(0, id.indexOf("-"))] ?? null;
+}
+
+/** standIns に書いてあるとおりの [ID, 値]（空なら null） */
+function writtenStandIns(code) {
   const top = splitTop(hideMeta(code))[1];
   const inner = (STAND_INS_RE.exec(top)?.[1] ?? "").replace(/\/\/[^\n]*/g, "");
   const pairs = inner.matchAll(
     /["'`]([\w-]+)["'`]\s*:\s*(?:["'`]([^"'`\n]*)["'`]|null|undefined)/g,
   );
+  return [...pairs].map((m) => [m[1], m[2]?.trim() || null]);
+}
+
+/** 代わりを null と書いてある画像の ID（null を使えるのは音だけ） */
+export function nullImagesIn(code) {
+  return writtenStandIns(code)
+    .filter(([id, to]) => to === null && defaultStandIn(id) !== null)
+    .map(([id]) => id);
+}
+
+/**
+ * 素材の割り当てを読む。
+ *   ver: 割り当てを手で変えた回数を数える番号（書いていなければ 1 = まだ手で変えていない）
+ *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使うもの（素材ID・色・絵文字。無音なら null） }。
+ *     取り込んだ素材は全部ここに書く。画像に null と書いてあれば、初期値の色として読む
+ */
+export function readAssets(code) {
+  const top = splitTop(hideMeta(code))[1];
   return {
     ver: Number(ASSET_VER_RE.exec(top)?.[1] ?? 1),
-    standIns: Object.fromEntries([...pairs].map((m) => [m[1], m[2]?.trim() || null])),
+    standIns: Object.fromEntries(
+      writtenStandIns(code).map(([id, to]) => [id, to ?? defaultStandIn(id)]),
+    ),
   };
 }
 
@@ -330,7 +354,8 @@ export function mergeStandIns(pasted, now, used) {
       restored.push(id);
     }
   }
-  for (const id of used) if (!Object.hasOwn(standIns, id)) standIns[id] = pasted[id] ?? null;
+  for (const id of used)
+    if (!Object.hasOwn(standIns, id)) standIns[id] = pasted[id] ?? defaultStandIn(id);
   return { standIns, restored };
 }
 

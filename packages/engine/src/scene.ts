@@ -13,7 +13,7 @@ import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } f
 
 /** オリジナル素材の ID（icon-mine-k7q2xm など。部員が用意した素材）。効果音・BGM はファイルも代わりの素材もなければ鳴らないだけ */
 const OWN_ID_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
-/** 代わりを決めていない（か、使えない値の）オリジナル素材の色 */
+/** 代わりが使えない値の（書いていないときも）オリジナル素材の色 */
 const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;

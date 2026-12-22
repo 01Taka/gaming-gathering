@@ -9,6 +9,7 @@ import {
   libUrl,
   ownAssets,
   refreshOwnAssets,
+  SILENT_ID,
   standInOf,
 } from "./asset-store.js";
 import { assetRow } from "./asset-rows.js";
@@ -29,8 +30,8 @@ let host = {
   onEdit: () => {},
 };
 
-/** いま開いている使い方 { mode, id: 入れ替える素材・代わりを選ぶ素材, value: いまの代わり } */
-let current = { mode: "import", id: "", value: null };
+/** いま開いている使い方 { mode, id: 入れ替える素材・代わりを選ぶ素材, value: いまの代わり, swap: 選び直す入れ替え } */
+let current = { mode: "import", id: "", value: null, swap: null };
 
 /** 表示（閉じても覚えておく） */
 const ui = {
@@ -46,16 +47,16 @@ const ui = {
 /**
  * モーダルを開く
  * @param {"import" | "swap" | "standin"} mode
- * @param {{ id?: string, value?: string | null }} target
+ * @param {{ id?: string, value?: string | null, swap?: { to: string, where: string } | null }} target
  */
-export function openPicker(mode, { id = "", value = null } = {}) {
-  current = { mode, id, value };
+export function openPicker(mode, { id = "", value = null, swap = null } = {}) {
+  current = { mode, id, value, swap };
   if (id) ui.genre = describeAsset(id).genre;
   if (mode === "standin") ui.source = "library";
   ui.search = "";
   ui.editing = "";
   $("lib-search").value = "";
-  $("swap-where").value = "";
+  $("swap-where").value = swap?.where ?? "";
   $("picker-title").textContent = {
     import: "素材を取り込む",
     swap: `${assetName(id)}を入れ替える`,
@@ -113,12 +114,13 @@ function actionButton(id) {
     if (id === current.id) return off("いまの素材");
     const swap = () => {
       $("picker-dialog").close();
-      host.onSwap(current.id, id, $("swap-where").value.trim());
+      host.onSwap(current.id, id, $("swap-where").value.trim(), current.swap);
     };
     return makeButton("これと入れ替える", swap, { className: "primary" });
   }
-  if (id === current.value) return off("いまの代わり");
-  return makeButton("これにする", () => chooseStandIn(id), { className: "primary" });
+  const value = id === SILENT_ID ? null : id;
+  if (value === current.value) return off("いまの代わり");
+  return makeButton("これにする", () => chooseStandIn(value), { className: "primary" });
 }
 
 function chooseStandIn(value) {
@@ -130,16 +132,15 @@ function chooseStandIn(value) {
 
 function prepareCustom() {
   const { mode, value } = current;
-  $("stand-in-view").hidden = mode !== "standin";
-  if (mode !== "standin") return;
+  const custom = mode === "standin" && GENRES[ui.genre].kind === "image";
+  $("stand-in-view").hidden = !custom;
+  if (!custom) return;
   const now = standInOf(current.id, value);
-  $("stand-in-color-row").hidden = GENRES[ui.genre].kind !== "image";
   $("stand-in-emoji-row").hidden = ui.genre !== "icon";
-  const color = /^#[0-9a-f]{6}$/i.test(now.color ?? "") ? now.color : "#7b3fe4";
+  const color = /^#[0-9a-f]{6}$/i.test(now.text) ? now.text : "#7b3fe4";
   $("stand-in-color").value = color;
   $("stand-in-code").value = color;
   $("stand-in-emoji").value = now.kind === "emoji" ? value : "";
-  $("stand-in-none").hidden = !value;
 }
 
 /** 入力した色か絵文字を使う。使えない値なら知らせる */
@@ -203,7 +204,7 @@ function librarySection(key, title, assets, { random = false } = {}) {
     for (const a of assets) {
       ul.append(
         assetRow(describeAsset(a.id), {
-          meta: [a.id, ...(a.tags ?? [])].join("・"),
+          ...(a.tags?.length ? { meta: [a.id, ...a.tags].join("・") } : {}),
           buttons: [actionButton(a.id)],
         }),
       );
@@ -234,12 +235,13 @@ function renderLibraryList() {
   list.textContent = "";
   const words = ui.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const inGenre = sortLibrary(lib.assets.filter((a) => a.genre === ui.genre));
-  // 内蔵の音はいつでも使えるので、取り込むときには出さない
-  const builtins =
-    ui.genre === "se" && current.mode !== "import"
-      ? Object.entries(BUILTIN_SE).map(([id, name]) => ({ id, name }))
-      : [];
-  let found = inGenre.length + builtins.length;
+  // 内蔵の音はいつでも使えるので、取り込むときには出さない。「無音」は代わりだけに使える
+  const builtins = [];
+  if (current.mode === "standin" && GENRES[ui.genre].kind === "sound")
+    builtins.push({ id: SILENT_ID, name: "無音" });
+  if (current.mode !== "import" && ui.genre === "se")
+    builtins.push(...Object.entries(BUILTIN_SE).map(([id, name]) => ({ id, name })));
+  let found = inGenre.length;
   if (words.length) {
     // さがしているときは、小ジャンルに分けずに全部から出す
     const hits = [...builtins, ...inGenre].filter((a) => matchesWords(a, words));
@@ -250,7 +252,7 @@ function renderLibraryList() {
     }
   } else {
     if (builtins.length) {
-      ui.open.add("se:builtin");
+      ui.open.add(`${ui.genre}:builtin`);
       list.append(librarySection("builtin", "内蔵の音", builtins));
     }
     if (inGenre.length) {
@@ -535,5 +537,4 @@ export function initPicker(handlers) {
   $("stand-in-emoji-ok").addEventListener("click", () =>
     useCustom("emoji", $("stand-in-emoji").value.trim()),
   );
-  $("stand-in-none").addEventListener("click", () => chooseStandIn(null));
 }

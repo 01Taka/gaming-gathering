@@ -12,7 +12,7 @@ import {
   refreshOwnAssets,
   standInOf,
 } from "./asset-store.js";
-import { assetRow, standInChip } from "./asset-rows.js";
+import { assetLine, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
   addImport,
@@ -29,9 +29,9 @@ import {
 } from "./asset-work.js";
 import { GENRES, libraryIdsIn, OWN_ID_RE, ownIdsIn, unknownLibraryIdsIn } from "./library.js";
 import { assetChangesText, buildAssetSyncPrompt, swapsText } from "./prompts.js";
-import { hideAssets, LIMITS, readAssets, readMeta, setAssets } from "./rules.js";
+import { defaultStandIn, hideAssets, LIMITS, readAssets, readMeta, setAssets } from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
-import { $, ask, copyText, makeButton, makeText, toast } from "./ui.js";
+import { $, ask, copyText, makeText, toast } from "./ui.js";
 
 /**
  * 制作ページ本体とのつなぎ
@@ -83,7 +83,7 @@ function changeLines() {
   return [
     ...added
       .filter((id) => !swapped.has(id))
-      .map((id) => `${assetName(id)}を取り込む${now.standIns[id] ? `（${standIn(id)}）` : ""}`),
+      .map((id) => `${assetName(id)}を取り込む${OWN_ID_RE.test(id) ? `（${standIn(id)}）` : ""}`),
     ...removed.map((id) => `${assetName(id)}の取り込みをやめる`),
     ...standIns.map((id) => `${assetName(id)}の${standIn(id)}`),
     ...swaps.map((s) => `${assetName(s.from)}を${swapLabel(s)}`),
@@ -153,6 +153,8 @@ export function renderAssets() {
   const now = withSwaps(state());
   const used = usedAssets(work.code, lib);
   const ids = new Set([...importsOf(base), ...importsOf(now), ...used.builtin]);
+  // 入れ替えで使う素材は、入れ替える素材のカードの中に出す
+  for (const { to } of now.swaps) if (!used.all.has(to)) ids.delete(to);
   const list = $("work-assets");
   list.textContent = "";
   let count = 0;
@@ -168,7 +170,7 @@ export function renderAssets() {
     count += items.length;
     const ul = document.createElement("ul");
     ul.className = "asset-list";
-    ul.append(...items.map((item) => workRow(item, { base, now, used: used.all, work })));
+    ul.append(...items.map((item) => workCard(item, { base, now, used: used.all, work })));
     list.append(makeText("h3", `${label}（${items.length}）`), ul);
   }
   $("work-assets-empty").hidden = count > 0;
@@ -181,64 +183,98 @@ export function renderAssets() {
   host.rendered();
 }
 
-/** この作品の素材1つの行 */
-function workRow(item, { base, now, used, work }) {
+/** この作品の素材1つのカード。入れ替えるときは、もとの素材の下に新しい素材を並べる */
+function workCard(item, { base, now, used, work }) {
   const { id } = item;
   const inUse = used.has(id);
-  const button = (text, onClick) => makeButton(text, onClick, { label: `${item.name}: ${text}` });
-  const before = item.source === "builtin" || isImported(base, id);
-  const after = item.source === "builtin" || isImported(now, id);
+  const builtin = item.source === "builtin";
+  const removed = !builtin && !isImported(now, id);
   const swaps = now.swaps.filter((s) => s.from === id);
-  const buttons = [];
-  if (!after) buttons.push(button("元に戻す", () => stage((s) => restoreImport(s, base, id))));
-  else if (inUse) buttons.push(button("入れ替え", () => openPicker("swap", { id })));
-  else if (!now.swaps.some((s) => s.to === id))
-    buttons.push(button("取り込みをやめる", () => stage((s) => removeImport(s, id))));
-  const li = assetRow(item, {
-    meta: item.source === "builtin" ? "内蔵の音" : id,
-    badge: !after ? "取り込みをやめる" : !before ? "取り込む" : inUse ? "使用中" : "未使用",
-    buttons,
-  });
-  li.classList.toggle("staged", before !== after || swaps.length > 0);
-  li.classList.toggle("removing", !after);
-  if (after && OWN_ID_RE.test(id)) li.append(standInLine(id, base, now, button));
+  const undo = (onClick) => iconButton("undo", "元に戻す", `${item.name}: 元に戻す`, onClick);
+  const cancel = (swap) =>
+    undo(() => stage((s) => ({ ...s, swaps: s.swaps.filter((o) => o !== swap) })));
+
+  let button = null;
+  if (removed) button = undo(() => stage((s) => restoreImport(s, base, id)));
+  else if (swaps.length === 1) button = cancel(swaps[0]);
+  else if (!swaps.length) button = removeButton(item, inUse);
+
+  // 場面をしぼった入れ替えだけなら、ほかの場面の入れ替えも足せる
+  let pick;
+  if (!removed && inUse && swaps.every((s) => s.where))
+    pick = {
+      title: swaps.length ? "ほかの場面も入れ替える" : "入れ替える",
+      onClick: () => openPicker("swap", { id }),
+    };
+
+  const card = document.createElement("li");
+  card.className = "asset";
+  card.dataset.id = id;
+  const old = assetPart(item, { pick, buttons: button ? [button] : [] });
+  old.classList.toggle("off", removed || swaps.length > 0);
+  if (!removed && !swaps.length) addStandIn(old, id, base, now);
+  card.append(old);
+  card.classList.toggle(
+    "staged",
+    removed || swaps.length > 0 || (!builtin && !isImported(base, id)),
+  );
   for (const swap of swaps) {
-    const line = document.createElement("div");
-    line.className = "asset-line staged-line";
-    line.append(
-      makeText("span", `→ ${swapLabel(swap)}`),
-      button("入れ替えをやめる", () =>
-        stage((s) => ({ ...s, swaps: s.swaps.filter((o) => o !== swap) })),
-      ),
+    const part = assetPart(describeAsset(swap.to), {
+      pick: {
+        title: "選び直す",
+        onClick: () => openPicker("swap", { id, swap }),
+      },
+      buttons: swaps.length > 1 ? [cancel(swap)] : [],
+    });
+    part.classList.add("swapped");
+    part.prepend(
+      makeText("div", `↓ 入れ替え${swap.where ? `（場面: ${swap.where}）` : ""}`, "swap-note"),
     );
-    li.append(line);
+    addStandIn(part, swap.to, base, now);
+    card.append(part);
   }
   for (const swap of work.swaps.filter((s) => s.from === id))
-    li.append(makeText("div", `AI の返事待ち: ${swapLabel(swap)}`, "asset-line meta"));
-  return li;
+    card.append(makeText("div", `AI の返事待ち: ${swapLabel(swap)}`, "asset-wait"));
+  return card;
+}
+
+/** カードの中の、素材1つ分。ここを押すと、その素材の名前をコピーする */
+function assetPart(item, options) {
+  const part = document.createElement("div");
+  part.className = "asset-part";
+  part.dataset.part = item.id;
+  part.append(assetLine(item, options));
+  return copyOnClick(part, item);
+}
+
+/** 取り込みをやめるボタン。ゲームで使っている素材では押せない */
+function removeButton(item, inUse) {
+  const title = inUse ? "ゲームで使っているので、取り込みをやめられません" : "取り込みをやめる";
+  const btn = iconButton("remove", title, `${item.name}: 取り込みをやめる`, () =>
+    stage((s) => removeImport(s, item.id)),
+  );
+  btn.disabled = inUse;
+  return btn;
 }
 
 /** 取り込みをやめる前の状態に戻す（代わりも元のまま） */
 function restoreImport(s, base, id) {
   if (!OWN_ID_RE.test(id)) return addImport(s, id);
-  return { ...s, standIns: { ...s.standIns, [id]: base.standIns[id] ?? null } };
+  return { ...s, standIns: { ...s.standIns, [id]: base.standIns[id] } };
 }
 
-/** オリジナル素材の行の下: 提出した作品での代わり */
-function standInLine(id, base, now, button) {
-  const value = now.standIns[id] ?? null;
-  const result = standInOf(id, value);
-  const line = document.createElement("div");
-  line.className = "asset-line";
-  const text = `提出すると: ${result.text}${result.kind ? "" : "（代わりを決めていません）"}`;
-  line.append(
-    standInChip(result),
-    makeText("span", text),
-    button("代わりを選ぶ", () => openPicker("standin", { id, value })),
-  );
+/** オリジナル素材の下に、提出した作品での代わりを出す */
+function addStandIn(part, id, base, now) {
+  if (!OWN_ID_RE.test(id)) return;
+  const value = now.standIns[id] ?? defaultStandIn(id);
+  const line = assetLine(standInOf(id, value).item, {
+    pick: { title: "代わりを選ぶ", onClick: () => openPicker("standin", { id, value }) },
+  });
+  line.classList.add("stand-in");
+  line.prepend(makeText("span", "代わり:", "stand-in-label"));
   const changed = Object.hasOwn(base.standIns, id) && base.standIns[id] !== value;
-  line.classList.toggle("staged-line", changed);
-  return line;
+  line.classList.toggle("changed", changed);
+  part.append(line);
 }
 
 /** 「まだ確定していない変更 3 件」の欄 */
@@ -338,21 +374,21 @@ export function undoneSwapNames(code) {
   );
 }
 
-/** 提出の前の確認に出す、オリジナル素材の項目 */
+/** 提出の前の確認に出す、オリジナル素材の項目。代わりが使えないものと、初期値のままのものを知らせる */
 export function assetChecks() {
   const { code } = host.work();
   const { standIns } = readAssets(code);
   const items = [];
   let covered = 0;
   for (const id of usedAssets(code, lib).own) {
-    const value = standIns[id] ?? null;
-    const { kind, text } = standInOf(id, value);
-    if (kind) {
+    const value = standIns[id] ?? defaultStandIn(id);
+    const { ok, kind, text } = standInOf(id, value);
+    if (ok && value !== defaultStandIn(id)) {
       covered++;
       continue;
     }
-    const why = value ? `代わりの「${value}」が使えない` : "代わりを決めていない";
-    const after = text === "鳴らない" ? "鳴りません" : `${text}になります`;
+    const why = ok ? "代わりが初期値のままな" : `代わりの「${value}」が使えない`;
+    const after = kind === "silent" ? "鳴りません" : `色（${text}）だけになります`;
     items.push({
       state: "warn",
       text: `オリジナル素材${assetName(id)}は、${why}ので、提出した作品では${after}（素材エディタで選べます）`,
@@ -438,8 +474,8 @@ export function initAssets(app) {
   initPicker({
     isImported: (id) => isImported(withSwaps(state()), id),
     onImport: importAsset,
-    onSwap: (from, to, where) => {
-      stage((s) => addSwap(s, { from, to, where }));
+    onSwap: (from, to, where, old) => {
+      stage((s) => addSwap({ ...s, swaps: s.swaps.filter((o) => o !== old) }, { from, to, where }));
     },
     onStandIn: (id, value) => {
       stage((s) => ({ ...s, standIns: { ...s.standIns, [id]: value } }));

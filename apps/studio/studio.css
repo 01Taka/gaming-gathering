@@ -430,34 +430,76 @@ button.big {
 }
 .asset {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  flex-direction: column;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 4px 6px;
+  overflow: hidden;
 }
-.asset .thumb {
+.asset-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.asset > .asset-line,
+.asset > .asset-opts,
+.asset-part {
+  padding: 6px 8px;
+}
+.copyable {
+  cursor: copy;
+}
+.copyable:hover:not(:has(button:hover)) {
+  background: #eef4ff;
+}
+/* 素材の絵。押せるもの（入れ替え・代わりを選ぶ）には枠が付き、乗せると ⇆ になる */
+.pic {
+  position: relative;
   flex: none;
-  width: 48px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border: 1px solid transparent;
-  background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 0 0 / 12px 12px;
-  border-radius: 4px;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  background: #f1f5f9;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  cursor: copy;
+  font-size: 20px;
+  overflow: hidden;
 }
-.asset .thumb:hover {
-  border-color: var(--accent);
+button.pic {
+  border-color: #9db8ea;
+  box-shadow: 0 1px 2px rgb(29 78 216 / 20%);
+  cursor: pointer;
 }
-.asset .thumb img {
+.pic img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+.pic-emoji {
+  font-size: 1.25em;
+  line-height: 1;
+}
+.pic .line-icon {
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #fff;
+  opacity: 0;
+}
+button.pic:hover .line-icon,
+button.pic:focus-visible .line-icon {
+  opacity: 1;
+}
+.line-icon {
+  display: flex;
+}
+.line-icon svg {
+  width: 18px;
+  height: 18px;
 }
 .asset .meta {
   flex: none;
@@ -465,7 +507,18 @@ button.big {
 }
 .asset .icon {
   flex: none;
-  padding: 4px 8px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.asset .icon:disabled {
+  opacity: 1;
+  color: #b6bfcc;
+  background: #f1f3f6;
+  border-color: #e3e7ed;
 }
 
 /* 2つから選ぶ切り替え（素材に関する依頼） */
@@ -1149,21 +1202,8 @@ button.quiet {
   display: flex;
   flex-direction: column;
 }
-.asset .asset-name {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-}
-.asset-info .asset-name {
-  flex: none;
-}
-.badge {
-  flex: none;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eef4ff;
-  color: var(--accent);
+.asset-name {
+  overflow-wrap: anywhere;
 }
 .asset-opts {
   flex-basis: 100%;
@@ -1302,32 +1342,46 @@ button.quiet {
 .asset.staged {
   border-color: var(--accent);
 }
-.asset.removing .asset-info,
-.asset.removing .thumb {
-  opacity: 0.45;
+/* 入れ替える前の素材・取り込みをやめる素材（元に戻すボタンは薄くしない） */
+.asset-part.off .asset-line > :not(.icon:last-child) {
+  opacity: 0.4;
+  filter: grayscale(1);
 }
-.asset-line {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+.asset-part.swapped {
+  border-top: 1px dashed #94a3b8;
+}
+.swap-note {
+  margin-bottom: 6px;
   font-size: 13px;
-}
-.asset-line button {
-  padding: 4px 10px;
-}
-.staged-line {
   color: var(--accent);
 }
-.stand-in-chip {
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+.asset-wait {
+  padding: 0 8px 6px;
+  font-size: 13px;
+  color: var(--quiet);
 }
-.stand-in-chip[hidden] {
-  display: none;
+/* 提出した作品での代わり */
+.stand-in {
+  margin-top: 6px;
+  padding-left: 20px;
+}
+.stand-in-label {
+  flex: none;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.stand-in.changed .stand-in-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+.stand-in .pic {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+}
+.stand-in .icon {
+  min-width: 32px;
+  height: 32px;
 }
 .asset-pending {
   position: sticky;
