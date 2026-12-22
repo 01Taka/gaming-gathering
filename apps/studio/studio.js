@@ -187,7 +187,12 @@ function showTab(name) {
     panel.hidden = panel.id !== `tab-${name}`;
   }
   // 素材の警告は、開発エディタと素材エディタの両方に出す
-  if (name === "prompt" || name === "library") $(`tab-${name}`).append($("asset-pending"));
+  if (name === "prompt" || name === "library") {
+    $(`tab-${name}`).append($("asset-pending"));
+    // 全部やめるのは、変更を目で見られる素材エディタだけにする
+    $("asset-discard").hidden = name === "prompt";
+    $("asset-open").hidden = name === "library";
+  }
   if (name === "submit") {
     renderChecks();
     refreshBackupInfo();
@@ -2918,6 +2923,7 @@ async function init() {
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
   $("backup-all").addEventListener("click", backupAll);
+  $("asset-open").addEventListener("click", () => showTab("library"));
   $("remind-backup").addEventListener("click", backupAll);
   $("remind-later").addEventListener("click", async () => {
     await setSetting("backupLater", Date.now()).catch(() => {});

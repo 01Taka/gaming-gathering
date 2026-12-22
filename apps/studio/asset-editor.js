@@ -422,6 +422,16 @@ export function wishedAssets() {
   };
 }
 
+/** 変更を全部やめる。元に戻せないので、中身を見せて確かめる */
+function discardAll() {
+  const lines = changeLines();
+  const message = `まだゲームに入っていない変更（${lines.length} 件）を、すべてやめますか？ 元に戻せません。\n\n${lines
+    .slice(0, 10)
+    .map((text) => `・${text}`)
+    .join("\n")}${lines.length > 10 ? `\nほか ${lines.length - 10} 件` : ""}`;
+  if (confirm(message)) change(() => readWishes());
+}
+
 function copySync() {
   const { assets, ...texts } = wishedAssets();
   const wish = host.extra.get();
@@ -452,5 +462,5 @@ export function initAssets(app) {
   $("asset-copy").addEventListener("click", copySync);
   $("asset-extra").addEventListener("input", (e) => host.extra.set(e.target.value));
   $("asset-pending-more").addEventListener("toggle", renderToggle);
-  $("asset-discard").addEventListener("click", () => change(() => readWishes()));
+  $("asset-discard").addEventListener("click", discardAll);
 }

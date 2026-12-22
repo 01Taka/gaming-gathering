@@ -158,6 +158,9 @@ button,
   cursor: pointer;
   text-decoration: none;
 }
+button[hidden] {
+  display: none;
+}
 button:hover,
 .button:hover {
   border-color: var(--accent);

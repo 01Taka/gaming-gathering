@@ -98,8 +98,10 @@ page.setDefaultTimeout(10000);
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
 const dialogs = [];
+let refuse = false; // true なら、確認の質問に「いいえ」と答える
 page.on("dialog", (d) => {
   dialogs.push(d.message());
+  if (refuse) return d.dismiss();
   d.accept();
 });
 
@@ -299,6 +301,12 @@ try {
   await openLibrary();
   await mine(second.id).waitFor();
   assert.ok(await staged(second.id));
+  // 全部やめるときは、中身を見せて確かめる
+  refuse = true;
+  await page.click("#asset-discard");
+  refuse = false;
+  assert.ok(dialogs.at(-1).includes(`「${second.name}」を取り込む`), dialogs.at(-1));
+  assert.ok(await staged(second.id), "いいえなら、そのまま");
   await page.click("#asset-discard");
   assert.ok((await bar.isHidden()) && !(await mine(second.id).count()));
 
@@ -330,6 +338,9 @@ try {
   await more.click();
   await shot("notice-closed");
   await more.click();
+  assert.ok(await page.isHidden("#asset-discard"), "全部やめるのは素材エディタだけ");
+  await page.click("#asset-open");
+  assert.ok((await page.isVisible("#work-assets")) && (await page.isHidden("#asset-open")));
   await openPurpose("assets");
   assert.ok(await bar.isVisible());
   assert.match(await page.innerText("#imported-names"), /「ジャンプ」/);
