@@ -5,7 +5,11 @@
   var config = window.__festivalConfig || { title: "Gaming Gathering", sets: [] };
   var MAX_PLAYERS = 4;
   var LOAD_TIMEOUT_SEC = 15; // 読み込みが終わる（ready が届く）まで
-  var SILENCE_LIMIT_SEC = 10; // 作品からの合図（1秒ごと）がこれだけ途切れたら、固まったとみなす
+  // 作品からの合図（1秒ごと）がこれだけ途切れたら、固まったとみなす
+  var SILENCE_LIMIT_SEC = 4;
+  // 最初の合図（alive）が届くまでは長めに待つ。素材の準備などで、始まる瞬間がいちばん重い
+  // （CPU を12分の1にした測定で、ここだけ最大3.3秒。始まったあとはこれより短かった）
+  var START_SILENCE_LIMIT_SEC = 8;
   // 固まった枠を消しても、ブラウザは裏の処理（プロセス）を数秒残し、すぐに作った次の枠もその中で動かそうとする。
   // すると次の作品まで固まるので、消えるまで待つ（4秒で足りた。余裕をみて5秒）
   var AFTER_HANG_MS = 5000;
@@ -178,6 +182,7 @@
       title: ref,
       author: "",
       ready: false,
+      started: false, // 最初の合図（alive）が届いた
       recorded: false, // 結果は1本につき1回だけ数える
       limitSec: LOAD_TIMEOUT_SEC,
       elapsed: 0,
@@ -248,7 +253,8 @@
     }
     play.elapsed += sec;
     play.silence += sec;
-    if (play.elapsed > play.limitSec || (play.ready && play.silence > SILENCE_LIMIT_SEC)) {
+    var silenceLimit = play.started ? SILENCE_LIMIT_SEC : START_SILENCE_LIMIT_SEC;
+    if (play.elapsed > play.limitSec || (play.ready && play.silence > silenceLimit)) {
       console.warn("作品が止まったのでスキップします:", play.title);
       state.freshAt = now + AFTER_HANG_MS;
       finishGame(skippedResult(), 0);
@@ -326,7 +332,9 @@
     if (!frame || e.source !== frame.contentWindow) return;
     var play = state.play;
     play.silence = 0; // どの連絡も「動いている」合図になる（alive は1秒ごとに届く）
-    if (msg.type === "ready") {
+    if (msg.type === "alive") {
+      play.started = true;
+    } else if (msg.type === "ready") {
       if (play.ready) return;
       play.ready = true;
       play.title = String(msg.title);

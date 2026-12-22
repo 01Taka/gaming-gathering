@@ -257,7 +257,7 @@ async function final(page) {
 const timeOf = (list, what) => list.find((l) => l[1] === what)?.[0];
 
 const tests = {
-  // 固まった作品（無限ループ）は、合図が途切れて10秒ほどで飛ばす
+  // 固まった作品（無限ループ）は、合図が途切れて4秒ほどで飛ばす
   ...Object.fromEntries(
     ["file", "http"].map((kind) => [
       `無限ループの作品を飛ばす（${kind}）`,
@@ -267,7 +267,7 @@ const tests = {
         const list = await log(page);
         const skipped = list.filter((l) => l[1] === "swap")[1][0];
         const silence = skipped - (await page.evaluate(() => window.__lastSign));
-        assert.ok(silence > 9500 && silence < 13000, `合図が途切れてから飛ばすまで ${silence}ms`);
+        assert.ok(silence > 3500 && silence < 7000, `合図が途切れてから飛ばすまで ${silence}ms`);
         assert.ok((await page.evaluate(() => window.__maxGap)) < 3000, "プレイヤーが固まった");
         await space(page);
         assert.deepEqual(await final(page), { stars: "3 / 6", rows: ["", "stars"] });
