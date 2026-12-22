@@ -8,7 +8,6 @@ const work = (key, code, extra = {}) => ({
   key,
   code,
   updatedAt: 1,
-  own: {},
   library: [],
   requests: [],
   prompts: {},
@@ -30,9 +29,9 @@ const data = (projects = [], history = [], own = []) => ({ projects, history, ow
 
 // 書き出して読み込むと、同じ中身に戻る（圧縮あり・なしの両方）
 const full = data(
-  [work("p1", "code 2", { own: { "se-coin": "o1" }, submitKey: "k", requests: [{ text: "x" }] })],
+  [work("p1", "code 2", { submitKey: "k", requests: [{ text: "x" }] })],
   [ver("p1", 1), ver("p1", 2)],
-  [sound("o1", "AAAA", { label: "ジャンプ", folder: "敵" })],
+  [sound("se-mine-o1", "AAAA", { label: "ジャンプ", folder: "敵" })],
 );
 const saved = backupFiles(
   { ...full, history: full.history.map((h, i) => ({ seq: 10 - i, ...h })) },
@@ -72,7 +71,7 @@ const odd = readBackup(
 assert.deepEqual([odd.projects.length, odd.history.length, odd.own.length], [1, 1, 1]);
 
 let n = 0;
-const ids = { makeKey: () => `new${++n}`, makeId: () => `id${++n}` };
+const ids = { makeKey: () => `new${++n}` };
 const plan = (local, incoming) => planRestore(local, incoming, ids);
 const nothing = { added: 0, updated: 0, kept: 0, both: 0, own: 0 };
 
@@ -115,19 +114,20 @@ assert.deepEqual(
 const both = data([...mine.projects, ...r.projects], [...mine.history, ...r.history]);
 assert.deepEqual(plan(both, theirs), { ...data(), counts: { ...nothing, kept: 1 } });
 
-// 素材: 同じファイルは増やさず、割り当てを今ある素材に付けかえる
-r = plan(
-  data([], [], [sound("mine", "AAAA")]),
-  data(
-    [work("p9", "x", { own: { "se-a": "o1", "se-b": "o2", "se-c": "消えた" } })],
-    [],
-    [sound("o1", "AAAA"), sound("o2", "AAAA")],
-  ),
+// 前の形の ID の素材は、コードに書ける ID になる
+assert.deepEqual(
+  odd.own.map((a) => a.id),
+  ["se-mine-o1"],
 );
-assert.deepEqual(r.projects[0].own, { "se-a": "mine", "se-b": "o2" });
+
+// 素材: ID はコードに書いてあるので変えない。ない ID だけ足す
+r = plan(
+  data([], [], [sound("se-mine-a", "AAAA")]),
+  data([work("p9", "x")], [], [sound("se-mine-a", "AAAA"), sound("se-mine-b", "AAAA")]),
+);
 assert.deepEqual(
   r.own.map((a) => a.id),
-  ["o2"],
+  ["se-mine-b"],
 );
 
 // お知らせ: 10個たまったか、1つでもあって7日たったとき

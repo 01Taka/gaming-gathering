@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 
-import { playMusic, playSound, stopMusic } from "./audio";
+import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { titleColors, toColorNumber, toCssColor } from "./color";
 import { type ControlKind, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
@@ -11,8 +11,8 @@ import { isTouching, stepPhysics } from "./physics";
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
-/** オリジナル素材の ID（icon-mine-1 など。ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
-const OWN_SLOT_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
+/** オリジナル素材の ID（icon-mine-k7q2xm など。部員が用意した素材）。効果音・BGM はファイルも代わりの素材もなければ鳴らないだけ */
+const OWN_ID_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
 const BLANK = "__gg-blank";
 
 export const WIDTH = 1280;
@@ -426,6 +426,13 @@ export class GGScene extends Phaser.Scene {
     }
   }
 
+  /** 作品の standIns に書いてある、代わりの素材ID。なければそのまま返す */
+  private standIn(name: string): string {
+    const map = this.def.standIns;
+    const id = map && Object.hasOwn(map, name) ? map[name] : name;
+    return typeof id === "string" ? id : name;
+  }
+
   private fail(err: unknown) {
     this.setPhase("error");
     stopMusic();
@@ -579,12 +586,13 @@ export class GGScene extends Phaser.Scene {
             h?: number;
           } = {},
         ) {
-          const name = String(o.name ?? "");
-          // オリジナル素材の ID（icon-mine-1 など）は、ファイルがなければ透明な四角にする（提出した作品では見えない）
-          const slot = OWN_SLOT_RE.exec(name);
-          if (slot && !scene.textures.exists(name)) {
+          let name = String(o.name ?? "");
+          // オリジナル素材は、ファイルがなければ（提出した作品など）代わりの素材を出す。それもなければ透明な四角にする
+          const own = OWN_ID_RE.exec(name);
+          if (own && !scene.textures.exists(name)) name = scene.standIn(name);
+          if (own && !scene.textures.exists(name)) {
             if (!scene.textures.exists(BLANK)) scene.textures.createCanvas(BLANK, 2, 2)?.refresh();
-            const full = slot[1] === "bg";
+            const full = own[1] === "bg";
             const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), BLANK);
             shape.setDisplaySize(
               num(o.w, full ? WIDTH : 64),
@@ -658,12 +666,12 @@ export class GGScene extends Phaser.Scene {
       },
       sound: {
         play(name: string, volume = 1) {
-          playSound(name, volume);
+          playSound(hasSound(name) ? name : scene.standIn(name), volume);
         },
       },
       music: {
         play(name: string, volume = 0.6) {
-          playMusic(name, volume, true);
+          playMusic(hasSound(name) ? name : scene.standIn(name), volume, true);
         },
         stop() {
           stopMusic();

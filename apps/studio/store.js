@@ -1,7 +1,7 @@
 // 作品（下書き）とバージョンを、ブラウザの中（IndexedDB）に保存する。
 // 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.js）。
 
-import { migrateProjects } from "./own-assets.js";
+import { commonId } from "./own-assets.js";
 
 const DB_NAME = "gg-studio";
 const SETTINGS = "drafts"; // 設定（setting:<名前>）を入れる場所
@@ -121,26 +121,6 @@ export async function writeRestored({ projects, history, own }) {
   }
 }
 
-/** 作品とオリジナル素材をまとめて書き換える（途中で止まっても片方だけにならないように） */
-async function updateOwn(change) {
-  const db = await open();
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction([PROJECTS, OWN], "readwrite");
-      const projectStore = tx.objectStore(PROJECTS);
-      const ownStore = tx.objectStore(OWN);
-      const projects = projectStore.getAll();
-      const assets = ownStore.getAll();
-      assets.onsuccess = () => change({ projectStore, ownStore }, projects.result, assets.result);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
 /** @returns {Promise<object[]>} 追加した順 */
 export async function listOwnAssets() {
   const all = await run(OWN, "readonly", (s) => s.getAll());
@@ -151,25 +131,19 @@ export function saveOwnAsset(asset) {
   return run(OWN, "readwrite", (s) => s.put(asset));
 }
 
-/** 素材を消し、どの作品の割り当てからも外す */
+/** 素材を消す（作品のコードは変えない。代わりの素材になる） */
 export function deleteOwnAsset(id) {
-  return updateOwn(({ projectStore, ownStore }, projects) => {
-    ownStore.delete(id);
-    for (const p of projects) {
-      const own = Object.entries(p.own ?? {});
-      const left = own.filter(([, assetId]) => assetId !== id);
-      if (left.length !== own.length) projectStore.put({ ...p, own: Object.fromEntries(left) });
-    }
-  });
+  return run(OWN, "readwrite", (s) => s.delete(id));
 }
 
-/** 素材を作品ごとに持っていた前の版のデータを、共有の素材に移す（はじめて開いたときに1回だけ動く） */
-export function moveAssetsToShared() {
-  return updateOwn(({ projectStore, ownStore }, projects, assets) => {
-    const moved = migrateProjects(projects, assets);
-    for (const a of moved.added) ownStore.put(a);
-    for (const p of moved.projects) projectStore.put(p);
-  });
+/** コードに書ける ID がない素材（共通の ID になる前に登録したもの）に、ID を付け直す */
+export async function giveOwnIds() {
+  for (const a of await listOwnAssets()) {
+    const id = commonId(a);
+    if (id === a.id) continue;
+    await saveOwnAsset({ ...a, id });
+    await deleteOwnAsset(a.id);
+  }
 }
 
 // ---------------- バージョン ----------------

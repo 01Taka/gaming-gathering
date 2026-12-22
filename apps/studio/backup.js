@@ -1,11 +1,11 @@
 // 全作品のバックアップ（1つの ZIP）の中身と、読み込むときの合流のしかた。画面や保存にはよらない計算だけを置く。
 //   gg-backup.json … 目印と保存した日時
-//   works.json     … 作品（今のコード、割り当て、依頼文の入力、「できない」の記録、作品の鍵、提出の状態）
+//   works.json     … 作品（今のコード、依頼文の入力、「できない」の記録、作品の鍵、提出の状態）
 //   history.json   … これまでのバージョン。似たコードが続くので、1つのファイルにまとめるとよく縮む
 //   own.json       … オリジナル素材の名前・ジャンル・フォルダ。ファイルは assets/<id>.<拡張子>
-import { GENRES } from "./library.js";
-import { newOwnId } from "./own-assets.js";
-import { ASSET_NAME_RE, ASSET_TYPES } from "./rules.js";
+import { GENRES, OWN_ID_RE } from "./library.js";
+import { commonId } from "./own-assets.js";
+import { ASSET_TYPES } from "./rules.js";
 import { newProjectKey } from "./store.js";
 
 export const BACKUP_MARK = "gg-backup.json";
@@ -74,10 +74,10 @@ export function readBackup(files) {
   for (const a of list("own.json")) {
     const type = ASSET_TYPES[a.ext];
     const data = byName.get(`assets/${a.id}.${a.ext}`);
-    if (!type || !data || !ASSET_NAME_RE.test(a.id) || GENRES[a.genre]?.kind !== type.kind)
-      continue;
+    const id = commonId(a);
+    if (!type || !data || !OWN_ID_RE.test(id) || GENRES[a.genre]?.kind !== type.kind) continue;
     own.push({
-      id: a.id,
+      id,
       label: String(a.label ?? a.id),
       ext: a.ext,
       size: data.length,
@@ -91,7 +91,6 @@ export function readBackup(files) {
     .filter((p) => typeof p.key === "string" && p.key && typeof p.code === "string")
     .map((p) => ({
       ...p,
-      own: isMap(p.own) ? p.own : {},
       library: Array.isArray(p.library) ? p.library : [],
       requests: Array.isArray(p.requests) ? p.requests : [],
       prompts: isMap(p.prompts) ? p.prompts : {},
@@ -126,49 +125,21 @@ function keepKey(winner, loser) {
  * @returns {{ projects: object[], history: object[], own: object[],
  *   counts: { added: number, updated: number, kept: number, both: number, own: number } }} 書き込むもの
  */
-export function planRestore(local, incoming, { makeKey = newProjectKey, makeId = newOwnId } = {}) {
+export function planRestore(local, incoming, { makeKey = newProjectKey } = {}) {
   const counts = { added: 0, updated: 0, kept: 0, both: 0, own: 0 };
   const out = { projects: [], history: [], own: [], counts };
 
-  // 素材: 同じ id か、同じファイルがあればそれを使う。id が同じで中身が違えば、別の素材として足す
-  const same = (a, b) => a.genre === b.genre && a.dataUrl === b.dataUrl;
-  const localOwn = new Map(local.own.map((a) => [a.id, a]));
-  const incomingIds = new Set(incoming.own.map((a) => a.id));
-  const taken = new Set();
-  const newIdOf = new Map();
-  for (const a of incoming.own) {
-    const mine = localOwn.get(a.id);
-    if (mine && same(mine, a)) {
-      newIdOf.set(a.id, a.id);
-      continue;
-    }
-    // 1つの素材に2つをまとめない（1つの作品の2か所で使っていることがあるため）
-    const twin = local.own.find((o) => same(o, a) && !incomingIds.has(o.id) && !taken.has(o.id));
-    if (twin) {
-      taken.add(twin.id);
-      newIdOf.set(a.id, twin.id);
-      continue;
-    }
-    const id = mine ? makeId() : a.id;
-    newIdOf.set(a.id, id);
-    out.own.push({ ...a, id });
-    counts.own++;
-  }
-  const withOwn = (p) => ({
-    ...p,
-    own: Object.fromEntries(
-      Object.entries(p.own ?? {})
-        .filter(([, id]) => newIdOf.has(id))
-        .map(([slot, id]) => [slot, newIdOf.get(id)]),
-    ),
-  });
+  // 素材: ID はコードに書いてあるので変えない。ない ID だけ足す（登録したあとで中身は変わらない）
+  const localOwn = new Set(local.own.map((a) => a.id));
+  out.own = incoming.own.filter((a) => !localOwn.has(a.id));
+  counts.own = out.own.length;
 
   const historyOf = (data, key) => data.history.filter((h) => h.gameId === key);
   for (const p of incoming.projects) {
     const theirs = { project: p, history: historyOf(incoming, p.key) };
     const mine = local.projects.find((o) => o.key === p.key);
     if (!mine) {
-      out.projects.push(withOwn(p));
+      out.projects.push(p);
       out.history.push(...theirs.history);
       counts.added++;
       continue;
@@ -183,14 +154,14 @@ export function planRestore(local, incoming, { makeKey = newProjectKey, makeId =
         continue;
       }
       const key = makeKey();
-      out.projects.push({ ...withOwn(p), key, copyOf: copyMark(theirs) });
+      out.projects.push({ ...p, key, copyOf: copyMark(theirs) });
       out.history.push(...theirs.history.map((h) => ({ ...h, gameId: key })));
       counts.both++;
       continue;
     }
     const takeTheirs =
       localHasTheirs && theyHaveLocal ? (p.updatedAt ?? 0) > (mine.updatedAt ?? 0) : theyHaveLocal;
-    const winner = takeTheirs ? keepKey(withOwn(p), mine) : keepKey(mine, p);
+    const winner = takeTheirs ? keepKey(p, mine) : keepKey(mine, p);
     if (winner !== mine) out.projects.push(winner);
     const have = new Set(ours.history.map((h) => h.savedAt));
     out.history.push(...theirs.history.filter((h) => !have.has(h.savedAt)));

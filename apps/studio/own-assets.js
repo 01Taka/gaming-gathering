@@ -1,15 +1,23 @@
 // オリジナル素材（部員が自分で用意したファイル）の決まりごと。画面にも保存にもよらない計算だけを置く。
-// ファイル・名前・フォルダはこのブラウザの全作品で共有し、どの素材ID に割り当てるかは作品ごとに持つ。
-//   共有: { id, label, ext, size, dataUrl, genre, folder, addedAt }
-//   作品: own = { [素材ID]: オリジナル素材の id }（1つの素材ID に1つ、1つの素材は1つの素材ID にだけ）
+// ファイル・名前・フォルダ・ID はこのブラウザの全作品で共有し、コードには ID を直接書く。
+//   共有: { id: "se-mine-k7q2xm", label, ext, size, dataUrl, genre, folder, addedAt }
+//   作品: 取り込んだ素材と、ファイルがないときの代わりは、コードの standIns にだけ書く（rules.js の readAssets / setAssets）
 import { ASSET_TYPES } from "./rules.js";
-import { GENRES } from "./library.js";
+import { GENRES, OWN_ID_RE } from "./library.js";
 
 /** 名前とフォルダの長さ */
 export const LABEL_MAX = 30;
 
-export function newOwnId() {
-  return `o${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** 素材の ID: <ジャンル>-mine-<6文字>。登録したときに1回だけ決める（見まちがえやすい l・o・0・1 は使わない） */
+export function newOwnId(genre) {
+  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(6));
+  return `${genre}-mine-${[...random].map((n) => chars[n % chars.length]).join("")}`;
+}
+
+/** コードに書ける ID。前の形の ID（o…）には「<ジャンル>-mine-」を付ける（何度やっても同じ ID になる） */
+export function commonId(a) {
+  return OWN_ID_RE.test(a.id) ? a.id : `${genreOf(a)}-mine-${a.id}`;
 }
 
 /** 素材のジャンル（書いていなければファイルの種類から決める） */
@@ -36,76 +44,30 @@ export function foldersOf(assets, genre) {
   return [...names].sort((a, b) => a.localeCompare(b, "ja"));
 }
 
-/** その素材を、この作品のどの素材ID に割り当てているか（なければ ""） */
-export function slotOf(own, assetId) {
-  return Object.keys(own).find((slot) => own[slot] === assetId) ?? "";
-}
-
 /**
- * 素材を素材ID に割り当てた、新しい対応表を返す。
- * その素材ID に入っていた素材は moveOldTo に移す（"" ならこの作品から外す）
- */
-export function assignOwn(own, assetId, slot, moveOldTo = "") {
-  const next = { ...own };
-  const old = next[slot];
-  const from = slotOf(next, assetId);
-  if (from) delete next[from];
-  if (old && old !== assetId && moveOldTo && !next[moveOldTo]) next[moveOldTo] = old;
-  next[slot] = assetId;
-  return next;
-}
-
-/**
- * 作品に付いていた素材（前の版の作品や、読み込んだ ZIP の素材）を、共有の素材に入れる。
- * 同じジャンルで中身も同じファイルは1つにまとめる（同じ作品の2か所で使っているときは分けておく）。
- * @returns {{ own: Record<string, string>, added: object[] }} 作品の対応表と、新しく保存する素材
+ * 読み込んだ ZIP の素材を、共有の素材に入れる。ID はコードに書いてあるので変えない。同じ ID がもうあれば、それを使う。
+ * @returns {object[]} 新しく保存する素材
  */
 export function absorbAssets(items, shared, makeId = newOwnId) {
-  const own = {};
   const added = [];
   for (const item of items) {
     if (!ASSET_TYPES[item.ext] || !item.dataUrl) continue;
     const genre = genreOf(item);
-    const taken = new Set(Object.values(own));
-    let a = [...shared, ...added].find(
-      (o) => o.genre === genre && o.dataUrl === item.dataUrl && !taken.has(o.id),
-    );
-    if (!a) {
-      a = {
-        id: makeId(),
-        label: uniqueLabel(String(item.label ?? "").trim() || item.name || "素材", [
-          ...shared,
-          ...added,
-        ]),
-        ext: item.ext,
-        size: item.size,
-        dataUrl: item.dataUrl,
-        genre,
-        folder: String(item.folder ?? "")
-          .trim()
-          .slice(0, LABEL_MAX),
-        addedAt: Date.now(),
-      };
-      added.push(a);
-    }
-    if (item.fallback && !own[item.fallback]) own[item.fallback] = a.id;
+    const id = OWN_ID_RE.test(item.name) ? item.name : makeId(genre);
+    const all = [...shared, ...added];
+    if (all.some((a) => a.id === id)) continue;
+    added.push({
+      id,
+      label: uniqueLabel(String(item.label ?? "").trim() || item.name || "素材", all),
+      ext: item.ext,
+      size: item.size,
+      dataUrl: item.dataUrl,
+      genre,
+      folder: String(item.folder ?? "")
+        .trim()
+        .slice(0, LABEL_MAX),
+      addedAt: Date.now(),
+    });
   }
-  return { own, added };
-}
-
-/**
- * 素材を作品ごとに持っていた前の版のデータを、共有の形に直す。
- * @returns {{ projects: object[], added: object[] }} 書き換える作品と、新しく保存する素材
- */
-export function migrateProjects(projects, shared, makeId = newOwnId) {
-  const changed = [];
-  const added = [];
-  for (const p of projects) {
-    if (!p.assets) continue;
-    const { assets, assetSeq: _seq, ...rest } = p;
-    const r = absorbAssets(assets, [...shared, ...added], makeId);
-    added.push(...r.added);
-    changed.push({ ...rest, own: { ...r.own, ...p.own } });
-  }
-  return { projects: changed, added };
+  return added;
 }
