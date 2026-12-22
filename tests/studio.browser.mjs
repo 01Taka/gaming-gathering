@@ -430,6 +430,7 @@ try {
   console.log("全作品のバックアップ: OK");
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
+  const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
   const play = async (body) => {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");
@@ -444,7 +445,14 @@ try {
         .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
     }, code);
     await page.locator("#play-status").getByText("を実行中").waitFor();
-    await page.locator("#stage iframe").click(); // タイトルから始める
+    // タイトルから始める。遅い環境では、「実行中」になってもタイトルがまだ出ていないことがあるので、出てから押す
+    const phase = () => frameOf().evaluate(() => window.GG?.snapshot()?.phase ?? "loading");
+    await until(async () => (await phase()) !== "loading", "タイトルが出る");
+    await until(async () => {
+      if ((await phase()) !== "title") return true;
+      await page.locator("#stage iframe").click();
+      return false;
+    }, "ゲームが始まる");
   };
   /** 止めた行に、そのくり返しがあるか */
   const loopedAt = async (text) => {
@@ -458,7 +466,6 @@ try {
   await loopedAt("while (true)");
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "loop.png") });
   // ゲーム画面は固まらず、エラーの画面が出ている
-  const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
   await frameOf().locator('[role="alert"]').waitFor();
   // 物を増やし続ける・catch で受け止める くり返しも止まる
   await play(
@@ -481,8 +488,8 @@ try {
     for (const k of ["up", "space", "shift"]) if (g.input.isDown(k)) window.testSeen[k] = true; if (p.isDown || p.pressed) window.testSeen.mouse = true;`;
   const press = async (key, n) => {
     for (let i = 0; i < n; i++) {
-      await page.keyboard.press(key, { delay: 120 });
-      await page.waitForTimeout(120);
+      await page.keyboard.press(key, { delay: 300 }); // 描画の遅い環境でも、1コマより長く押す
+      await page.waitForTimeout(200);
     }
   };
   await play(`controls: "move", update(g) { ${seen} }`);
