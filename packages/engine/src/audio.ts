@@ -41,10 +41,6 @@ export async function decodeAudioAsset(name: string, dataUrl: string): Promise<v
   buffers.set(name, buffer);
 }
 
-export function hasAudioAsset(name: string): boolean {
-  return buffers.has(name);
-}
-
 type Tone = {
   type: OscillatorType;
   from: number;
@@ -83,12 +79,6 @@ const BUILTIN: Record<string, Tone[]> = {
   countdown: [{ type: "sine", from: 660, to: 660, duration: 0.12, volume: 0.25 }],
   start: [{ type: "sine", from: 1320, to: 1320, duration: 0.3, volume: 0.25 }],
 };
-
-export const BUILTIN_SOUND_NAMES = Object.keys(BUILTIN);
-
-export function isKnownSound(name: string): boolean {
-  return name in BUILTIN || buffers.has(name);
-}
 
 export function playSound(name: string, volume = 1): void {
   const ctx = getAudioContext();

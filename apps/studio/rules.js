@@ -38,17 +38,6 @@ export function formatSize(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** ファイル名から、素材の名前の候補を作る（使えない文字は消す） */
-export function suggestAssetName(fileName) {
-  const base = fileName.replace(/\.[^.]*$/, "").toLowerCase();
-  const cleaned = base
-    .replace(/[\s.]+/g, "_")
-    .replace(/[^a-z0-9_-]/g, "")
-    .replace(/^[_-]+/, "")
-    .slice(0, 32);
-  return cleaned;
-}
-
 /** 操作の種類の名前 */
 export const CONTROL_KINDS = {
   move: "移動（矢印・WASD）",

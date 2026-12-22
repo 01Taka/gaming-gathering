@@ -256,12 +256,6 @@ button.big {
 .howto li {
   margin-bottom: 6px;
 }
-.examples {
-  margin: 0;
-  padding-left: 1.4em;
-  color: var(--quiet);
-  line-height: 1.7;
-}
 .guide-text {
   white-space: pre-wrap;
   font-family: var(--mono);
@@ -860,7 +854,7 @@ button.quiet {
 }
 
 /* バージョンのメモ */
-#history-select option.broken {
+#play-version option.broken {
   color: var(--danger);
 }
 .version-notes {
@@ -1072,11 +1066,6 @@ button.quiet {
   color: var(--warn);
   font-weight: 700;
 }
-#prompt-next {
-  margin: 0;
-}
-
-#open-chatgpt[hidden],
 .debug-legend[hidden] {
   display: none;
 }
