@@ -63,6 +63,33 @@
           return;
         }
 
+        // 終わらないくり返しの見張り。制作ページが、作品の while や for の中にこの呼び出しを差し込む（loop-guard.js）。
+        // 1回の処理（1コマ分の update など）の中で LOOP_LIMIT_MS を過ぎたら、知らせてから止める
+        var LOOP_LIMIT_MS = 2000;
+        var loopStart = 0; // 今の処理で、はじめてくり返しに入った時刻（0 はまだ）
+        var loopCount = 0;
+        var loopTold = false;
+        var turn = new MessageChannel(); // 今の処理が終わったあとに届く
+        turn.port1.onmessage = function () {
+          loopStart = 0;
+        };
+        window.__ggLoop = function (line, loop) {
+          if (!loopStart) {
+            loopStart = performance.now();
+            loopCount = 0;
+            turn.port2.postMessage(0);
+            return;
+          }
+          // 時計を見るのは32回に1回（速さのため）
+          if (++loopCount & 31 || performance.now() - loopStart < LOOP_LIMIT_MS) return;
+          if (!loopTold) {
+            loopTold = true;
+            parent.postMessage({ source: "gg-play", type: "loop", line: line, loop: loop }, "*");
+          }
+          loopCount = 31; // catch で受け止められても、次のくり返しですぐ止める
+          throw new Error(line + " 行目の " + loop + " のくり返しが終わりません");
+        };
+
         var started = false;
         window.addEventListener("message", function (e) {
           if (e.source !== parent) return;
