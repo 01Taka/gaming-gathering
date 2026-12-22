@@ -503,8 +503,11 @@ button.big {
 }
 .checks {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -688,10 +691,6 @@ button.quiet {
   font-size: 13px;
   text-decoration: underline;
 }
-.project .meta button.quiet {
-  display: block;
-  padding: 0;
-}
 .backup-remind {
   display: flex;
   align-items: center;
@@ -767,6 +766,19 @@ button.quiet {
   color: inherit;
   text-align: left;
   white-space: normal;
+}
+/* 開いても閉じても、押せる場所と中身の範囲が分かるように囲む */
+.usable {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.usable > summary {
+  cursor: pointer;
+}
+.usable[open] > summary {
+  margin-bottom: 8px;
 }
 .sites-box summary {
   cursor: pointer;
@@ -1029,6 +1041,12 @@ button.quiet {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
   background: #f1f6ff;
+}
+.form-tools {
+  font-size: 13px;
+}
+.form-tools [hidden] {
+  display: none;
 }
 .purpose-form {
   display: flex;
