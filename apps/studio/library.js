@@ -118,12 +118,9 @@ export function builtinSeIn(code) {
 
 /**
  * オリジナル素材の ID（se-mine-k7q2xm など）。登録したときに決まり、どの作品でも同じ。
- * 提出した作品ではファイルがないので、standIns の代わりの素材になる。決めていなければ、音は鳴らず、背景は白、アイコンは黒い四角（エンジンがそう扱う）
+ * 提出した作品ではファイルがないので、standIns の代わりになる（初期値は rules.js の defaultStandIn）
  */
 export const OWN_ID_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
-
-/** 代わりを決めていないオリジナル素材の色（エンジンの scene.ts と同じ） */
-export const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
 
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;

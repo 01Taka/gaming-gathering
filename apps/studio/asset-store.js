@@ -2,13 +2,12 @@
 import {
   BUILTIN_SE,
   compactAssetLines,
-  DEFAULT_COLOR,
   genreOfId,
   GENRES,
   OWN_ID_RE,
   standInKind,
 } from "./library.js";
-import { ASSET_TYPES, extOf } from "./rules.js";
+import { ASSET_TYPES, defaultStandIn, extOf } from "./rules.js";
 import { listOwnAssets } from "./store.js";
 import { bytesToDataUrl } from "./ui.js";
 
@@ -102,14 +101,21 @@ export function ownById(id) {
 
 // ---------------- 素材の見せ方 ----------------
 
+/** 「無音」という音の ID（画面の中だけで使う。コードには null と書く） */
+export const SILENT_ID = "silent";
+
 /**
- * ライブラリ・内蔵の音・オリジナル素材を、同じ形で扱う
- * @returns {{ id: string, genre: string, kind: string, name: string, src: string, source: "library" | "builtin" | "own" | "missing" }}
+ * ライブラリ・内蔵の音・オリジナル素材を、同じ形で扱う。meta は名前の下に出す小さな文字
+ * @returns {{ id: string, genre: string, kind: string, name: string, meta: string, src: string,
+ *   source: "library" | "builtin" | "own" | "missing" | "silent" | "color" | "emoji" }}
  */
 export function describeAsset(id) {
   const genre = genreOfId(id);
-  const item = { id, genre, kind: GENRES[genre]?.kind ?? "image", name: id, src: "" };
-  if (Object.hasOwn(BUILTIN_SE, id)) return { ...item, name: BUILTIN_SE[id], source: "builtin" };
+  const item = { id, genre, kind: GENRES[genre]?.kind ?? "image", name: id, meta: id, src: "" };
+  if (id === SILENT_ID)
+    return { ...item, kind: "sound", name: "無音", meta: "音は鳴りません", source: "silent" };
+  if (Object.hasOwn(BUILTIN_SE, id))
+    return { ...item, name: BUILTIN_SE[id], meta: "内蔵の音", source: "builtin" };
   const own = ownById(id);
   if (own) return { ...item, name: own.label, src: own.dataUrl, source: "own" };
   const a = lib.byId.get(id);
@@ -129,18 +135,28 @@ export function promptName(id) {
   return `${OWN_ID_RE.test(id) ? "自分の素材" : ""}${assetName(id)}`;
 }
 
-/** オリジナル素材の代わりが、提出した作品でどう見えるか・聞こえるか */
+/**
+ * オリジナル素材の代わりが、提出した作品でどう見えるか・聞こえるか
+ * @returns {{ ok: boolean, kind: string, text: string, item: ReturnType<typeof describeAsset> }}
+ *   ok: 使える値か（使えなければ、初期値のときと同じになる） / text: 文章の中での呼び方 / item: 行に出す形
+ */
 export function standInOf(id, value) {
   const genre = genreOfId(id);
   // ライブラリを読めていないときは、使えないと決めつけない
   const find = (to) => lib.byId.get(to) ?? (lib.loaded && !lib.failed ? undefined : { genre });
   const kind = standInKind(genre, value, find);
-  if (kind === "library" || kind === "builtin") return { kind, text: assetName(value) };
-  if (kind === "color") return { kind, text: value, color: value };
-  if (kind === "emoji") return { kind, text: value };
-  if (GENRES[genre].kind === "sound") return { kind: "", text: "鳴らない" };
-  const color = DEFAULT_COLOR[genre];
-  return { kind: "", text: genre === "bg" ? "真っ白" : "黒い四角", color };
+  if (kind === "library" || kind === "builtin")
+    return { ok: true, kind, text: assetName(value), item: describeAsset(value) };
+  if (GENRES[genre].kind === "sound") {
+    const item = describeAsset(SILENT_ID);
+    if (value) item.meta = `「${value}」は使えません`;
+    return { ok: !value, kind: "silent", text: item.name, item };
+  }
+  const look = kind ? value : defaultStandIn(id);
+  const item = { id: look, genre, kind: "image", name: look, meta: "", src: "", source: "color" };
+  if (!kind && value) item.meta = `「${value}」は使えません`;
+  if (kind === "emoji") Object.assign(item, { name: "絵文字", source: "emoji" });
+  return { ok: Boolean(kind), kind: kind || "color", text: look, item };
 }
 
 // ---------------- AI に送る一覧 ----------------

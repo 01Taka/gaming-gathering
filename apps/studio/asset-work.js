@@ -1,10 +1,10 @@
 // この作品の素材（取り込み・代わり・入れ替え）と、まだ確定していない変更の計算。画面によらない（npm test で確かめる）
 //
-//   素材の状態: { library: 取り込んだライブラリの素材ID[], standIns: { 取り込んだオリジナル素材の ID: 代わり | null },
+//   素材の状態: { library: 取り込んだライブラリの素材ID[], standIns: { 取り込んだオリジナル素材の ID: 代わり（無音なら null） },
 //                 swaps: AI に頼む入れ替え { from, to, where }[] }
 //   確定した状態は、standIns がコードの中、library と swaps が作品のデータにある
 import { BUILTIN_SE, builtinSeIn, libraryIdsIn, OWN_ID_RE, ownIdsIn } from "./library.js";
-import { hideAssets, mergeStandIns, readAssets } from "./rules.js";
+import { defaultStandIn, hideAssets, mergeStandIns, readAssets } from "./rules.js";
 
 /** コードで使っている素材（standIns に代わりとして書いてあるだけのものは入れない） */
 export function usedAssets(code, catalog) {
@@ -20,7 +20,7 @@ export function confirmedAssets({ code, library }, catalog) {
   const used = usedAssets(code, catalog);
   return {
     library: [...new Set([...(library ?? []), ...used.library])],
-    // コードで使っているのに書いていないものは null で足す
+    // コードで使っているのに書いていないものは、初期値で足す
     standIns: mergeStandIns({}, readAssets(code).standIns, used.own).standIns,
     swaps: [],
   };
@@ -35,11 +35,11 @@ export function importsOf(state) {
   return [...state.library, ...Object.keys(state.standIns)];
 }
 
-/** 取り込む。オリジナル素材の代わりは、まだ決めない */
+/** 取り込む。オリジナル素材の代わりは初期値にする */
 export function addImport(state, id) {
   if (isImported(state, id) || Object.hasOwn(BUILTIN_SE, id)) return state;
   if (!OWN_ID_RE.test(id)) return { ...state, library: [...state.library, id] };
-  return { ...state, standIns: { ...state.standIns, [id]: null } };
+  return { ...state, standIns: { ...state.standIns, [id]: defaultStandIn(id) } };
 }
 
 /** 取り込みをやめる。その素材に入れ替える予定もなくす */
@@ -59,18 +59,18 @@ function conflicts(a, b) {
 }
 
 /** 入れ替える素材の代わり。前の素材（オリジナル素材なら、その代わり）を引き継ぐ */
-function inherited(state, from) {
-  return OWN_ID_RE.test(from) ? (state.standIns[from] ?? null) : from;
+function inherited(state, { from, to }) {
+  return OWN_ID_RE.test(from) ? (state.standIns[from] ?? defaultStandIn(to)) : from;
 }
 
 /** 入れ替えを足す。前の入れ替えと両立しなければ、あとのほうを残す */
 export function addSwap(state, swap) {
-  const { from, to } = swap;
-  // もう取り込んであって、代わりを決めていないなら、ここで引き継ぐ
-  const undecided = Object.hasOwn(state.standIns, to) && state.standIns[to] === null;
+  const { to } = swap;
+  // もう取り込んであって、代わりが初期値のままなら、ここで引き継ぐ
+  const untouched = Object.hasOwn(state.standIns, to) && state.standIns[to] === defaultStandIn(to);
   return {
     ...state,
-    standIns: undecided ? { ...state.standIns, [to]: inherited(state, from) } : state.standIns,
+    standIns: untouched ? { ...state.standIns, [to]: inherited(state, swap) } : state.standIns,
     swaps: [...state.swaps.filter((s) => !conflicts(s, swap)), swap],
   };
 }
@@ -81,11 +81,12 @@ export function addSwap(state, swap) {
  */
 export function withSwaps(state) {
   let out = state;
-  for (const { from, to } of state.swaps) {
+  for (const swap of state.swaps) {
+    const { to } = swap;
     if (isImported(out, to)) continue;
     out = addImport(out, to);
     if (OWN_ID_RE.test(to))
-      out = { ...out, standIns: { ...out.standIns, [to]: inherited(out, from) } };
+      out = { ...out, standIns: { ...out.standIns, [to]: inherited(out, swap) } };
   }
   return out;
 }
