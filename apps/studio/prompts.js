@@ -42,7 +42,7 @@ export const PURPOSES = [
         key: "usage",
         label: "素材をどう使う？（なくてもよい）",
         placeholder:
-          "例: 星を取ったら「衝撃（ガラス・弱） 1」を鳴らす。空にすると、AIがゲームに合う素材を選びます",
+          "例: 星を取ったら「衝撃（ガラス・弱） 1」を鳴らす。「ジャンプ」の代わりを「コイン」にする。空にすると、AIがゲームに合う素材を選びます",
       },
     ],
   },
@@ -195,6 +195,9 @@ export function timelineText(history, engineVersion) {
  * @param {AssetState} assets
  */
 function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
+  const builtins = Object.entries(BUILTIN_SE)
+    .map(([id, name]) => `${id}（${name}）`)
+    .join("・");
   return [
     "## 素材の決まり",
     "",
@@ -207,7 +210,7 @@ function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
     "- `imports` は、私が素材ライブラリから取り込んだ素材。`standIns` の左は、私が自分で用意した素材（自分の素材）。どちらも使っていなくても残す。ライブラリの素材を新しく使ったら、`imports` に足す。",
     "- 自分の素材は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
     "- `standIns` の右は、提出した作品での代わり。自分の素材のファイルは、提出した作品には入らないため。効果音と BGM は素材ID、背景は色（`#7b3fe4` のような形）か素材ID、アイコンは絵文字1つか色か素材ID。`null` は無音という意味で、効果音と BGM だけに使える（画像には必ず色・絵文字・素材ID を書く）。",
-    `- コードで使う自分の素材の代わりが、初期値（音は \`null\`、背景は \`#ffffff\`、アイコンは \`#000000\`）のままなら、仮のものでよいので、場面に合う代わりを書く。背景は合う色、アイコンは似た絵文字、効果音は似た音にする。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。合う音がなければ \`null\` のままにする。`,
+    `- コードで使う自分の素材の代わりが、初期値（音は \`null\`、背景は \`#ffffff\`、アイコンは \`#000000\`）のままなら、仮のものでよいので、場面に合う代わりを書く。背景は合う色、アイコンは似た絵文字、効果音は似た音にする。効果音には、内蔵の音（${builtins}）も使える。合う音がなければ \`null\` のままにする。`,
     ...(fixed.length
       ? [
           `- ただし、次の代わりは私が選んだので、上のとおりにする（初期値でも変えない）: ${fixed.map((id) => `\`${id}\``).join("、")}`,

@@ -75,11 +75,11 @@ import {
   codeAssets,
   hasWishes,
   importedAssetsText,
-  importedNames,
   initAssets,
   ownIdsOf,
   playAssets,
   renderAssets,
+  renderImported,
   renderWishes,
   takePastedAssets,
   warnUnknownAssets,
@@ -1083,12 +1083,13 @@ function updatePromptPreview() {
   $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
 }
 
-/** 「素材に関する依頼」に、頼むときに使える素材の名前を出す */
-function renderImportedNames() {
-  const names = importedNames();
-  $("imported-names").textContent = names.length
-    ? `取り込んだ素材: ${names.join("")}`
-    : "取り込んだ素材はまだありません。";
+/** 「素材に関する依頼」に、取り込んだ素材と代わりの一覧を出す（見る・聞く・名前をコピーするだけ） */
+function renderImportedList() {
+  const count = renderImported($("imported-list"));
+  $("imported-title").textContent = `取り込んだ素材と代わり（${count} 個）`;
+  $("imported-note").textContent = count
+    ? "素材を押すと、名前をコピーします。"
+    : "取り込んだ素材は、まだありません。";
 }
 
 function copyPrompt() {
@@ -2710,7 +2711,7 @@ async function init() {
       copied: (wish) => setLastCopied({ id: SYNC_FORM, key: draft.key, values: { wish } }),
     },
     rendered: () => {
-      renderImportedNames();
+      renderImportedList();
       updatePromptPreview();
     },
   });

@@ -1381,6 +1381,18 @@ button.quiet {
   min-width: 32px;
   height: 32px;
 }
+/* 「素材に関する依頼」の、見るだけの一覧 */
+.imported > summary {
+  cursor: pointer;
+}
+.imported h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+#imported-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
 .asset-pending {
   position: sticky;
   bottom: -16px;

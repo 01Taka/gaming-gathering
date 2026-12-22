@@ -373,7 +373,27 @@ try {
   // 「素材に関する依頼」が送れるようになり、取り込んだ素材の名前と ID、今の状態が入る
   await openPurpose("assets");
   assert.ok((await page.isEnabled("#copy-prompt")) && (await page.isHidden("#prompt-problem")));
-  assert.match(await page.innerText("#imported-names"), /「ジャンプ」/);
+  // 取り込んだ素材と代わりを、その場で見て、名前をコピーできる。編集はできず、ID は出さない
+  const list = page.locator("#imported");
+  assert.match(await list.locator("summary").innerText(), /取り込んだ素材と代わり（2 個）/);
+  await list.locator("summary").click();
+  const card = list.locator(`li[data-id="${jump}"]`);
+  const shown = await card.innerText();
+  assert.ok(shown.includes("ジャンプ") && shown.includes("代わり:") && shown.includes(second.name));
+  assert.ok(!/se-(mine|[a-z]+)-/.test(await list.innerText()), await list.innerText());
+  const buttons = await list.locator("li button").evaluateAll((all) => all.map((b) => b.title));
+  assert.ok(
+    buttons.every((t) => t === "聞いてみる"),
+    buttons.join(),
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await card.locator(".asset-name").first().click();
+  await until(
+    async () => (await page.evaluate(() => navigator.clipboard.readText())) === "ジャンプ",
+    "一覧からの名前のコピー",
+  );
+  await context.clearPermissions();
+  await shot("imported-list");
   const ask1 = await page.textContent("#prompt-preview");
   assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`));
   assert.ok(ask1.includes(`"${jump}": "${second.id}"`));

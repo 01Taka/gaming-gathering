@@ -227,6 +227,10 @@ const ctx = { values: {}, guide: "", assetsText: "", catalogText: "一覧", code
 const request = buildPrompt("assets", { ...ctx, assets });
 assert.ok(request.text.includes('"se-pop",') && !request.problems.length);
 // 変更が残っているあいだ、素材に関する依頼は送れない。ほかの依頼は送れる
+assert.ok(
+  request.text.includes("coin（コイン）"),
+  "代わりを名前で頼めるように、内蔵の音の名前も書く",
+);
 const pending = { ...ctx, assets, assetsPending: true, values: { problem: "x" } };
 assert.match(buildPrompt("assets", pending).problems.join(), /ゲームに入ってから送れます/);
 const bug = buildPrompt("bug", pending);
