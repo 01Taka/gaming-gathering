@@ -89,10 +89,6 @@ export class GGScene extends Phaser.Scene {
   private allowed: ReadonlySet<ControlKind> = new Set();
   /** 作品のコードが見た操作 */
   private usedKinds = new Set<ControlKind>();
-  /** 遊ぶ人が動かした操作 */
-  private playerKinds = new Set<ControlKind>();
-  /** 遊び始めたときのマウスの位置 */
-  private pointerFrom: { x: number; y: number } | null = null;
   private blockedPresses = new Map<ControlKind, number>();
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
@@ -109,8 +105,6 @@ export class GGScene extends Phaser.Scene {
     this.timeLimit = clampTimeLimit(this.def.timeLimit);
     this.allowed = kindsOf(this.def.controls);
     this.usedKinds.clear();
-    this.playerKinds.clear();
-    this.pointerFrom = null;
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
@@ -200,22 +194,13 @@ export class GGScene extends Phaser.Scene {
         ? this.pointer
         : { x: WIDTH / 2, y: HEIGHT / 2, isDown: false, pressed: false },
     );
-    if (runtime.mode === "studio" && this.phase === "play") this.watchPlayer();
+    if (runtime.mode === "studio" && this.phase === "play") this.countBlocked();
   }
 
-  /**
-   * 遊ぶ人が動かした操作を覚える。
-   * controls にない操作を何度も押していたら、制作ページに知らせる。種類ごとに1回だけ
-   */
-  private watchPlayer() {
+  /** controls にない操作を何度も押していたら、制作ページに知らせる。種類ごとに1回だけ */
+  private countBlocked() {
     const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(kindOfButton));
     if (this.pointer.pressed) pressed.add("mouse");
-    for (const kind of pressed) this.playerKinds.add(kind);
-    // マウスは、押さずに動かすだけの作品もある
-    const { x, y } = this.pointer;
-    this.pointerFrom ??= { x, y };
-    if (Math.hypot(x - this.pointerFrom.x, y - this.pointerFrom.y) > 20)
-      this.playerKinds.add("mouse");
     for (const kind of pressed) {
       if (this.allowed.has(kind)) continue;
       const count = (this.blockedPresses.get(kind) ?? 0) + 1;
@@ -375,16 +360,6 @@ export class GGScene extends Phaser.Scene {
     this.result = { cleared, stars };
     stopMusic();
     this.setPhase("ending");
-    this.reportPlayed();
-  }
-
-  /** 最後まで遊んだことと、使われなかった操作を制作ページに知らせる。何も触らず見ていただけのときは数えない */
-  private reportPlayed() {
-    if (runtime.mode !== "studio" || this.playerKinds.size === 0) return;
-    const unused = [...this.allowed]
-      .filter((kind) => !this.usedKinds.has(kind) || !this.playerKinds.has(kind))
-      .map((kind) => ({ kind, inCode: this.usedKinds.has(kind) }));
-    runtime.post({ source: "gg", type: "played", unused });
   }
 
   private showResult() {

@@ -390,12 +390,14 @@
               もしかして、操作が効きませんか？
             </button>
           </div>
-          <!-- 使える操作のうち、使われないものがあるまま3回続けて遊び終えたとき -->
-          <div class="unused-box" id="unused-box" role="status" hidden>
-            <p id="unused-text"></p>
+          <!-- マウスとキーの両方を使う作品に、最初の1回だけ出す -->
+          <div class="both-box" id="both-box" role="status" hidden>
+            <p>
+              この作品は、マウスとキーボードの両方を使います。文化祭では、どちらか片方だけで遊べる作品のほうが選ばれやすくなります。
+            </p>
             <div class="row">
-              <button type="button" id="unused-copy">修正依頼をコピー</button>
-              <button type="button" id="unused-ok">このままでいい</button>
+              <button type="button" id="both-copy">修正依頼をコピー</button>
+              <button type="button" id="both-ok">このままでいい</button>
             </div>
           </div>
           <ul class="note debug-legend" id="debug-legend" hidden>

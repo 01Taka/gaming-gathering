@@ -589,16 +589,16 @@ button.big {
 .input-hint[hidden] {
   display: none;
 }
-.unused-box {
+.both-box {
   margin-top: 8px;
   padding: 12px 16px;
   border-radius: 8px;
   background: #fff8e1;
 }
-.unused-box[hidden] {
+.both-box[hidden] {
   display: none;
 }
-.unused-box p {
+.both-box p {
   margin: 0 0 10px;
   line-height: 1.7;
 }
