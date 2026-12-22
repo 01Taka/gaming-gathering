@@ -1,4 +1,5 @@
-// 素材エディタのトップ画面: この作品の素材と、変更をためてまとめて確定するところ。
+// 素材エディタのトップ画面: この作品の素材と、「こうしたい」という変更（wishes）を扱うところ。
+// 変更はコードに直接入れず、AI に頼む。貼り付けたコードが合うまで、違うところを目立たせる。
 // 計算は asset-work.js、素材を選ぶモーダルは asset-picker.js
 import {
   assetName,
@@ -15,162 +16,133 @@ import {
 import { assetLine, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
-  addImport,
-  addSwap,
-  changesOf,
-  confirmedAssets,
+  assetsInCode,
+  countWishes,
+  desiredAssets,
+  dropWish,
+  forgetAsset,
   importsOf,
   isImported,
-  mergeSwaps,
-  removeImport,
-  undoneSwaps,
+  readWishes,
+  takeCode,
+  unmetWishes,
   usedAssets,
-  withSwaps,
+  wishImport,
+  wishStandIn,
+  wishSwap,
 } from "./asset-work.js";
 import { GENRES, libraryIdsIn, OWN_ID_RE, ownIdsIn, unknownLibraryIdsIn } from "./library.js";
-import { assetChangesText, buildAssetSyncPrompt, swapsText } from "./prompts.js";
-import { defaultStandIn, hideAssets, LIMITS, readAssets, readMeta, setAssets } from "./rules.js";
+import { buildAssetSyncPrompt, swapsText } from "./prompts.js";
+import {
+  defaultStandIn,
+  hideAssets,
+  hideImports,
+  LIMITS,
+  nullImagesIn,
+  readAssets,
+  readMeta,
+  setAssets,
+} from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
-import { $, ask, copyText, makeText, toast } from "./ui.js";
+import { $, copyText, makeText, toast } from "./ui.js";
 
 /**
  * 制作ページ本体とのつなぎ
- *   work(): 今の作品（code, library, swaps, assetTold, knownAssets を読み書きする）
- *   works(): 全作品 / applyCode(code): コードを書きかえる / saved(): 保存する
- *   committed(): 確定したとき / rendered(): 描き直したとき
+ *   work(): 今の作品（code を読み、wishes を読み書きする） / works(): 全作品
+ *   saved(): 保存する / rendered(): 描き直したとき
+ *   extra: 「ついでに頼みたいこと」 { get(), set(text), copied(text) }
  */
 let host = null;
 
-/** まだ確定していない変更をした状態。なければ null。確定するまで、コードも作品のデータも変えない */
-let pending = null;
-
 const hasCode = () => Boolean(host.work().code.trim());
-const confirmed = () => confirmedAssets(host.work(), lib);
-const state = () => pending ?? confirmed();
 /** ファイルを消したオリジナル素材は、コードで使っているときだけ数える */
 const exists = (id, used) => !OWN_ID_RE.test(id) || Boolean(ownById(id)) || used.has(id);
 
-// ---------------- 変更をためる ----------------
+/** コードに書いてある状態（使っていなくて、ファイルも消した素材は除く） */
+function stateOf(code) {
+  const base = assetsInCode(code, lib);
+  const standIns = Object.entries(base.standIns).filter(([id]) => exists(id, base.used));
+  return { ...base, standIns: Object.fromEntries(standIns) };
+}
 
-/** 変更を1つためる。元どおりになったら、変更はなかったことにする */
-function stage(change) {
+/** 今の状態: base = コード、wishes = まだコードに入っていない変更、now = 変更が全部入ったときの状態 */
+function current() {
+  const work = host.work();
+  const base = stateOf(work.code);
+  const wishes = unmetWishes(base, readWishes(work.wishes));
+  return { base, wishes, now: desiredAssets(base, wishes) };
+}
+
+// ---------------- 変更を覚える ----------------
+
+/** 変更を足したり、やめたりする。コードともう合っているものは覚えない */
+function change(edit) {
   if (!hasCode()) {
     toast("先に「新しく作る」でゲームを作ってください", 4000, { warn: true });
     return;
   }
-  const next = change(state());
-  pending = changesOf(confirmed(), next).count ? next : null;
+  const { base, wishes } = current();
+  host.work().wishes = unmetWishes(base, edit(wishes));
+  host.saved();
   renderAssets();
 }
 
 function importAsset(id) {
-  const own = Object.keys(withSwaps(state()).standIns).filter((o) => ownById(o));
+  const own = Object.keys(current().now.standIns).filter((o) => ownById(o));
   if (OWN_ID_RE.test(id) && own.length >= LIMITS.assetCount) {
     alert(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
     return false;
   }
-  stage((s) => addImport(s, id));
+  change((w) => wishImport(w, id, true));
   return true;
 }
 
-/** ためた変更の説明（1件につき1行） */
-function changeLines() {
-  if (!pending) return [];
-  const { added, removed, standIns, swaps } = changesOf(confirmed(), pending);
-  const now = withSwaps(pending);
-  const swapped = new Set(swaps.map((s) => s.to));
+/** まだコードに入っていない変更の説明（1件につき1行） */
+function changeLines({ wishes, now } = current()) {
+  const incoming = Object.values(wishes.swaps);
   const standIn = (id) => `代わりは${standInOf(id, now.standIns[id]).text}`;
   return [
-    ...added
-      .filter((id) => !swapped.has(id))
-      .map((id) => `${assetName(id)}を取り込む${OWN_ID_RE.test(id) ? `（${standIn(id)}）` : ""}`),
-    ...removed.map((id) => `${assetName(id)}の取り込みをやめる`),
-    ...standIns.map((id) => `${assetName(id)}の${standIn(id)}`),
-    ...swaps.map((s) => `${assetName(s.from)}を${swapLabel(s)}`),
+    ...Object.entries(wishes.imports).map(([id, wanted]) => {
+      if (!wanted) return `${assetName(id)}の取り込みをやめる`;
+      return `${assetName(id)}を取り込む${OWN_ID_RE.test(id) ? `（${standIn(id)}）` : ""}`;
+    }),
+    ...Object.keys(wishes.standIns)
+      .filter((id) => !wishes.imports[id] && !incoming.includes(id))
+      .map((id) => `${assetName(id)}の${standIn(id)}`),
+    ...Object.entries(wishes.swaps).map(
+      ([from, to]) => `${assetName(from)}を${assetName(to)}に入れ替える`,
+    ),
   ];
 }
 
-const swapLabel = ({ to, where }) =>
-  `${assetName(to)}に入れ替える${where ? `（場面: ${where}）` : ""}`;
-
-export const hasPendingAssets = () => pending !== null;
-
-export function discardAssets() {
-  pending = null;
-  renderAssets();
-}
-
-/** ためた変更を作品に入れ、番号（assetVer）を1回だけ上げて、AI に送る文章をコピーする */
-export function commitAssets() {
-  if (!pending) return;
-  const work = host.work();
-  const before = confirmed();
-  const used = usedAssets(work.code, lib).all;
-  let now = withSwaps(pending);
-  for (const id of Object.keys(now.standIns)) if (!exists(id, used)) now = removeImport(now, id);
-  work.knownAssets ??= importsOf(before);
-  work.library = now.library;
-  work.swaps = mergeSwaps(work.swaps, now);
-  pending = null;
-  const ver = readAssets(work.code).ver + 1;
-  host.applyCode(setAssets(work.code, { ver, standIns: now.standIns }));
-  host.committed();
-  renderAssets();
-  const next = work.swaps.length
-    ? "AI に送り、出てきたコードを貼り付けてください"
-    : "AI に送ってください";
-  copyText(assetSyncText(), "prompt").then(() =>
-    toast(`確定して、文章をコピーしました。${next}`, 6000),
-  );
-}
-
-/**
- * 確定していない変更があるまま、画面を離れてよいか聞く
- * @returns {Promise<"left" | "committed" | "stay">}
- */
-export async function leaveAssets() {
-  const lines = changeLines();
-  if (!lines.length) return "left";
-  const answer = await ask(
-    `素材の変更が、まだ確定していません。\n${lines.map((c) => `・${c}`).join("\n")}`,
-    [
-      { value: "committed", label: "確定してAIへの文章をコピー", primary: true },
-      { value: "left", label: "変更を捨てる" },
-      { value: "stay", label: "戻る" },
-    ],
-  );
-  if (answer === "committed") commitAssets();
-  else if (answer === "left") discardAssets();
-  return answer === "cancel" ? "stay" : answer;
-}
+/** まだコードに入っていない変更があるか */
+export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
 
 // ---------------- トップ画面 ----------------
 
 /** 素材エディタを描き直す */
 export function renderAssets() {
-  const work = host.work();
-  const base = confirmed();
-  const now = withSwaps(state());
-  const used = usedAssets(work.code, lib);
-  const ids = new Set([...importsOf(base), ...importsOf(now), ...used.builtin]);
+  const state = current();
+  const { base, wishes, now } = state;
+  const { used } = base;
+  const ids = new Set([...importsOf(base), ...importsOf(now), ...used]);
   // 入れ替えで使う素材は、入れ替える素材のカードの中に出す
-  for (const { to } of now.swaps) if (!used.all.has(to)) ids.delete(to);
+  for (const to of Object.values(wishes.swaps)) if (!used.has(to)) ids.delete(to);
+  for (const from of Object.keys(wishes.swaps)) ids.add(from);
   const list = $("work-assets");
   list.textContent = "";
   let count = 0;
   for (const [genre, { label }] of Object.entries(GENRES)) {
     const items = [...ids]
-      .filter((id) => exists(id, used.all))
+      .filter((id) => exists(id, used))
       .map(describeAsset)
       .filter((a) => a.genre === genre && (a.source !== "missing" || OWN_ID_RE.test(a.id)))
-      .sort(
-        (a, b) => used.all.has(b.id) - used.all.has(a.id) || a.name.localeCompare(b.name, "ja"),
-      );
+      .sort((a, b) => used.has(b.id) - used.has(a.id) || a.name.localeCompare(b.name, "ja"));
     if (!items.length) continue;
     count += items.length;
     const ul = document.createElement("ul");
     ul.className = "asset-list";
-    ul.append(...items.map((item) => workCard(item, { base, now, used: used.all, work })));
+    ul.append(...items.map((item) => workCard(item, state)));
     list.append(makeText("h3", `${label}（${items.length}）`), ul);
   }
   $("work-assets-empty").hidden = count > 0;
@@ -178,63 +150,50 @@ export function renderAssets() {
     ? "この作品の素材は、まだありません。"
     : "作品ができると、使っている素材がここに並びます。";
   $("work-assets-total").textContent = count ? `（${count} 個）` : "";
-  renderPending();
+  renderWishes(state);
   renderPicker();
   host.rendered();
 }
 
+/** 今のコードに合わせるボタン（変更をやめる） */
+function undoButton(name, kind, id, title = "やめて、今のコードに合わせる") {
+  return iconButton("undo", title, `${name}: 元に戻す`, () => change((w) => dropWish(w, kind, id)));
+}
+
 /** この作品の素材1つのカード。入れ替えるときは、もとの素材の下に新しい素材を並べる */
-function workCard(item, { base, now, used, work }) {
-  const { id } = item;
-  const inUse = used.has(id);
-  const builtin = item.source === "builtin";
-  const removed = !builtin && !isImported(now, id);
-  const swaps = now.swaps.filter((s) => s.from === id);
-  const undo = (onClick) => iconButton("undo", "元に戻す", `${item.name}: 元に戻す`, onClick);
-  const cancel = (swap) =>
-    undo(() => stage((s) => ({ ...s, swaps: s.swaps.filter((o) => o !== swap) })));
+function workCard(item, state) {
+  const { base, wishes } = state;
+  const { id, name } = item;
+  const inUse = base.used.has(id);
+  const removed = wishes.imports[id] === false;
+  const to = wishes.swaps[id];
 
-  let button = null;
-  if (removed) button = undo(() => stage((s) => restoreImport(s, base, id)));
-  else if (swaps.length === 1) button = cancel(swaps[0]);
-  else if (!swaps.length) button = removeButton(item, inUse);
-
-  // 場面をしぼった入れ替えだけなら、ほかの場面の入れ替えも足せる
-  let pick;
-  if (!removed && inUse && swaps.every((s) => s.where))
-    pick = {
-      title: swaps.length ? "ほかの場面も入れ替える" : "入れ替える",
-      onClick: () => openPicker("swap", { id }),
-    };
+  let button;
+  if (to) button = undoButton(name, "swaps", id);
+  else if (removed) button = undoButton(name, "imports", id);
+  else button = removeButton(item, inUse);
+  const pick =
+    inUse && !removed && !to
+      ? { title: "入れ替える", onClick: () => openPicker("swap", { id }) }
+      : undefined;
 
   const card = document.createElement("li");
   card.className = "asset";
   card.dataset.id = id;
-  const old = assetPart(item, { pick, buttons: button ? [button] : [] });
-  old.classList.toggle("off", removed || swaps.length > 0);
-  if (!removed && !swaps.length) addStandIn(old, id, base, now);
-  card.append(old);
-  card.classList.toggle(
-    "staged",
-    removed || swaps.length > 0 || (!builtin && !isImported(base, id)),
-  );
-  for (const swap of swaps) {
-    const part = assetPart(describeAsset(swap.to), {
-      pick: {
-        title: "選び直す",
-        onClick: () => openPicker("swap", { id, swap }),
-      },
-      buttons: swaps.length > 1 ? [cancel(swap)] : [],
+  card.classList.toggle("staged", Boolean(to) || Object.hasOwn(wishes.imports, id));
+  const part = assetPart(item, { pick, buttons: [button] });
+  part.classList.toggle("off", removed || Boolean(to));
+  if (!removed && !to) addStandIn(part, id, state);
+  card.append(part);
+  if (to) {
+    const next = assetPart(describeAsset(to), {
+      pick: { title: "選び直す", onClick: () => openPicker("swap", { id, value: to }) },
     });
-    part.classList.add("swapped");
-    part.prepend(
-      makeText("div", `↓ 入れ替え${swap.where ? `（場面: ${swap.where}）` : ""}`, "swap-note"),
-    );
-    addStandIn(part, swap.to, base, now);
-    card.append(part);
+    next.classList.add("swapped");
+    next.prepend(makeText("div", "↓ 入れ替え", "swap-note"));
+    addStandIn(next, to, state);
+    card.append(next);
   }
-  for (const swap of work.swaps.filter((s) => s.from === id))
-    card.append(makeText("div", `AI の返事待ち: ${swapLabel(swap)}`, "asset-wait"));
   return card;
 }
 
@@ -251,38 +210,41 @@ function assetPart(item, options) {
 function removeButton(item, inUse) {
   const title = inUse ? "ゲームで使っているので、取り込みをやめられません" : "取り込みをやめる";
   const btn = iconButton("remove", title, `${item.name}: 取り込みをやめる`, () =>
-    stage((s) => removeImport(s, item.id)),
+    change((w) => wishImport(w, item.id, false)),
   );
   btn.disabled = inUse;
   return btn;
 }
 
-/** 取り込みをやめる前の状態に戻す（代わりも元のまま） */
-function restoreImport(s, base, id) {
-  if (!OWN_ID_RE.test(id)) return addImport(s, id);
-  return { ...s, standIns: { ...s.standIns, [id]: base.standIns[id] } };
-}
-
 /** オリジナル素材の下に、提出した作品での代わりを出す */
-function addStandIn(part, id, base, now) {
+function addStandIn(part, id, { base, wishes, now }) {
   if (!OWN_ID_RE.test(id)) return;
   const value = now.standIns[id] ?? defaultStandIn(id);
-  const line = assetLine(standInOf(id, value).item, {
+  const { item } = standInOf(id, value);
+  const inCode = Object.hasOwn(base.standIns, id);
+  const changed = inCode && Object.hasOwn(wishes.standIns, id);
+  const title = changed
+    ? `やめて、今のコードの代わり（${standInOf(id, base.standIns[id]).text}）に合わせる`
+    : "";
+  const line = assetLine(item, {
     pick: { title: "代わりを選ぶ", onClick: () => openPicker("standin", { id, value }) },
+    buttons: changed
+      ? [undoButton(`${describeAsset(id).name}の代わり`, "standIns", id, title)]
+      : [],
   });
   line.classList.add("stand-in");
-  line.prepend(makeText("span", "代わり:", "stand-in-label"));
-  const changed = Object.hasOwn(base.standIns, id) && base.standIns[id] !== value;
   line.classList.toggle("changed", changed);
+  line.prepend(makeText("span", "代わり:", "stand-in-label"));
   part.append(line);
 }
 
-/** 「まだ確定していない変更 3 件」の欄 */
-function renderPending() {
-  const lines = changeLines();
-  $("asset-pending").hidden = !lines.length;
-  $("asset-pending-count").textContent = `まだ確定していない変更 ${lines.length} 件`;
+/** 変更が残っているあいだの警告 */
+function renderWishes(state) {
+  const lines = changeLines(state);
+  $("asset-pending").hidden = !hasCode() || !lines.length;
+  $("asset-pending-count").textContent = `コードと違うところ ${lines.length} 件`;
   $("asset-pending-list").replaceChildren(...lines.map((text) => makeText("li", text)));
+  if ($("asset-extra") !== document.activeElement) $("asset-extra").value = host.extra.get();
 }
 
 // ---------------- オリジナル素材の削除 ----------------
@@ -306,42 +268,71 @@ async function deleteOwn(a) {
     alert("削除できませんでした。ページを再読み込みして、もう一度試してください");
     return;
   }
-  if (pending) {
-    const used = usedAssets(work.code, lib).all.has(a.id);
-    const without = removeImport(pending, a.id);
-    stage((s) => (used ? { ...s, swaps: without.swaps } : without));
-  }
+  work.wishes = forgetAsset(readWishes(work.wishes), a.id);
+  host.saved();
   renderAssets();
 }
 
-/** 作品のオリジナル素材の ID: コードで使っているものと、取り込んだもの（ファイルを消したものは、使っているときだけ） */
+/** 作品のオリジナル素材の ID: 使っているもの・取り込んだもの・これから取り込むもの（ファイルを消したものは、使っているときだけ） */
 export function ownIdsOf(work) {
   const used = new Set(ownIdsIn(hideAssets(work.code)));
   const imported = Object.keys(readAssets(work.code).standIns);
-  return [...new Set([...used, ...imported])].filter((id) => exists(id, used)).sort();
+  const { imports, swaps } = readWishes(work.wishes);
+  const coming = [...Object.keys(imports).filter((id) => imports[id]), ...Object.values(swaps)];
+  return [...new Set([...used, ...imported, ...coming.filter((id) => OWN_ID_RE.test(id))])]
+    .filter((id) => exists(id, used))
+    .sort();
 }
 
 // ---------------- コードと素材 ----------------
 
+const names = (ids) => ids.map(assetName).join("");
+
 /**
- * コードに出てきたライブラリの素材を、この作品に取り込む（AI が書いたので、番号は上げない）。
- * ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる
+ * 貼り付けたコードの素材を、今の作品に合わせて整える。合った変更は忘れる
+ * @param {string} code 貼り付けたコード
+ * @param {string | null} before 前のコード（「前のバージョンに戻して作る」なら戻る版。新しい作品なら null）
+ * @param {string[]} notices 知らせることがあれば足す
+ * @returns {Promise<{ code: string, wishes: ReturnType<typeof readWishes> }>}
  */
-export async function syncAssetsFromCode(code) {
+export async function takePastedAssets(code, before, notices) {
+  await libraryReady();
+  const written = assetsInCode(code, lib);
+  if (before === null) {
+    const assets = { imports: written.library, standIns: written.standIns };
+    return { code: setAssets(code, assets), wishes: readWishes() };
+  }
+  const { assets, wishes, restored, kept, changed, added } = takeCode(
+    written,
+    stateOf(before),
+    readWishes(host.work().wishes),
+    nullImagesIn(code),
+  );
+  if (restored.length)
+    notices.push(`コードから抜けていた取り込みを補いました（${names(restored)}）`);
+  if (kept.length)
+    notices.push(`画像の代わりに null は使えないので、前の代わりにしました（${names(kept)}）`);
+  for (const { id, from, to } of changed)
+    notices.push(
+      `${assetName(id)}の代わりが、${standInOf(id, from).text}から${standInOf(id, to).text}に変わりました`,
+    );
+  const left = countWishes(wishes);
+  if (left)
+    notices.push(
+      `頼んだ素材の変更が、まだ ${left} 件コードに入っていません（素材エディタで見られます）`,
+    );
+  if (added.length) {
+    const rest = added.length > 3 ? `ほか ${added.length - 3} 個` : "";
+    toast(`コードで使われている素材を取り込みました: ${names(added.slice(0, 3))}${rest}`);
+  }
+  return { code: setAssets(code, assets), wishes };
+}
+
+/** ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる */
+export async function warnUnknownAssets(code) {
   await libraryReady();
   if (lib.failed) return;
-  const work = host.work();
-  const have = new Set(work.library);
-  const { library, own } = usedAssets(code, lib);
-  const added = library.filter((id) => !have.has(id));
-  if (added.length) {
-    work.library = [...have, ...added];
-    host.saved();
-    const names = added.slice(0, 3).map(assetName).join("");
-    const rest = added.length > 3 ? `ほか ${added.length - 3} 個` : "";
-    toast(`コードで使われている素材を取り込みました: ${names}${rest}`);
-  }
-  renderAssets();
+  const { own } = usedAssets(code, lib);
   const unknown = [...unknownLibraryIdsIn(code, lib), ...own.filter((id) => !ownById(id))];
   if (unknown.length) {
     toast(
@@ -352,11 +343,11 @@ export async function syncAssetsFromCode(code) {
   }
 }
 
-/** ゲーム画面に渡す素材: 取り込んだライブラリの素材と、コードに出てくるライブラリ・オリジナルの素材 */
+/** ゲーム画面に渡す素材: コードに出てくるライブラリ・オリジナルの素材（代わりも入れる） */
 export async function playAssets(code) {
   await libraryReady();
   const assets = {};
-  for (const id of new Set([...host.work().library, ...libraryIdsIn(code, lib)])) {
+  for (const id of libraryIdsIn(hideImports(code), lib)) {
     const url = await libDataUrl(id);
     if (url) assets[id] = url;
   }
@@ -367,16 +358,10 @@ export async function playAssets(code) {
   return assets;
 }
 
-/** 頼んだのに、貼り付けたコードに入っていない入れ替え */
-export function undoneSwapNames(code) {
-  return undoneSwaps(host.work().swaps, code, lib).map(
-    (s) => `${assetName(s.from)}→${assetName(s.to)}`,
-  );
-}
-
 /** 提出の前の確認に出す、オリジナル素材の項目。代わりが使えないものと、初期値のままのものを知らせる */
 export function assetChecks() {
   const { code } = host.work();
+  if (!hasCode()) return [];
   const { standIns } = readAssets(code);
   const items = [];
   let covered = 0;
@@ -394,6 +379,12 @@ export function assetChecks() {
       text: `オリジナル素材${assetName(id)}は、${why}ので、提出した作品では${after}（素材エディタで選べます）`,
     });
   }
+  const lines = changeLines();
+  if (lines.length)
+    items.push({
+      state: "warn",
+      text: `まだコードに入っていない素材の変更があります（${lines.join("、")}）。このまま提出すると、今のコードのとおりになります`,
+    });
   if (covered) {
     items.unshift({
       state: "ok",
@@ -405,64 +396,39 @@ export function assetChecks() {
 
 // ---------------- AI に送る文章 ----------------
 
-/** 取り込んだ素材の一覧（なければ ""） */
-export const importedAssetsText = () => importedText(importsOf(confirmed()));
+/** 今のコードに取り込んである素材の一覧（なければ ""） */
+export const importedAssetsText = () => importedText(importsOf(current().base));
 
-const named = (id) => ({ id, name: promptName(id) });
+/** これから取り込むものも入れた、取り込んだ素材の名前 */
+export const importedNames = () => importsOf(current().now).map(assetName);
 
-/** 確定したのに、まだコードに入っていない入れ替え（なければ ""） */
-export function pendingSwapsText() {
-  return swapsText(
-    host.work().swaps.map((s) => ({ from: named(s.from), to: named(s.to), where: s.where })),
+/** 素材の理想の状態を伝える材料（一覧・imports と standIns・入れ替え） */
+export function wishedAssets() {
+  const { wishes, now } = current();
+  const named = (id) => ({ id, name: promptName(id) });
+  return {
+    assetsText: importedText(importsOf(now)),
+    assets: {
+      imports: now.library,
+      standIns: now.standIns,
+      fixed: Object.keys(wishes.standIns).filter((id) => now.standIns[id] === defaultStandIn(id)),
+    },
+    swapsText: swapsText(
+      Object.entries(wishes.swaps).map(([from, to]) => ({ from: named(from), to: named(to) })),
+    ),
+  };
+}
+
+function copySync() {
+  const { assets, ...texts } = wishedAssets();
+  const wish = host.extra.get();
+  copyText(buildAssetSyncPrompt(assets, { ...texts, wish }), "prompt").then(() =>
+    toast("コピーしました。AI に送り、出てきたコードを貼り付けてください", 6000),
   );
-}
-
-/** AI がまだ知らない、取り込みの変更 */
-function untoldText() {
-  const known = host.work().knownAssets;
-  if (!known) return "";
-  const now = importsOf(confirmed());
-  return assetChangesText({
-    added: now.filter((id) => !known.includes(id)).map(named),
-    removed: known.filter((id) => !now.includes(id)).map(named),
-  });
-}
-
-function assetSyncText({ blocked = false } = {}) {
-  return buildAssetSyncPrompt(readAssets(host.work().code), {
-    assetsText: importedAssetsText(),
-    changesText: untoldText(),
-    swapsText: pendingSwapsText(),
-    blocked,
-  });
-}
-
-export function copyAssetSync({ blocked = false } = {}) {
-  copyText(assetSyncText({ blocked }), "prompt");
-  assetsTold();
-}
-
-export function assetsUntold() {
-  const work = host.work();
-  return hasCode() && work.assetTold !== readAssets(work.code).ver;
-}
-
-/** 今の割り当てを AI に送った（送る文章に入れた） */
-export function assetsTold() {
-  const work = host.work();
-  work.assetTold = readAssets(work.code).ver;
-  work.knownAssets = null;
-  host.saved();
-  host.rendered();
+  host.extra.copied(wish);
 }
 
 // ---------------- 起動 ----------------
-
-/** 作品を開いたとき。ためていた変更は捨てる */
-export function resetAssets() {
-  pending = null;
-  renderAssets();
-}
 
 export function openImport() {
   openPicker("import");
@@ -472,23 +438,15 @@ export function openImport() {
 export function initAssets(app) {
   host = app;
   initPicker({
-    isImported: (id) => isImported(withSwaps(state()), id),
+    isImported: (id) => isImported(current().now, id),
     onImport: importAsset,
-    onSwap: (from, to, where, old) => {
-      stage((s) => addSwap({ ...s, swaps: s.swaps.filter((o) => o !== old) }, { from, to, where }));
-    },
-    onStandIn: (id, value) => {
-      stage((s) => ({ ...s, standIns: { ...s.standIns, [id]: value } }));
-    },
+    onSwap: (from, to) => change((w) => wishSwap(w, from, to)),
+    onStandIn: (id, value) => change((w) => wishStandIn(w, id, value)),
     onDelete: deleteOwn,
     onEdit: renderAssets,
   });
   $("open-picker").addEventListener("click", openImport);
-  $("asset-commit").addEventListener("click", commitAssets);
-  $("asset-discard").addEventListener("click", discardAssets);
-  $("asset-notice-sent").addEventListener("click", assetsTold);
-  $("asset-notice-copy").addEventListener("click", () => copyAssetSync());
-  window.addEventListener("beforeunload", (e) => {
-    if (pending) e.preventDefault();
-  });
+  $("asset-copy").addEventListener("click", copySync);
+  $("asset-extra").addEventListener("input", (e) => host.extra.set(e.target.value));
+  $("asset-discard").addEventListener("click", () => change(() => readWishes()));
 }

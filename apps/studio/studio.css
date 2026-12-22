@@ -1355,11 +1355,6 @@ button.quiet {
   font-size: 13px;
   color: var(--accent);
 }
-.asset-wait {
-  padding: 0 8px 6px;
-  font-size: 13px;
-  color: var(--quiet);
-}
 /* 提出した作品での代わり */
 .stand-in {
   margin-top: 6px;
@@ -1390,10 +1385,14 @@ button.quiet {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid #f59e0b;
   border-radius: 8px;
-  background: #eef4ff;
+  background: #fffbeb;
   padding: 10px;
+  font-size: 13px;
+}
+.asset-pending p {
+  margin: 0;
 }
 .asset-pending[hidden] {
   display: none;

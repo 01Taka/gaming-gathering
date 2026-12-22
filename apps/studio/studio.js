@@ -10,20 +10,15 @@ import {
   extOf,
   formatSize,
   GAME_ID_RE,
-  hideAssets,
   hideMeta,
   linesAround,
   LIMITS,
   newGameId,
   parseNotes,
   parseRequest,
-  mergeStandIns,
-  nullImagesIn,
   parseSetup,
-  readAssets,
   readMeta,
   sanitizeSlug,
-  setAssets,
   setMetaFields,
   titleColors,
   workFolderName,
@@ -72,31 +67,21 @@ import {
   waitResult,
   WORK_KEY_RE,
 } from "./submit.js";
-import { ownIdsIn } from "./library.js";
 import { absorbAssets } from "./own-assets.js";
-import {
-  assetName,
-  catalogText,
-  loadLibrary,
-  ownAssets,
-  ownById,
-  refreshOwnAssets,
-} from "./asset-store.js";
+import { readWishes } from "./asset-work.js";
+import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
 import {
   assetChecks,
-  assetsTold,
-  assetsUntold,
-  copyAssetSync,
+  hasWishes,
   importedAssetsText,
+  importedNames,
   initAssets,
-  leaveAssets,
   ownIdsOf,
-  pendingSwapsText,
   playAssets,
   renderAssets,
-  resetAssets,
-  syncAssetsFromCode,
-  undoneSwapNames,
+  takePastedAssets,
+  warnUnknownAssets,
+  wishedAssets,
 } from "./asset-editor.js";
 import {
   $,
@@ -115,10 +100,7 @@ const site = window.GG_SITE || { repo: "", samples: [], games: [] };
 let draft = {
   key: "",
   code: "",
-  assetTold: 1, // AI に伝わっている、素材の割り当ての番号（コードの assetVer と違えば、まだ伝わっていない）
-  swaps: [], // 確定した素材の入れ替えのうち、まだコードに入っていないもの { from, to, where }
-  knownAssets: null, // 確定した変更を AI に送っていないあいだ、AI が知っている取り込みの一覧（送ってあれば null）
-  library: [], // 取り込んだライブラリ素材の ID
+  wishes: readWishes(), // 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.js）
   gameId: "", // コードに id がないときだけ使う作品ID
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
@@ -157,23 +139,12 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, library, gameId, requests, purpose, prompts } = draft;
-    const {
-      submitKey,
-      submittedAs,
-      lastSubmit,
-      basedOn,
-      copyOf,
-      toldBoth,
-      assetTold,
-      swaps,
-      knownAssets,
-    } = draft;
+    const { key, code, gameId, requests, purpose, prompts } = draft;
+    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, wishes } = draft;
     if (!key) return;
     await saveProject({
       key,
       code,
-      library,
       gameId,
       requests,
       purpose,
@@ -182,9 +153,7 @@ async function saveNow() {
       submittedAs,
       lastSubmit,
       toldBoth,
-      assetTold,
-      swaps,
-      knownAssets,
+      wishes,
       basedOn,
       ...(copyOf ? { copyOf } : {}),
     });
@@ -797,9 +766,9 @@ async function rememberVersion() {
   }
 }
 
-/** 作品ID・名前・説明・色・素材の割り当てなど、画面で変えられる項目だけが違う（中身は同じ版） */
+/** 作品ID・名前・説明・色など、画面で変えられる項目だけが違う（中身は同じ版） */
 function sameExceptNames(a, b) {
-  const blank = (code) => hideMeta(setMetaFields(hideAssets(code), { gameId: "" }));
+  const blank = (code) => hideMeta(setMetaFields(code, { gameId: "" }));
   return blank(a) === blank(b);
 }
 
@@ -840,8 +809,12 @@ function setPromptValue(id, key, value) {
   updatePromptPreview();
 }
 
+/** 素材エディタの「ついでに頼みたいこと」を、開発エディタのフォームと同じように覚えておく名前 */
+const SYNC_FORM = "sync";
+
 /** 状況の入力欄のうち、クリアで消すもの（チェックボックスは書いた文章ではなく設定なので残す） */
 function clearableFields(id) {
+  if (id === SYNC_FORM) return [{ key: "wish" }];
   return purposeById(id).fields.filter((f) => f.type !== "check");
 }
 
@@ -1046,9 +1019,8 @@ function promptResult() {
   return buildPrompt(purpose.id, {
     values,
     guide: personalGuide(),
-    assetsText: importedAssetsText(),
-    assets: readAssets(draft.code),
-    swapsText: pendingSwapsText(),
+    // 素材の話をする依頼だけは、まだコードに入っていない変更も合わせて伝える
+    ...(purpose.id === "assets" ? wishedAssets() : { assetsText: importedAssetsText() }),
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
@@ -1057,13 +1029,7 @@ function promptResult() {
     history: [...historyItems].reverse(),
     requests: draft.requests ?? [],
     engineVersion: site.engineVersion || "",
-    // 素材の割り当ては前の版に戻すが、番号は今のものにする（古い番号のままだと、貼り付けのときに止まる）
-    revertTo: revert
-      ? {
-          ver: revert.ver,
-          code: setAssets(revert.code, { ver: readAssets(draft.code).ver }),
-        }
-      : undefined,
+    revertTo: revert ? { ver: revert.ver, code: revert.code } : undefined,
   });
 }
 
@@ -1108,19 +1074,15 @@ function updatePromptPreview() {
   $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
 }
 
-/** 依頼文に、今の割り当て（assetVer と standIns）が入る状況 */
-const TELLS_ASSETS = ["assets", "unstable", "revert", "newai"];
-
-/** 確定した素材の変更を AI に送ったか確かめるお知らせ。割り当ての入らない文章を送ろうとしているときに出す */
+/** 素材の変更がまだコードに入っていないことのお知らせ。変更を伝える「素材に関する依頼」では出さない */
 function renderAssetNotice() {
-  const included = $("error-box").hidden && TELLS_ASSETS.includes(currentPurpose().id);
-  $("asset-notice").hidden = !assetsUntold() || included;
+  const told = $("error-box").hidden && currentPurpose().id === "assets";
+  $("asset-notice").hidden = told || !hasWishes();
 }
 
 /** 「素材に関する依頼」に、頼むときに使える素材の名前を出す */
 function renderImportedNames() {
-  const own = ownIdsOf(draft).filter(ownById);
-  const names = [...draft.library, ...own].map(assetName);
+  const names = importedNames();
   $("imported-names").textContent = names.length
     ? `取り込んだ素材: ${names.join("")}`
     : "取り込んだ素材はまだありません。";
@@ -1144,7 +1106,6 @@ function copyPrompt() {
   copyText(text, "prompt");
   const { id } = currentPurpose();
   setLastCopied({ id, key: draft.key, values: { ...promptValues(id) } });
-  if (TELLS_ASSETS.includes(id)) assetsTold();
 }
 
 // ---------------- 作品一覧 ----------------
@@ -1213,7 +1174,6 @@ function renderProjects() {
     openBtn.textContent = current ? "編集中" : "開く";
     if (!current) openBtn.classList.add("primary");
     const open = async () => {
-      if (!current && (await leaveAssets()) === "stay") return;
       if (!current) await openProject(p);
       showTab("prompt");
     };
@@ -1245,10 +1205,7 @@ async function openProject(p) {
   draft = {
     key: p.key,
     code: p.code ?? "",
-    assetTold: p.assetTold ?? readAssets(p.code ?? "").ver,
-    swaps: p.swaps ?? [],
-    knownAssets: p.knownAssets ?? null,
-    library: p.library ?? [],
+    wishes: readWishes(p.wishes),
     gameId: p.gameId ?? "",
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
@@ -1285,7 +1242,7 @@ async function openProject(p) {
   thumbUndo = null;
   syncGameIdField();
   updateGutter();
-  resetAssets();
+  renderAssets();
   refreshHistory();
   renderProjects();
   renderPrompt();
@@ -1302,14 +1259,8 @@ async function startNewDraft() {
   await openProject({ key: "", purpose: "new" });
 }
 
-async function createProject({
-  code = "",
-  library = [],
-  gameId = "",
-  submitKey = "",
-  submittedAs = null,
-} = {}) {
-  const p = { key: newProjectKey(), code, library, submitKey, submittedAs };
+async function createProject({ code = "", gameId = "", submitKey = "", submittedAs = null } = {}) {
+  const p = { key: newProjectKey(), code, submitKey, submittedAs };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
   projects = await listProjects();
@@ -1345,12 +1296,6 @@ async function removeProject(p) {
  * @returns {Promise<boolean>} コードを入れたら true（そのあと実行する）
  */
 async function placePastedCode(code, setup) {
-  // 素材の割り当てを決まった場所と形にそろえる（書いていなければ、手で変える前の番号になる）
-  const nullImages = nullImagesIn(code);
-  const written = readAssets(code).standIns;
-  code = setAssets(code, {
-    standIns: mergeStandIns(written, written, ownIdsIn(hideAssets(code))).standIns,
-  });
   const pasted = readMeta(code);
   const hasWork = Boolean(draft.key && draft.code.trim());
   // 今の作品の ID。まだ作品がないときは「新しく作る」の依頼文で渡した ID
@@ -1372,7 +1317,8 @@ async function placePastedCode(code, setup) {
       }
       if (choice === "new") {
         const id = hasWork ? uniqueGameId() : curId;
-        const fixed = fillMeta(code, { id, setup, prev: readMeta(""), ver: 1 });
+        const { code: placed } = await takePastedAssets(code, null, []);
+        const fixed = fillMeta(placed, { id, setup, prev: readMeta(""), ver: 1 });
         if (hasWork) await createProject({ code: fixed, gameId: id });
         else putCode(fixed, id, { ver: 1, prev: null });
         usePendingId(id);
@@ -1382,9 +1328,10 @@ async function placePastedCode(code, setup) {
     }
   }
 
-  if (hasWork && !(await checkAssetVer(code))) return false;
   const notices = [];
-  if (hasWork) code = keepImports(code, { written, nullImages }, notices);
+  const before = hasWork ? (revertTarget() ?? draft).code : null;
+  const taken = await takePastedAssets(code, before, notices);
+  code = taken.code;
 
   const prevMeta = readMeta(draft.code);
   const ver = hasWork ? (sameAsNow(code) ? prevMeta.ver : nextVer()) : 1;
@@ -1398,58 +1345,10 @@ async function placePastedCode(code, setup) {
     ver,
     notices,
   });
+  draft.wishes = taken.wishes;
   putCode(fixed, curId, ver === prevMeta.ver && hasWork ? draft.basedOn : { ver, prev: base });
   if (!hasWork) usePendingId(curId);
   return true;
-}
-
-/**
- * 素材の割り当ての番号（assetVer）が今のコードと同じか確かめる。
- * 違えば、手で変えたことが AI に伝わっていない。コードの中の素材ID も古いので、全体を入れずに AI に直してもらう
- */
-async function checkAssetVer(code) {
-  if (readAssets(code).ver === readAssets(draft.code).ver) return true;
-  const answer = await ask(
-    "素材の割り当てを変えたことが、AI に伝わっていません。このコードは古い割り当てで作られているので、貼り付けを止めました（今の作品は変わっていません）。\n\n下のボタンで文章をコピーして AI に送り、出てきたコードを貼り付けてください。",
-    [
-      { value: "copy", label: "AIに伝える文章をコピー", primary: true },
-      { value: "cancel", label: "閉じる" },
-    ],
-  );
-  if (answer === "copy") copyAssetSync({ blocked: true });
-  return false;
-}
-
-/**
- * 貼り付けたコードの standIns を、今の取り込みに合わせる。
- * 補ったことと、AI がやり残したことは notices に足す
- * @param {{ written: Record<string, string | null>, nullImages: string[] }} ai
- *   written: AI が書いたとおりの standIns / nullImages: 代わりを null と書いた画像（null は音だけ。前の代わりのままにする）
- */
-function keepImports(code, { written, nullImages }, notices) {
-  const pasted = readAssets(code).standIns;
-  let now = readAssets(draft.code).standIns;
-  // 「前のバージョンに戻して作る」のコードなら、取り込みもその版に戻す（取り込みが今と同じなら、もう戻したあと）
-  const back = currentPurpose().id === "revert" ? revertTarget() : undefined;
-  const keys = (o) => Object.keys(o).sort().join();
-  const reverting = Boolean(back) && keys(pasted) !== keys(now);
-  if (reverting) now = readAssets(back.code).standIns;
-  const used = ownIdsIn(hideAssets(code));
-  const { standIns, restored } = mergeStandIns(written, now, used);
-  if (restored.length)
-    notices.push(`コードから抜けていた取り込みを補いました（${restored.map(assetName).join("")}）`);
-  const kept = nullImages.filter((id) => Object.hasOwn(standIns, id));
-  for (const id of kept) standIns[id] = now[id] ?? standIns[id];
-  if (kept.length)
-    notices.push(
-      `画像の代わりに null は使えないので、前の代わりか初期値にしました（${kept.map(assetName).join("")}）`,
-    );
-  const undone = reverting ? [] : undoneSwapNames(code);
-  if (undone.length)
-    notices.push(
-      `頼んだ入れ替えがコードに入っていません（${undone.join("、")}）。もう一度 AI に頼んでください`,
-    );
-  return setAssets(code, { standIns });
 }
 
 /** 作品ID が違うときに聞く（ほかの作品を開く・新しい作品・今の作品に取り込む・キャンセル） */
@@ -1475,19 +1374,16 @@ function sameAsNow(code) {
   return sameExceptNames(code, draft.code);
 }
 
-/** 「前のバージョンに戻して作る」で選んである版 */
+/** 最後にコピーした文章が「前のバージョンに戻して作る」なら、戻る版（貼り付けたコードは、その答え） */
 function revertTarget() {
-  const seq = promptValues("revert").ver;
+  if (lastCopied?.id !== "revert" || lastCopied.key !== draft.key) return undefined;
+  const seq = lastCopied.values.ver;
   return historyItems.find((h) => String(h.seq) === seq);
 }
 
 /** 今回のコードの元にした版: 「前のバージョンに戻して作る」ならその版、ほかは今の最新 */
 function pasteBase() {
-  if (currentPurpose().id === "revert") {
-    const to = revertTarget();
-    if (to) return to.ver;
-  }
-  return readMeta(draft.code).ver;
+  return (revertTarget() ?? readMeta(draft.code)).ver;
 }
 
 /** AI が名前を書かなかったときの、仮の名前（title がないとエンジンが動かない） */
@@ -1528,12 +1424,6 @@ function fillMeta(code, { id, setup, prev, ver, notices = [] }) {
 /** コードを作品に入れる（作品がまだなければ、ここで作品ができる） */
 function putCode(code, id, basedOn) {
   draft.gameId = id;
-  // AI が書いた新しいコードなので、AI は今の割り当てを知っている（今のコードの貼り直しでは分からない）
-  if (!sameAsNow(code)) {
-    draft.assetTold = readAssets(code).ver;
-    draft.swaps = [];
-    draft.knownAssets = null;
-  }
   draft.basedOn = basedOn;
   setCode(code);
   syncGameIdField();
@@ -1572,7 +1462,8 @@ function runGame() {
   hideRequest();
   if (!old) {
     rememberVersion();
-    syncAssetsFromCode(code);
+    renderAssets();
+    warnUnknownAssets(code);
   }
   runState.code = code;
   stopGame();
@@ -2149,8 +2040,6 @@ function packageFiles(work, { forSubmit = false } = {}) {
     title: meta.title,
     author: draft.memberId,
     id: work.gameId,
-    // 取り込んだライブラリ素材の ID
-    library: work.library ?? [],
   };
   if (!forSubmit) {
     // オリジナル素材の名前・ジャンル・フォルダ（ファイルそのものは assets/ に入る）
@@ -2762,7 +2651,6 @@ async function importZip(file) {
     });
   }
   let gameId = "";
-  let library = [];
   let submitKey = "";
   let submittedAs = null;
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
@@ -2780,8 +2668,6 @@ async function importZip(file) {
         if (m && GENRES[m.genre]?.kind === ASSET_TYPES[a.ext]?.kind) a.genre = m.genre;
         if (m && typeof m.folder === "string") a.folder = m.folder;
       }
-      if (Array.isArray(meta.library))
-        library = meta.library.filter((id) => typeof id === "string").slice(0, 200);
       const as = meta.submittedAs;
       if (
         WORK_KEY_RE.test(meta.submitKey ?? "") &&
@@ -2800,7 +2686,7 @@ async function importZip(file) {
   await refreshOwnAssets();
   for (const a of absorbAssets(assets, ownAssets)) await saveOwnAsset(a);
   await refreshOwnAssets();
-  await createProject({ code: result.code, library, gameId, submitKey, submittedAs });
+  await createProject({ code: result.code, gameId, submitKey, submittedAs });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
@@ -2813,13 +2699,14 @@ async function init() {
   initAssets({
     work: () => draft,
     works: () => projects,
-    applyCode,
     saved: scheduleSave,
-    committed: () => {
-      runState.changedSinceRun = true;
-      // 次に貼るのは、この変更への答え。前に選んだ「戻る版」の答えとは扱わない
-      promptValues("revert").ver = "";
-      scheduleSave();
+    extra: {
+      get: () => promptValues(SYNC_FORM).wish ?? "",
+      set: (text) => {
+        promptValues(SYNC_FORM).wish = text;
+        savePromptValues(SYNC_FORM);
+      },
+      copied: (wish) => setLastCopied({ id: SYNC_FORM, key: draft.key, values: { wish } }),
     },
     rendered: () => {
       renderImportedNames();
@@ -2829,10 +2716,7 @@ async function init() {
   loadLibrary().then(renderAssets);
   initStudentDialog();
   for (const btn of document.querySelectorAll("[data-tab]")) {
-    btn.addEventListener("click", async () => {
-      const leaving = btn.dataset.tab !== "library" && !$("tab-library").hidden;
-      if (!leaving || (await leaveAssets()) !== "stay") showTab(btn.dataset.tab);
-    });
+    btn.addEventListener("click", () => showTab(btn.dataset.tab));
   }
   for (const btn of document.querySelectorAll("[data-view]")) {
     btn.addEventListener("click", () => {
@@ -2899,8 +2783,6 @@ async function init() {
     if (await handlePasted(text)) runGame();
   };
   $("paste-run").addEventListener("click", async () => {
-    // 確定すると AI への文章がクリップボードに入るので、貼り付けはやめる（先に AI に送ってもらう）
-    if ((await leaveAssets()) !== "left") return;
     let text = "";
     try {
       text = await navigator.clipboard.readText();
@@ -3042,6 +2924,7 @@ async function init() {
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
   $("backup-all").addEventListener("click", backupAll);
+  $("asset-notice-open").addEventListener("click", () => showTab("library"));
   $("remind-backup").addEventListener("click", backupAll);
   $("remind-later").addEventListener("click", async () => {
     await setSetting("backupLater", Date.now()).catch(() => {});
@@ -3055,7 +2938,6 @@ async function init() {
     if (file) importZip(file);
   });
   $("new-project").addEventListener("click", async () => {
-    if ((await leaveAssets()) === "stay") return;
     if (draft.key) await startNewDraft();
     showTab("prompt");
     toast(
