@@ -118,9 +118,37 @@ export function builtinSeIn(code) {
 
 /**
  * オリジナル素材の ID（se-mine-k7q2xm など）。登録したときに決まり、どの作品でも同じ。
- * 提出した作品ではファイルがないので、standIns の代わりの素材になる。それもなければ、音は鳴らず画像は透明（エンジンがそう扱う）
+ * 提出した作品ではファイルがないので、standIns の代わりの素材になる。決めていなければ、音は鳴らず、背景は白、アイコンは黒い四角（エンジンがそう扱う）
  */
 export const OWN_ID_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
+
+/** 代わりを決めていないオリジナル素材の色（エンジンの scene.ts と同じ） */
+export const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
+
+const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
+
+/** 素材ID のジャンル（se-coin → se） */
+export function genreOfId(id) {
+  return Object.hasOwn(BUILTIN_SE, id) ? "se" : id.slice(0, id.indexOf("-"));
+}
+
+/**
+ * オリジナル素材の代わりに書いた値の種類。使えない値なら ""
+ * @param {string} genre オリジナル素材のジャンル
+ * @param {string | null} value
+ * @param {(id: string) => { genre: string } | undefined} find ライブラリの素材をさがす関数
+ * @returns {"library" | "builtin" | "color" | "emoji" | ""}
+ */
+export function standInKind(genre, value, find) {
+  if (!value) return "";
+  if (genre === "se" && Object.hasOwn(BUILTIN_SE, value)) return "builtin";
+  if (find(value)?.genre === genre) return "library";
+  if (GENRES[genre].kind !== "image") return "";
+  if (COLOR_RE.test(value)) return "color";
+  // 長い文章は絵文字として扱わない（1文字でも、組み合わせの絵文字は長くなる）
+  return genre === "icon" && value.length <= 16 && EMOJI_RE.test(value) ? "emoji" : "";
+}
 
 /** コードの中の文字列に出てくるオリジナル素材の ID */
 export function ownIdsIn(code) {

@@ -57,15 +57,7 @@ import { parse } from "./acorn.js";
 import { guardLoops, loopMessage } from "./loop-guard.js";
 import { makeSmallZip, makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
-import {
-  buildAssetSyncPrompt,
-  buildPrompt,
-  assetJobsText,
-  buildThumbPrompt,
-  PURPOSES,
-  purposeById,
-  visibleFields,
-} from "./prompts.js";
+import { buildPrompt, buildThumbPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
   codeHash,
   isMerged,
@@ -79,31 +71,52 @@ import {
   waitResult,
   WORK_KEY_RE,
 } from "./submit.js";
+import { ownIdsIn } from "./library.js";
+import { absorbAssets } from "./own-assets.js";
 import {
-  BUILTIN_SE,
-  builtinSeIn,
-  cellRect,
-  detectGrid,
-  GENRES,
-  gridSize,
-  libraryIdsIn,
-  OWN_ID_RE,
-  ownIdsIn,
-  unknownLibraryIdsIn,
-  compactAssetLines,
-  sortLibrary,
-} from "./library.js";
-import { absorbAssets, foldersOf, LABEL_MAX, newOwnId, uniqueLabel } from "./own-assets.js";
+  assetName,
+  catalogText,
+  loadLibrary,
+  ownAssets,
+  ownById,
+  refreshOwnAssets,
+} from "./asset-store.js";
+import {
+  assetChecks,
+  assetsTold,
+  assetsUntold,
+  copyAssetSync,
+  importedAssetsText,
+  initAssets,
+  leaveAssets,
+  ownIdsOf,
+  pendingSwapsText,
+  playAssets,
+  renderAssets,
+  resetAssets,
+  syncAssetsFromCode,
+  undoneSwapNames,
+} from "./asset-editor.js";
+import {
+  $,
+  ask,
+  bytesToDataUrl,
+  copiedByStudio,
+  copyText,
+  dataUrlToBytes,
+  download,
+  toast,
+} from "./ui.js";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
-const $ = (id) => document.getElementById(id);
 
 /** 今開いている作品。ブラウザに自動保存される（学籍番号だけは全作品共通の設定） */
 let draft = {
   key: "",
   code: "",
   assetTold: 1, // AI に伝わっている、素材の割り当ての番号（コードの assetVer と違えば、まだ伝わっていない）
-  assetJobs: [], // 確定した素材の変更のうち、AI にやってほしいこと。コードを貼り付けたら空にする { from?, to, where }
+  swaps: [], // 確定した素材の入れ替えのうち、まだコードに入っていないもの { from, to, where }
+  knownAssets: null, // 確定した変更を AI に送っていないあいだ、AI が知っている取り込みの一覧（送ってあれば null）
   library: [], // 取り込んだライブラリ素材の ID
   gameId: "", // コードに id がないときだけ使う作品ID
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
@@ -135,76 +148,6 @@ const runState = {
   snapshotFor: "", // 画面の状態をどこに使うか（"bug" なら「ゲームがバグった」の欄に入れる）
 };
 
-// ---------------- 共通 ----------------
-
-/**
- * 画面の下に出す短いお知らせ。溜まらないように、ふつうのお知らせと注意（warn）を1つずつだけ出す
- * （新しいものが出たら、前のものは消す）。注意は、ふつうのお知らせでは消えない。押すとすぐ消える
- */
-function toast(text, ms = 2600, { warn = false } = {}) {
-  let box = document.querySelector(".toasts");
-  if (!box) {
-    box = document.createElement("div");
-    box.className = "toasts";
-    document.body.append(box);
-  }
-  box.querySelector(warn ? ".toast.warn" : ".toast:not(.warn)")?.remove();
-  const el = document.createElement("div");
-  el.className = warn ? "toast warn" : "toast";
-  el.textContent = text;
-  el.title = "押すと消えます";
-  el.addEventListener("click", () => el.remove());
-  box.append(el);
-  setTimeout(() => el.remove(), ms);
-}
-
-/** 制作ページでコピーした文章（「貼り付けて実行」で取り違えに気づくため） */
-const copiedByStudio = [];
-
-async function copyText(text, kind = "other") {
-  copiedByStudio.unshift({ text: text.trim(), kind });
-  copiedByStudio.length = Math.min(copiedByStudio.length, 20);
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    document.body.append(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
-  toast("コピーしました");
-}
-
-function download(name, bytes, type) {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
-function dataUrlToBytes(dataUrl) {
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function bytesToDataUrl(bytes, mime) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(new Blob([bytes], { type: mime }));
-  });
-}
-
 // ---------------- 保存 ----------------
 
 let saveTimer = 0;
@@ -214,8 +157,17 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, library, gameId, requests, purpose, prompts } = draft;
-    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, assetTold, assetJobs } =
-      draft;
+    const {
+      submitKey,
+      submittedAs,
+      lastSubmit,
+      basedOn,
+      copyOf,
+      toldBoth,
+      assetTold,
+      swaps,
+      knownAssets,
+    } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -230,7 +182,8 @@ async function saveNow() {
       lastSubmit,
       toldBoth,
       assetTold,
-      assetJobs,
+      swaps,
+      knownAssets,
       basedOn,
       ...(copyOf ? { copyOf } : {}),
     });
@@ -269,12 +222,12 @@ function showTab(name) {
   }
   if (name === "prompt") renderPrompt();
   if (name === "library") {
-    renderLibrary();
+    renderAssets();
     // ほかのタブで足した素材も出す
     refreshOwnAssets()
-      .then(renderLibrary)
+      .then(renderAssets)
       .catch(() => {});
-  } else stopAutoplay();
+  }
 }
 
 /** 右側の表示（ゲーム｜コード｜メッセージ｜サムネイル）を切り替える */
@@ -1092,9 +1045,9 @@ function promptResult() {
   return buildPrompt(purpose.id, {
     values,
     guide: personalGuide(),
-    assetsText: assetNamesText(),
+    assetsText: importedAssetsText(),
     assets: readAssets(draft.code),
-    jobsText: jobsText(),
+    swapsText: pendingSwapsText(),
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
@@ -1152,6 +1105,24 @@ function updatePromptPreview() {
       ? `約 ${len.toLocaleString()} 文字（長いので、貼れないときは部員に相談してください）`
       : `約 ${len.toLocaleString()} 文字`;
   $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
+}
+
+/** 依頼文に、今の割り当て（assetVer と standIns）が入る状況 */
+const TELLS_ASSETS = ["assets", "unstable", "revert", "newai"];
+
+/** 確定した素材の変更を AI に送ったか確かめるお知らせ。割り当ての入らない文章を送ろうとしているときに出す */
+function renderAssetNotice() {
+  const included = $("error-box").hidden && TELLS_ASSETS.includes(currentPurpose().id);
+  $("asset-notice").hidden = !assetsUntold() || included;
+}
+
+/** 「素材に関する依頼」に、頼むときに使える素材の名前を出す */
+function renderImportedNames() {
+  const own = ownIdsOf(draft).filter(ownById);
+  const names = [...draft.library, ...own].map(assetName);
+  $("imported-names").textContent = names.length
+    ? `取り込んだ素材: ${names.join("")}`
+    : "取り込んだ素材はまだありません。";
 }
 
 function copyPrompt() {
@@ -1241,7 +1212,7 @@ function renderProjects() {
     openBtn.textContent = current ? "編集中" : "開く";
     if (!current) openBtn.classList.add("primary");
     const open = async () => {
-      if (!current && !(await leaveAssets())) return;
+      if (!current && (await leaveAssets()) === "stay") return;
       if (!current) await openProject(p);
       showTab("prompt");
     };
@@ -1270,12 +1241,12 @@ async function openProject(p) {
   stopGame();
   hideError();
   hideRequest();
-  pending = null;
   draft = {
     key: p.key,
     code: p.code ?? "",
     assetTold: p.assetTold ?? readAssets(p.code ?? "").ver,
-    assetJobs: p.assetJobs ?? [],
+    swaps: p.swaps ?? [],
+    knownAssets: p.knownAssets ?? null,
     library: p.library ?? [],
     gameId: p.gameId ?? "",
     requests: p.requests ?? [],
@@ -1313,7 +1284,7 @@ async function openProject(p) {
   thumbUndo = null;
   syncGameIdField();
   updateGutter();
-  renderLibrary();
+  resetAssets();
   refreshHistory();
   renderProjects();
   renderPrompt();
@@ -1366,29 +1337,6 @@ async function removeProject(p) {
 
 // ---------------- 貼り付けたコードの作品IDが違うとき ----------------
 
-/** ボタンを並べた確認画面を出し、押されたボタンの値を返す */
-function ask(message, choices) {
-  return new Promise((resolve) => {
-    const dialog = $("choice-dialog");
-    $("choice-message").textContent = message;
-    const box = $("choice-buttons");
-    box.textContent = "";
-    for (const c of choices) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = c.label;
-      if (c.primary) btn.className = "primary";
-      btn.addEventListener("click", () => {
-        dialog.close();
-        resolve(c.value);
-      });
-      box.append(btn);
-    }
-    dialog.addEventListener("cancel", () => resolve("cancel"), { once: true });
-    dialog.showModal();
-  });
-}
-
 /**
  * 貼り付けたコードを今の作品に入れてよいか確かめて、入れる。
  * 作品の情報（作品ID・名前・説明・色など）は制作ページが管理して、コードに書き戻す。
@@ -1399,7 +1347,7 @@ async function placePastedCode(code, setup) {
   // 素材の割り当てを決まった場所と形にそろえる（書いていなければ、手で変える前の番号になる）
   const pastedAssets = readAssets(code).standIns;
   code = setAssets(code, {
-    standIns: mergeStandIns(pastedAssets, pastedAssets, usedOwnIds(code)).standIns,
+    standIns: mergeStandIns(pastedAssets, pastedAssets, ownIdsIn(hideAssets(code))).standIns,
   });
   const pasted = readMeta(code);
   const hasWork = Boolean(draft.key && draft.code.trim());
@@ -1482,16 +1430,14 @@ function keepImports(code, notices) {
   const keys = (o) => Object.keys(o).sort().join();
   const reverting = Boolean(back) && keys(pasted) !== keys(now);
   if (reverting) now = readAssets(back.code).standIns;
-  const used = usedOwnIds(code);
+  const used = ownIdsIn(hideAssets(code));
   const { standIns, restored } = mergeStandIns(pasted, now, used);
   if (restored.length)
-    notices.push(
-      `コードから抜けていた取り込みを補いました（${restored.map(plainName).join("、")}）`,
-    );
-  const undone = reverting ? [] : draft.assetJobs.filter((j) => !used.includes(j.to));
+    notices.push(`コードから抜けていた取り込みを補いました（${restored.map(assetName).join("")}）`);
+  const undone = reverting ? [] : undoneSwapNames(code);
   if (undone.length)
     notices.push(
-      `頼んだ素材がコードにありません（${undone.map((j) => plainName(j.to)).join("、")}）。もう一度 AI に頼んでください`,
+      `頼んだ入れ替えがコードに入っていません（${undone.join("、")}）。もう一度 AI に頼んでください`,
     );
   return setAssets(code, { standIns });
 }
@@ -1575,7 +1521,8 @@ function putCode(code, id, basedOn) {
   // AI が書いた新しいコードなので、AI は今の割り当てを知っている（今のコードの貼り直しでは分からない）
   if (!sameAsNow(code)) {
     draft.assetTold = readAssets(code).ver;
-    draft.assetJobs = [];
+    draft.swaps = [];
+    draft.knownAssets = null;
   }
   draft.basedOn = basedOn;
   setCode(code);
@@ -1615,7 +1562,7 @@ function runGame() {
   hideRequest();
   if (!old) {
     rememberVersion();
-    syncLibraryFromCode(code);
+    syncAssetsFromCode(code);
   }
   runState.code = code;
   stopGame();
@@ -1853,1483 +1800,6 @@ function errorTextForAi() {
     "エラーの原因を直して、game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
   );
   return lines.join("\n");
-}
-
-// ---------------- 素材ライブラリ ----------------
-
-/** library/ の素材の一覧（catalog.json）と、おすすめのサイト */
-const lib = { assets: [], byId: new Map(), groups: {}, sites: {}, loaded: false, failed: false };
-/** 素材エディタの表示（ライブラリ / オリジナル素材、ジャンル、さがす文字） */
-const libUi = {
-  mode: "library",
-  genre: "icon",
-  search: "",
-  open: new Set(
-    ["se:random", "bgm:random", "icon:random", "bg:random"].concat(
-      ["se", "bgm", "icon", "bg"].map((g) => `own:${g}:all`),
-    ),
-  ), // 開いている小ジャンルとフォルダ（ジャンル:名前）
-  editing: "", // 「✎」で開いているオリジナル素材の行
-  picks: {}, // ランダムで選んだ素材 { [ジャンル]: ID[] }
-};
-/** ライブラリの素材の data URL（ゲーム画面に渡すため。一度読んだら覚えておく） */
-const libDataUrls = new Map();
-/** ライブラリを読み終わるまで待つため */
-let libReady = Promise.resolve();
-
-async function loadLibrary() {
-  try {
-    const [catalog, sites] = await Promise.all([
-      fetch("../library/catalog.json").then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch("../library/sites.json").then((r) => (r.ok ? r.json() : {})),
-    ]);
-    lib.assets = Array.isArray(catalog.assets) ? catalog.assets : [];
-    lib.groups = catalog.groups && typeof catalog.groups === "object" ? catalog.groups : {};
-    lib.sites = sites && typeof sites === "object" ? sites : {};
-  } catch {
-    lib.failed = true;
-  }
-  lib.byId = new Map(lib.assets.map((a) => [a.id, a]));
-  lib.loaded = true;
-  renderLibrary();
-}
-
-function libUrl(a) {
-  return `../library/${a.file}`;
-}
-
-async function libDataUrl(id) {
-  if (libDataUrls.has(id)) return libDataUrls.get(id);
-  const a = lib.byId.get(id);
-  if (!a) return null;
-  try {
-    const res = await fetch(libUrl(a));
-    if (!res.ok) return null;
-    const url = await bytesToDataUrl(
-      new Uint8Array(await res.arrayBuffer()),
-      res.headers.get("content-type") || ASSET_TYPES[extOf(a.file)]?.mime,
-    );
-    libDataUrls.set(id, url);
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-/** この作品に取り込んだ素材（コードで使われて自動で取り込んだものと、自分で取り込んだもの） */
-function usableLibrary() {
-  const ids = new Set((draft.library ?? []).filter((id) => lib.byId.has(id)));
-  return sortLibrary([...ids].map((id) => lib.byId.get(id)));
-}
-
-/**
- * コードに出てきたライブラリの素材を、この作品に取り込む。
- * ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる
- */
-async function syncLibraryFromCode(code) {
-  await libReady;
-  if (lib.failed) return;
-  const have = new Set(draft.library ?? []);
-  const added = libraryIdsIn(code, lib).filter((id) => !have.has(id));
-  const missing = ownIdsIn(hideAssets(code)).filter((id) => !ownById(id));
-  const unknown = [...unknownLibraryIdsIn(code, lib), ...missing];
-  renderUsable(); // 使われているかどうか（🗑 を出すか）が変わる
-  if (added.length) {
-    draft.library = [...have, ...added];
-    scheduleSave();
-    renderUsable();
-    updatePromptPreview();
-    const names = added.map((id) => lib.byId.get(id).name);
-    const shown =
-      names.slice(0, 3).join("」「") + (names.length > 3 ? `」ほか ${names.length - 3} 個` : "」");
-    toast(`コードで使われている素材を取り込みました:「${shown}`);
-  }
-  if (unknown.length) {
-    toast(
-      `素材一覧にない素材ID があります: ${unknown.join(", ")}。この音や画像は出ません。AI に「素材一覧にある素材IDだけを使って」と伝えてください`,
-      8000,
-      { warn: true },
-    );
-  }
-}
-
-/** ゲーム画面に渡す素材: 使えるライブラリ素材と、コードが使っているライブラリ素材・オリジナル素材 */
-async function playAssets(code) {
-  await libReady;
-  const ids = new Set(usableLibrary().map((a) => a.id));
-  for (const id of libraryIdsIn(code, lib)) ids.add(id);
-  const assets = {};
-  for (const id of ids) {
-    const url = await libDataUrl(id);
-    if (url) assets[id] = url;
-  }
-  for (const id of ownIdsIn(code)) {
-    const a = ownById(id);
-    if (a) assets[id] = a.dataUrl;
-  }
-  return assets;
-}
-
-/** 素材の行の、絵（音なら🔊）のボタン。押すと名前をコピーする */
-function thumbButton(kind, src, name) {
-  const thumb = document.createElement("button");
-  thumb.type = "button";
-  thumb.className = "thumb";
-  thumb.title = "名前をコピー";
-  if (kind === "image") {
-    const img = document.createElement("img");
-    img.src = src;
-    img.alt = "";
-    img.loading = "lazy";
-    thumb.append(img);
-  } else {
-    thumb.textContent = "🔊";
-  }
-  thumb.addEventListener("click", () => copyText(name, "asset"));
-  return thumb;
-}
-
-function playButton(src, name) {
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "icon";
-  play.textContent = "▶";
-  play.title = "聞いてみる";
-  play.setAttribute("aria-label", `${name} を聞いてみる`);
-  play.addEventListener("click", () => new Audio(src).play().catch(() => {}));
-  return play;
-}
-
-/** 開発エディタの「素材に関する依頼」に出す、この作品で使える素材の一覧 */
-function renderUsable() {
-  const list = $("usable-list");
-  if (!list) return;
-  list.textContent = "";
-  const usable = usableLibrary();
-  const used = new Set(libraryIdsIn(draft.code, lib));
-  for (const a of usable) {
-    const li = document.createElement("li");
-    li.className = "asset";
-    li.dataset.id = a.id;
-    li.append(thumbButton(a.kind, libUrl(a), a.name));
-    const name = document.createElement("span");
-    name.className = "asset-name";
-    name.textContent = a.name;
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    meta.textContent = GENRES[a.genre].label;
-    li.append(name, meta);
-    if (a.kind === "sound") li.append(playButton(libUrl(a), a.name));
-    // コードでまだ使われていない素材は、取り込みをやめられる（使われている素材は外すと AI に伝わらなくなるので出さない）
-    if (!used.has(a.id)) {
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "icon danger";
-      del.textContent = "🗑";
-      del.title = "取り込みをやめる（コードではまだ使われていません）";
-      del.setAttribute("aria-label", `${a.name} の取り込みをやめる`);
-      del.addEventListener("click", () => {
-        dropLibrary(a.id);
-        toast(`「${a.name}」の取り込みをやめました`);
-      });
-      li.append(del);
-    }
-    list.append(li);
-  }
-  // オリジナル素材
-  const { standIns } = readAssets(draft.code);
-  const own = ownIdsOf(draft);
-  for (const id of own) {
-    const asset = ownById(id);
-    const { kind, label } = GENRES[genreOfId(id)];
-    const li = document.createElement("li");
-    li.className = "asset";
-    li.dataset.id = id;
-    if (asset) li.append(thumbButton(kind, asset.dataUrl, asset.label));
-    const name = document.createElement("span");
-    name.className = "asset-name";
-    name.textContent = asset ? asset.label : `${id}（ファイルがありません）`;
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    meta.textContent = `${label}・提出すると${standInResult(id, standIns)}`;
-    li.append(name, meta);
-    if (asset && kind === "sound") li.append(playButton(asset.dataUrl, asset.label));
-    list.append(li);
-  }
-  $("usable-count").textContent = `（${usable.length + own.length} 個）`;
-  $("usable-total").textContent =
-    usable.length + own.length
-      ? ""
-      : lib.failed
-        ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
-        : "まだありません";
-}
-
-/** 素材エディタ全体を描き直す */
-function renderLibrary() {
-  for (const btn of document.querySelectorAll("[data-libmode]")) {
-    btn.setAttribute("aria-checked", String(btn.dataset.libmode === libUi.mode));
-  }
-  $("lib-view").hidden = libUi.mode !== "library";
-  $("own-view").hidden = libUi.mode !== "own";
-
-  const tabs = $("lib-genre");
-  tabs.textContent = "";
-  for (const [id, g] of Object.entries(GENRES)) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.setAttribute("role", "tab");
-    btn.setAttribute("aria-selected", String(id === libUi.genre));
-    btn.dataset.genre = id;
-    const count =
-      libUi.mode === "library"
-        ? lib.assets.filter((a) => a.genre === id).length
-        : ownAssets.filter((a) => a.genre === id).length;
-    btn.textContent = `${g.label}（${count}）`;
-    btn.addEventListener("click", () => {
-      stopAutoplay();
-      libUi.genre = id;
-      renderLibrary();
-    });
-    tabs.append(btn);
-  }
-  renderLibraryList();
-  renderAssets();
-}
-
-/** ランダムで見せる数（効果音・アイコンは10選、BGM・背景は5選） */
-const RANDOM_COUNT = { se: 10, icon: 10, bgm: 5, bg: 5 };
-const OTHER_GROUP = "その他";
-
-/** ジャンルの中の小ジャンル（catalog.json の groups の順。書いていないものは「その他」） */
-function groupsOf(genre, assets) {
-  const order = [...(lib.groups[genre] ?? [])];
-  for (const a of assets) {
-    const g = a.group || OTHER_GROUP;
-    if (!order.includes(g)) order.push(g);
-  }
-  return order.filter((g) => assets.some((a) => (a.group || OTHER_GROUP) === g));
-}
-
-/** ランダムに選び直す（ジャンルごとに覚えておき、「ピックしなおす」まで同じものを見せる） */
-function repick(genre) {
-  const pool = lib.assets.filter((a) => a.genre === genre).map((a) => a.id);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  libUi.picks[genre] = pool.slice(0, RANDOM_COUNT[genre]);
-}
-
-/** ライブラリの素材1つの行 */
-function libraryRow(a, imported) {
-  const li = document.createElement("li");
-  li.className = "asset";
-  li.dataset.id = a.id;
-  li.append(thumbButton(a.kind, libUrl(a), a.name));
-  const info = document.createElement("div");
-  info.className = "asset-info";
-  const name = document.createElement("button");
-  name.type = "button";
-  name.className = "link asset-name";
-  name.textContent = a.name;
-  name.title = "素材ID をコピー";
-  name.addEventListener("click", () => copyText(a.id, "asset"));
-  const meta = document.createElement("span");
-  meta.className = "meta";
-  meta.textContent = [a.id, ...(a.tags ?? [])].join("・");
-  info.append(name, meta);
-  li.append(info);
-  if (a.kind === "sound") li.append(playButton(libUrl(a), a.name));
-  const btn = document.createElement("button");
-  btn.type = "button";
-  const has = imported.has(a.id);
-  btn.textContent = has ? "取り込み済み（外す）" : "この作品に取り込む";
-  if (!has) btn.className = "primary";
-  btn.addEventListener("click", () => toggleImport(a));
-  li.append(btn);
-  return li;
-}
-
-/** 開いたり閉じたりできる欄。開いているかどうかを opened に key で覚えておく */
-function groupDetails(key, title, opened = libUi.open) {
-  const details = document.createElement("details");
-  details.className = "lib-group";
-  details.open = opened.has(key);
-  details.addEventListener("toggle", () => {
-    if (details.open) opened.add(key);
-    else opened.delete(key);
-  });
-  const summary = document.createElement("summary");
-  summary.textContent = title;
-  const ul = document.createElement("ul");
-  ul.className = "asset-list";
-  details.append(summary, ul);
-  return { details, ul };
-}
-
-/** 素材の名前・ID・タグに、さがす言葉が全部入っているか */
-function matchesWords(a, words) {
-  const text = [a.name, a.id, a.group ?? "", ...(a.tags ?? [])].join(" ").toLowerCase();
-  return words.every((w) => text.includes(w));
-}
-
-/**
- * 開いたり閉じたりできる小ジャンルの欄。
- * 効果音なら「▶ 順番に再生」、ランダムの欄なら「ピックしなおす」を一番下に付ける
- */
-function librarySection(key, title, assets, imported, { random = false } = {}) {
-  const { details, ul } = groupDetails(`${libUi.genre}:${key}`, `${title}（${assets.length}）`);
-  details.dataset.group = key;
-  for (const a of assets) ul.append(libraryRow(a, imported));
-  const row = document.createElement("div");
-  row.className = "row";
-  if (libUi.genre === "se" && assets.length) row.append(autoplayButton(key, assets));
-  if (random) {
-    const again = document.createElement("button");
-    again.type = "button";
-    again.textContent = "🎲 ピックしなおす";
-    again.addEventListener("click", () => {
-      stopAutoplay();
-      repick(libUi.genre);
-      renderLibraryList();
-    });
-    row.append(again);
-  }
-  if (row.childElementCount) details.append(row);
-  return details;
-}
-
-function renderLibraryList() {
-  const list = $("lib-list");
-  list.textContent = "";
-  const words = libUi.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const inGenre = sortLibrary(lib.assets.filter((a) => a.genre === libUi.genre));
-  const imported = new Set(draft.library ?? []);
-  let shownCount = 0;
-  if (words.length) {
-    // さがしているときは、小ジャンルに分けずに全部から出す
-    const found = inGenre.filter((a) => matchesWords(a, words));
-    shownCount = found.length;
-    if (found.length) {
-      libUi.open.add(`${libUi.genre}:search`);
-      list.append(librarySection("search", "さがした結果", found, imported));
-    }
-  } else if (inGenre.length) {
-    if (!libUi.picks[libUi.genre]) repick(libUi.genre);
-    const picks = libUi.picks[libUi.genre].map((id) => lib.byId.get(id)).filter(Boolean);
-    list.append(
-      librarySection("random", `🎲 ランダム${RANDOM_COUNT[libUi.genre]}選`, picks, imported, {
-        random: true,
-      }),
-    );
-    for (const g of groupsOf(libUi.genre, inGenre)) {
-      const assets = inGenre.filter((a) => (a.group || OTHER_GROUP) === g);
-      list.append(librarySection(g, g, assets, imported));
-    }
-    shownCount = inGenre.length;
-  }
-  markPlaying();
-  const empty = $("lib-empty");
-  empty.hidden = shownCount > 0;
-  empty.textContent = lib.failed
-    ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
-    : !lib.loaded
-      ? "読み込んでいます…"
-      : inGenre.length
-        ? "さがしている素材は見つかりませんでした。"
-        : `${GENRES[libUi.genre].label}の素材は、まだライブラリにありません。`;
-}
-
-// ---------------- 効果音の自動再生 ----------------
-
-/** 今の自動再生（止めるときは token を変える） */
-const autoplay = { token: 0, key: "", id: "", audio: null };
-
-function stopAutoplay() {
-  autoplay.token++;
-  autoplay.audio?.pause();
-  autoplay.audio = null;
-  autoplay.key = "";
-  autoplay.id = "";
-  markPlaying();
-}
-
-/** 再生中の行と、ボタンの表示をそろえる */
-function markPlaying() {
-  for (const li of document.querySelectorAll("#lib-list li.playing"))
-    li.classList.remove("playing");
-  for (const sec of document.querySelectorAll("#lib-list .lib-group")) {
-    const btn = sec.querySelector(".autoplay");
-    const on = autoplay.key === sec.dataset.group;
-    if (btn) btn.textContent = on ? "■ 止める" : "▶ 順番に再生";
-    if (on && autoplay.id) {
-      const li = sec.querySelector(`li[data-id="${autoplay.id}"]`);
-      li?.classList.add("playing");
-      li?.scrollIntoView({ block: "nearest" });
-    }
-  }
-}
-
-function autoplayButton(key, assets) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "autoplay";
-  btn.addEventListener("click", () => {
-    if (autoplay.key === key) stopAutoplay();
-    else playInOrder(key, assets);
-  });
-  return btn;
-}
-
-/** 効果音を1つずつ、間を少しあけて順番に鳴らす */
-async function playInOrder(key, assets) {
-  stopAutoplay();
-  const token = autoplay.token;
-  autoplay.key = key;
-  for (const a of assets) {
-    if (autoplay.token !== token) return;
-    autoplay.id = a.id;
-    markPlaying();
-    const audio = new Audio(libUrl(a));
-    autoplay.audio = audio;
-    await new Promise((resolve) => {
-      const done = () => resolve();
-      audio.addEventListener("ended", done);
-      audio.addEventListener("error", done);
-      setTimeout(done, 5000); // 長い音でも5秒で次へ
-      audio.play().catch(done);
-    });
-    audio.pause();
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  if (autoplay.token === token) stopAutoplay();
-}
-
-/** ライブラリの素材の取り込みをやめる */
-function dropLibrary(id) {
-  draft.library = (draft.library ?? []).filter((o) => o !== id);
-  importsChanged();
-}
-
-/** 取り込んだ素材が変わったので、保存して描き直す */
-function importsChanged() {
-  runState.changedSinceRun = true;
-  scheduleSave();
-  renderLibrary();
-}
-
-function toggleImport(a) {
-  const has = (draft.library ?? []).includes(a.id);
-  if (has) {
-    if (
-      libraryIdsIn(draft.code, lib).includes(a.id) &&
-      !confirm(
-        `「${a.name}」はコードで使われています。外すと AI に伝わらなくなります。外しますか？`,
-      )
-    )
-      return;
-    dropLibrary(a.id);
-    return;
-  }
-  draft.library = [...(draft.library ?? []), a.id];
-  toast(`「${a.name}」を取り込みました。「素材に関する依頼」で使えます`);
-  importsChanged();
-}
-
-// ---------------- オリジナル素材 ----------------
-
-/** オリジナル素材（全作品で共有）。コードには ID を直接書く */
-let ownAssets = [];
-
-async function refreshOwnAssets() {
-  ownAssets = await listOwnAssets();
-}
-
-function ownById(id) {
-  return ownAssets.find((a) => a.id === id);
-}
-
-/** 素材ID のジャンル（se-coin → se） */
-function genreOfId(id) {
-  return id.slice(0, id.indexOf("-"));
-}
-
-/** コードで使っているオリジナル素材の ID（standIns に書いてあるだけのものは入れない） */
-function usedOwnIds(code = draft.code) {
-  return ownIdsIn(hideAssets(code));
-}
-
-/** 作品のオリジナル素材の ID: コードで使っているものと、取り込んだもの（ファイルを消したものは、使っているときだけ） */
-function ownIdsOf(p) {
-  const imported = Object.keys(readAssets(p.code).standIns);
-  return [...new Set([...usedOwnIds(p.code), ...imported.filter((id) => ownById(id))])].sort();
-}
-
-/** 代わりの素材として使えるか（同じジャンルのライブラリの素材か、内蔵の効果音） */
-function canStandIn(id, to) {
-  const genre = genreOfId(id);
-  if (genre === "se" && Object.hasOwn(BUILTIN_SE, to)) return true;
-  return !lib.loaded || lib.failed || lib.byId.get(to)?.genre === genre;
-}
-
-/** 素材ID の見せ方（分かるものは名前で） */
-function assetName(id) {
-  const name = ownById(id)?.label ?? lib.byId.get(id)?.name;
-  if (name) return `「${name}」`;
-  return Object.hasOwn(BUILTIN_SE, id) ? `「${BUILTIN_SE[id]}」（内蔵の音）` : id;
-}
-
-/** 提出した作品でどうなるか（例「コイン」になる / 鳴らない / 透明） */
-function standInResult(id, standIns) {
-  const to = standIns[id];
-  if (to && canStandIn(id, to)) return `${assetName(to)}になる`;
-  return GENRES[genreOfId(id)].kind === "sound" ? "鳴らない" : "透明";
-}
-
-/** ファイル名から最初の名前を決める（拡張子を外すだけ） */
-function labelFromFile(fileName) {
-  return fileName.replace(/\.[^.]+$/, "").trim();
-}
-
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("画像を読み込めませんでした"));
-    img.src = src;
-  });
-}
-
-/** 画像の不透明さを読む関数（スプライトシートの見当を付けるため） */
-function alphaReader(img) {
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(img, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  return (x, y) => data[(y * canvas.width + x) * 4 + 3];
-}
-
-/** コマが2つ以上ありそうな画像か */
-async function looksLikeSheet(dataUrl) {
-  try {
-    const img = await loadImage(dataUrl);
-    if (Math.max(img.naturalWidth, img.naturalHeight) > 4096) return false;
-    const grid = detectGrid(alphaReader(img), img.naturalWidth, img.naturalHeight);
-    const { cols, rows } = gridSize(img.naturalWidth, img.naturalHeight, grid);
-    return cols * rows >= 2;
-  } catch {
-    return false; // 読めない画像でも、そのまま置いておく（ゲームで表示されないので気づける）
-  }
-}
-
-/** 追加の画面を開く（ファイルとフォルダを選ぶ） */
-function openAddOwn() {
-  const genre = GENRES[libUi.genre];
-  $("own-dialog-title").textContent = `${genre.label}を追加する`;
-  $("own-files").value = "";
-  $("own-files").accept = Object.entries(ASSET_TYPES)
-    .filter(([, t]) => t.kind === genre.kind)
-    .map(([ext]) => "." + ext)
-    .join(",");
-  $("own-folder").value = "";
-  $("own-sheet").checked = false;
-  $("own-sheet-row").hidden = genre.kind !== "image";
-  $("own-dialog-ok").disabled = true;
-  $("own-dialog").showModal();
-}
-
-/** フォルダの入力欄に出す候補（今のジャンルで使っているフォルダ） */
-function renderFolderOptions() {
-  const box = $("own-folders");
-  box.textContent = "";
-  for (const name of foldersOf(ownAssets, libUi.genre)) {
-    const option = document.createElement("option");
-    option.value = name;
-    box.append(option);
-  }
-}
-
-async function addOwnFiles(files, folder, pickCell) {
-  const genre = libUi.genre;
-  const kind = GENRES[genre].kind;
-  const problems = [];
-  const added = [];
-  for (const file of files) {
-    const ext = extOf(file.name);
-    const type = ASSET_TYPES[ext];
-    if (!type || type.kind !== kind) {
-      problems.push(
-        `${file.name}: ${kind === "image" ? "画像（png jpg gif webp）" : "音（mp3 ogg wav m4a）"}を選んでください`,
-      );
-      continue;
-    }
-    const limit = kind === "image" ? LIMITS.image : LIMITS.sound;
-    if (file.size > limit) {
-      problems.push(`${file.name}: 大きすぎます（上限 ${formatSize(limit)}）`);
-      continue;
-    }
-    if (ownAssets.length >= LIMITS.ownCount) {
-      problems.push(`${file.name}: オリジナル素材は ${LIMITS.ownCount} 個までです`);
-      continue;
-    }
-    let data = {
-      dataUrl: await bytesToDataUrl(new Uint8Array(await file.arrayBuffer()), type.mime),
-      ext,
-      size: file.size,
-    };
-    if (
-      kind === "image" &&
-      (pickCell || (genre === "icon" && (await looksLikeSheet(data.dataUrl))))
-    )
-      data = await chooseCell(file.name, data);
-    if (!data) continue; // 「追加しない」
-    const asset = {
-      id: newOwnId(genre),
-      label: uniqueLabel(labelFromFile(file.name), ownAssets),
-      ...data,
-      genre,
-      folder: folder.trim().slice(0, LABEL_MAX),
-      addedAt: Date.now(),
-    };
-    try {
-      await saveOwnAsset(asset);
-    } catch (err) {
-      console.error(err);
-      problems.push(`${file.name}: 保存できませんでした（ブラウザの空きが足りないかもしれません）`);
-      break;
-    }
-    ownAssets.push(asset);
-    added.push(asset);
-  }
-  if (added.length) {
-    libUi.open.add(ownSectionKey(genre, ALL_OWN));
-    if (added[0].folder) libUi.open.add(ownSectionKey(genre, `folder:${added[0].folder}`));
-    const names = added.length === 1 ? `「${added[0].label}」` : `${added.length} 個の素材`;
-    toast(`${names}を追加しました。使うときは「この作品に取り込む」を押してください`, 4000);
-  }
-  renderLibrary();
-  if (problems.length) alert(problems.join("\n"));
-}
-
-// ---------------- 素材の変更をためて、まとめて確定する ----------------
-
-/**
- * まだ確定していない変更。なければ null。確定するまで、コードも assetVer も変えない
- * { standIns: 変えたあとの割り当て, replaces: { [新しい素材]: { from, where } }, uses: { [素材]: 使う場面 } }
- */
-let pending = null;
-
-/** 確定してある割り当て（コードで使っているのに書いていないものは null で足す） */
-function baseStandIns() {
-  return mergeStandIns({}, readAssets(draft.code).standIns, usedOwnIds()).standIns;
-}
-
-function nowAssets() {
-  return pending ?? { standIns: baseStandIns(), replaces: {}, uses: {} };
-}
-
-/** 変更を1つためる */
-function stage(change) {
-  if (!draft.code.trim()) {
-    toast("先に「新しく作る」でゲームを作ってください");
-    return;
-  }
-  pending = structuredClone(nowAssets());
-  change(pending);
-  renderLibrary();
-}
-
-/** ためた変更（素材1つにつき1行の文） */
-function pendingChanges() {
-  if (!pending) return [];
-  const base = baseStandIns();
-  const { standIns, replaces, uses } = pending;
-  const out = [];
-  for (const id of new Set([...Object.keys(base), ...Object.keys(standIns)])) {
-    const parts = [];
-    if (!Object.hasOwn(standIns, id)) parts.push("取り込みをやめる");
-    else {
-      if (!Object.hasOwn(base, id)) parts.push("取り込む");
-      const job = replaces[id];
-      if (job)
-        parts.push(`${assetName(job.from)}と置きかえる${job.where ? `（${job.where}）` : ""}`);
-      else if (uses[id]?.trim()) parts.push(`使う場面: ${uses[id].trim()}`);
-      if ((base[id] ?? null) !== standIns[id])
-        parts.push(standIns[id] ? `代わりは${assetName(standIns[id])}` : "代わりを使わない");
-    }
-    if (parts.length) out.push(`${assetName(id)}: ${parts.join("、")}`);
-  }
-  return out;
-}
-
-/** 「変更 3件」の欄 */
-function renderPending() {
-  const changes = pendingChanges();
-  $("asset-pending").hidden = !changes.length;
-  $("asset-pending-count").textContent = `まだ確定していない変更 ${changes.length} 件`;
-  const ul = $("asset-pending-list");
-  ul.textContent = "";
-  for (const text of changes) {
-    const li = document.createElement("li");
-    li.textContent = text;
-    ul.append(li);
-  }
-}
-
-/** ためた変更をコードに入れ、番号（assetVer）を1回だけ上げて、AI に送る文章をコピーする */
-function commitAssets() {
-  if (!pendingChanges().length) return;
-  const { standIns, replaces, uses } = pending;
-  const used = usedOwnIds();
-  // ファイルを消した素材は、使っていなければここで外す
-  const kept = Object.fromEntries(
-    Object.entries(standIns).filter(([id]) => ownById(id) || used.includes(id)),
-  );
-  const jobs = Object.keys(kept).flatMap((to) => {
-    if (replaces[to]) return [{ ...replaces[to], to }];
-    const where = uses[to]?.trim();
-    return where ? [{ to, where }] : [];
-  });
-  // 前に確定して、まだコードに入っていないものも残す（外した素材と、頼み直した素材の分は除く）
-  const redone = new Set(jobs.map((j) => j.to));
-  const before = draft.assetJobs.filter((j) => Object.hasOwn(kept, j.to) && !redone.has(j.to));
-  const toLibrary = Object.values(kept).filter((id) => lib.byId.has(id));
-  draft.library = [...new Set([...draft.library, ...toLibrary])];
-  draft.assetJobs = [...before, ...jobs];
-  // 次に貼るのは、この変更への答え。前に選んだ「戻る版」の答えとは扱わない
-  promptValues("revert").ver = "";
-  pending = null;
-  applyCode(setAssets(draft.code, { ver: readAssets(draft.code).ver + 1, standIns: kept }));
-  importsChanged();
-  const next = draft.assetJobs.length
-    ? "AI に送り、出てきたコードを貼り付けてください"
-    : "AI に送ってください";
-  copyText(assetSyncText(), "prompt").then(() =>
-    toast(`確定して、文章をコピーしました。${next}`, 6000),
-  );
-}
-
-/**
- * 確定していない変更があるまま、画面を離れてよいか。
- * @returns {Promise<boolean>} 離れてよければ true
- */
-async function leaveAssets() {
-  const changes = pendingChanges();
-  if (!changes.length) return true;
-  const answer = await ask(
-    `素材の変更が、まだ確定していません。\n${changes.map((c) => `・${c}`).join("\n")}`,
-    [
-      { value: "commit", label: "確定してAIへの文章をコピー", primary: true },
-      { value: "discard", label: "変更を捨てる" },
-      { value: "cancel", label: "戻る" },
-    ],
-  );
-  if (answer === "cancel") return false;
-  if (answer === "commit") commitAssets();
-  else discardAssets();
-  return true;
-}
-
-function discardAssets() {
-  pending = null;
-  renderLibrary();
-}
-
-/** この作品に取り込む（AI に使ってよいと伝える）・取り込みをやめる */
-function toggleOwn(id) {
-  if (Object.hasOwn(nowAssets().standIns, id)) {
-    stage((p) => {
-      delete p.standIns[id];
-      delete p.replaces[id];
-      delete p.uses[id];
-    });
-    return;
-  }
-  if (canImport()) stage((p) => (p.standIns[id] = baseStandIns()[id] ?? null));
-}
-
-function canImport() {
-  const count = Object.keys(nowAssets().standIns).filter((id) => ownById(id)).length;
-  if (count < LIMITS.assetCount) return true;
-  alert(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
-  return false;
-}
-
-/** 提出した作品で代わりに使う素材を選ぶ */
-async function chooseStandIn(a) {
-  const key = draft.key;
-  const to = await pickStandIn(a, nowAssets().standIns[a.id] ?? "");
-  if (to === null || draft.key !== key) return;
-  stage((p) => (p.standIns[a.id] = to || null));
-}
-
-/** 使っている素材の中から、この素材と置きかえるものを選ぶ */
-function openReplace(a) {
-  const others = [
-    ...libraryIdsIn(hideAssets(draft.code), lib),
-    ...(a.genre === "se" ? builtinSeIn(draft.code) : []),
-    ...usedOwnIds(),
-  ].filter((id) => id !== a.id && (Object.hasOwn(BUILTIN_SE, id) || genreOfId(id) === a.genre));
-  if (!others.length) {
-    toast(
-      `この作品で使っている${GENRES[a.genre].label}はまだありません。「使う場面」に書いてください`,
-      5000,
-    );
-    return;
-  }
-  const old = nowAssets().replaces[a.id];
-  $("replace-title").textContent = `「${a.label}」と置きかえる`;
-  const select = $("replace-from");
-  select.textContent = "";
-  for (const id of others) {
-    const option = document.createElement("option");
-    option.value = id;
-    option.textContent = assetName(id);
-    select.append(option);
-  }
-  if (old && others.includes(old.from)) select.value = old.from;
-  $("replace-where").value = old?.where ?? "";
-  $("replace-ok").onclick = () => {
-    const from = select.value;
-    stage((p) => {
-      p.replaces[a.id] = { from, where: $("replace-where").value.trim() };
-      // 代わりがまだなければ、置きかえる前の素材（オリジナル素材なら、その代わり）を使う
-      p.standIns[a.id] ??= OWN_ID_RE.test(from) ? (p.standIns[from] ?? null) : from;
-    });
-    $("replace-dialog").close();
-  };
-  $("replace-dialog").showModal();
-}
-
-// ---------------- 素材の割り当てを AI に伝える ----------------
-
-/** 依頼文に、今の割り当て（assetVer と standIns）が入る状況 */
-const TELLS_ASSETS = ["assets", "unstable", "revert", "newai"];
-
-/** 今の割り当てを AI に送った（送る文章に入れた） */
-function assetsTold() {
-  draft.assetTold = readAssets(draft.code).ver;
-  scheduleSave();
-  renderAssetNotice();
-}
-
-/** 素材の名前（分からなければ ID のまま） */
-function plainName(id) {
-  return ownById(id)?.label ?? lib.byId.get(id)?.name ?? BUILTIN_SE[id] ?? id;
-}
-
-/** 確定したのに、まだコードに入っていない変更の文章 */
-function jobsText() {
-  const show = (id) => ({ id, name: `${ownById(id) ? "自分の素材" : ""}「${plainName(id)}」` });
-  return assetJobsText(
-    draft.assetJobs
-      .filter((j) => ownById(j.to))
-      .map((j) => ({
-        ...(j.from ? { from: show(j.from) } : {}),
-        to: show(j.to),
-        where: j.where,
-      })),
-  );
-}
-
-function assetSyncText({ blocked = false } = {}) {
-  return buildAssetSyncPrompt(readAssets(draft.code), {
-    assetsText: assetNamesText(),
-    jobsText: jobsText(),
-    blocked,
-  });
-}
-
-function copyAssetSync({ blocked = false } = {}) {
-  copyText(assetSyncText({ blocked }), "prompt");
-  assetsTold();
-}
-
-/** 確定した変更を AI に送ったか確かめるお知らせ。割り当ての入らない文章を送ろうとしているときに出す */
-function renderAssetNotice() {
-  const untold = Boolean(draft.code.trim()) && draft.assetTold !== readAssets(draft.code).ver;
-  const included = $("error-box").hidden && TELLS_ASSETS.includes(currentPurpose().id);
-  $("asset-notice").hidden = !untold || included;
-}
-
-/** オリジナル素材を消す。使っている作品があれば、名前を出して確かめる */
-async function deleteOwn(a) {
-  const users = projects.filter((p) => ownIdsOf(p.key === draft.key ? draft : p).includes(a.id));
-  const titles = users.map((p) => `・${readMeta(p.code).title || "（タイトルなし）"}`);
-  const message = titles.length
-    ? `「${a.label}」は次の作品で使っています。\n${titles.join("\n")}\n\n削除すると、これらの作品では代わりの素材になります（決めていなければ、鳴らない・見えない状態になります）。元に戻せません。削除しますか？`
-    : `「${a.label}」を削除しますか？ 元に戻せません。`;
-  if (!confirm(message)) return;
-  try {
-    if (savePending) await saveNow();
-    await deleteOwnAsset(a.id);
-  } catch (err) {
-    console.error(err);
-    alert("削除できませんでした。ページを再読み込みして、もう一度試してください");
-    return;
-  }
-  ownAssets = ownAssets.filter((o) => o.id !== a.id);
-  projects = await listProjects();
-  renderProjects();
-  if (pending && !usedOwnIds().includes(a.id)) {
-    delete pending.standIns[a.id];
-    delete pending.replaces[a.id];
-  }
-  importsChanged();
-}
-
-/** 名前やフォルダを変える（どの作品でも同じ素材なので、全作品で変わる） */
-async function editOwn(a, fields) {
-  Object.assign(a, fields);
-  await saveOwnAsset(a).catch((err) => {
-    console.error(err);
-    toast("保存できませんでした", 5000, { warn: true });
-  });
-  renderLibrary();
-}
-
-async function removeFolder(name) {
-  const inside = ownAssets.filter((a) => a.genre === libUi.genre && a.folder === name);
-  if (
-    !confirm(
-      `フォルダ「${name}」を削除しますか？\n中の ${inside.length} 個の素材は消えません（「すべてのオリジナル素材」に残ります）。`,
-    )
-  )
-    return;
-  for (const a of inside) await editOwn(a, { folder: "" });
-}
-
-const ALL_OWN = "all";
-function ownSectionKey(genre, key) {
-  return `own:${genre}:${key}`;
-}
-
-/** 「編集」で開く欄: 名前・フォルダ・削除 */
-function ownEditor(a) {
-  const box = document.createElement("div");
-  box.className = "asset-opts";
-  const field = (text, value, onChange, list) => {
-    const label = document.createElement("label");
-    label.textContent = text;
-    const input = document.createElement("input");
-    input.value = value;
-    input.maxLength = LABEL_MAX;
-    if (list) {
-      input.setAttribute("list", list);
-      input.placeholder = "なし";
-    }
-    input.addEventListener("change", () => onChange(input.value.trim()));
-    label.append(input);
-    return label;
-  };
-  const others = ownAssets.filter((o) => o !== a);
-  box.append(
-    field("名前", a.label, (v) => editOwn(a, { label: v ? uniqueLabel(v, others) : a.label })),
-    field("フォルダ", a.folder, (v) => editOwn(a, { folder: v }), "own-folders"),
-  );
-  const del = document.createElement("button");
-  del.type = "button";
-  del.className = "danger";
-  del.textContent = "🗑 削除";
-  del.addEventListener("click", () => deleteOwn(a));
-  box.append(del);
-  return box;
-}
-
-/** 取り込んだ素材の行の下に出す: 提出した作品での代わりの素材と、置きかえの依頼 */
-function ownUse(a) {
-  const box = document.createElement("div");
-  box.className = "own-use";
-  const text = document.createElement("span");
-  const { standIns, replaces, uses } = nowAssets();
-  text.textContent = `提出すると: ${standInResult(a.id, standIns)}`;
-  const button = (label, onClick) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = label;
-    btn.addEventListener("click", onClick);
-    return btn;
-  };
-  box.append(
-    text,
-    button("代わりの素材を選ぶ", () => chooseStandIn(a)),
-    button("使っている素材と置きかえる", () => openReplace(a)),
-  );
-  const job = replaces[a.id];
-  if (job) {
-    const line = document.createElement("span");
-    line.textContent = `${assetName(job.from)}と置きかえる${job.where ? `（${job.where}）` : ""}`;
-    box.append(
-      line,
-      button("置きかえをやめる", () => stage((p) => delete p.replaces[a.id])),
-    );
-  } else if (!usedOwnIds().includes(a.id)) {
-    const input = document.createElement("input");
-    input.placeholder = "使う場面（なくてもよい）例: ジャンプしたとき";
-    input.setAttribute("aria-label", `${a.label} を使う場面`);
-    input.maxLength = 200;
-    input.value = uses[a.id] ?? "";
-    input.dataset.use = a.id;
-    // 書いているあいだは描き直さない（入力欄が作り直されて、続きを書けなくなるため）
-    input.addEventListener("input", () => {
-      pending ??= structuredClone(nowAssets());
-      pending.uses[a.id] = input.value;
-      for (const same of document.querySelectorAll(`#own-list input[data-use="${a.id}"]`))
-        if (same !== input) same.value = input.value;
-      renderPending();
-    });
-    box.append(input);
-  }
-  return box;
-}
-
-/** オリジナル素材1つの行 */
-function ownRow(a, sectionKey) {
-  const kind = GENRES[a.genre].kind;
-  const used = usedOwnIds().includes(a.id);
-  const imported = Object.hasOwn(nowAssets().standIns, a.id);
-  const li = document.createElement("li");
-  li.className = imported ? "asset own replaced" : "asset own";
-  li.dataset.id = a.id;
-  li.append(thumbButton(kind, a.dataUrl, a.label));
-  const info = document.createElement("div");
-  info.className = "asset-info";
-  const name = document.createElement("span");
-  name.className = "asset-name";
-  name.textContent = a.label;
-  const meta = document.createElement("span");
-  meta.className = "meta";
-  meta.textContent = `${a.id}・${formatSize(a.size)}`;
-  info.append(name, meta);
-  li.append(info);
-  if (kind === "sound") li.append(playButton(a.dataUrl, a.label));
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.textContent = used ? "使用中" : imported ? "取り込み済み（外す）" : "この作品に取り込む";
-  btn.disabled = used; // コードで使っているあいだは外せない
-  if (!imported) btn.className = "primary";
-  btn.addEventListener("click", () => toggleOwn(a.id));
-  const editKey = `${sectionKey}:${a.id}`;
-  const edit = document.createElement("button");
-  edit.type = "button";
-  edit.className = "icon";
-  edit.textContent = "✎";
-  edit.title = "名前・フォルダ・削除";
-  edit.setAttribute("aria-label", `${a.label} の名前やフォルダを変える・削除する`);
-  edit.setAttribute("aria-expanded", String(libUi.editing === editKey));
-  edit.addEventListener("click", () => {
-    libUi.editing = libUi.editing === editKey ? "" : editKey;
-    renderAssets();
-  });
-  li.append(btn, edit);
-  if (imported) li.append(ownUse(a));
-  if (libUi.editing === editKey) li.append(ownEditor(a));
-  return li;
-}
-
-/** 開いたり閉じたりできるフォルダの欄 */
-function ownSection(key, title, assets, folder = "") {
-  const openKey = ownSectionKey(libUi.genre, key);
-  const { details, ul } = groupDetails(openKey, `${title}（${assets.length}）`);
-  details.dataset.group = key;
-  for (const a of assets) ul.append(ownRow(a, openKey));
-  if (folder) {
-    const row = document.createElement("div");
-    row.className = "row";
-    const del = document.createElement("button");
-    del.type = "button";
-    del.textContent = "このフォルダを削除（素材は残す）";
-    del.addEventListener("click", () => removeFolder(folder));
-    row.append(del);
-    details.append(row);
-  }
-  return details;
-}
-
-/** 「オリジナル素材」: 全作品で共有の素材を、ライブラリと同じようにフォルダごとに並べる */
-function renderAssets() {
-  renderPending();
-  renderUsable();
-  renderFolderOptions();
-  const list = $("own-list");
-  list.textContent = "";
-  const { genre } = libUi;
-  const assets = ownAssets
-    .filter((a) => a.genre === genre)
-    .sort((a, b) => a.label.localeCompare(b.label, "ja", { numeric: true }));
-  if (assets.length) {
-    list.append(ownSection(ALL_OWN, "すべてのオリジナル素材", assets));
-    for (const f of foldersOf(assets, genre)) {
-      const inside = assets.filter((a) => a.folder === f);
-      list.append(ownSection(`folder:${f}`, f, inside, f));
-    }
-  }
-  $("own-empty").hidden = assets.length > 0;
-  $("own-empty").textContent = `オリジナルの${GENRES[genre].label}はまだありません。`;
-  const total = ownAssets.reduce((n, a) => n + a.size, 0);
-  $("asset-total").textContent = ownAssets.length
-    ? `オリジナル素材 全部で ${ownAssets.length} 個・合計 ${formatSize(total)}（このブラウザの中だけに保存）`
-    : "";
-  $("own-add").textContent = `＋ ${GENRES[genre].label}を追加`;
-  renderSites();
-  updatePromptPreview(); // 送る文章の素材の一覧も変わる
-}
-
-// ---------------- 代わりの素材を選ぶ ----------------
-
-/**
- * 提出した作品で代わりに使う素材を選ぶ画面。
- * @param {object} a オリジナル素材
- * @param {string} from 今の代わりの素材ID（なければ ""）
- * @returns {Promise<string | null>} 素材ID。"" は「代わりを使わない」、null は「やめる」
- */
-function pickStandIn(a, from) {
-  const dialog = $("assign-dialog");
-  const imported = usableLibrary().filter((o) => o.genre === a.genre);
-  const all = sortLibrary(lib.assets.filter((o) => o.genre === a.genre));
-  const builtins = a.genre === "se" ? Object.keys(BUILTIN_SE) : [];
-  const kind = GENRES[a.genre].kind;
-  const state = { tab: "all", search: "" };
-  const opened = new Set();
-
-  $("assign-title").textContent = `「${a.label}」の代わりに、提出した作品で使う${
-    kind === "sound" ? "音" : "画像"
-  }`;
-  const preview = $("assign-preview");
-  preview.textContent = "";
-  preview.append(thumbButton(kind, a.dataUrl, a.label));
-  if (kind === "sound") preview.append(playButton(a.dataUrl, a.label));
-
-  return new Promise((resolve) => {
-    const onClose = () => resolve(null);
-    const finish = (value) => {
-      dialog.removeEventListener("close", onClose);
-      dialog.close();
-      resolve(value);
-    };
-    dialog.addEventListener("close", onClose, { once: true });
-
-    const row = (id) => {
-      const base = lib.byId.get(id);
-      const li = document.createElement("li");
-      li.className = "asset";
-      li.dataset.id = id;
-      if (base) li.append(thumbButton(kind, libUrl(base), base.name));
-      const info = document.createElement("div");
-      info.className = "asset-info";
-      const name = document.createElement("span");
-      name.className = "asset-name";
-      name.textContent = base?.name ?? BUILTIN_SE[id];
-      const meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = id;
-      info.append(name, meta);
-      li.append(info);
-      if (base && kind === "sound") li.append(playButton(libUrl(base), base.name));
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = id === from ? "いまの代わり" : "これにする";
-      btn.disabled = id === from;
-      btn.addEventListener("click", () => finish(id));
-      li.append(btn);
-      return li;
-    };
-    const note = (text) => {
-      const p = document.createElement("p");
-      p.className = "note";
-      p.textContent = text;
-      return p;
-    };
-    const plainList = (ids) => {
-      const ul = document.createElement("ul");
-      ul.className = "asset-list";
-      ul.append(...ids.map(row));
-      return ul;
-    };
-    const group = (key, ids) => {
-      const { details, ul } = groupDetails(key, `${key}（${ids.length}）`, opened);
-      // 数が多いので、行は開いたときに作る
-      const fill = () => {
-        if (details.open && !ul.childElementCount) ul.append(...ids.map(row));
-      };
-      details.addEventListener("toggle", fill);
-      fill();
-      return details;
-    };
-
-    /** すべて: ライブラリと同じ小ジャンルごと。さがすときは分けない */
-    const renderAll = (box) => {
-      const words = state.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      if (words.length) {
-        const found = all.filter((o) => matchesWords(o, words));
-        box.append(
-          found.length
-            ? plainList(found.map((o) => o.id))
-            : note("さがしている素材は見つかりませんでした。"),
-        );
-        return;
-      }
-      if (!all.length)
-        box.append(note(`${GENRES[a.genre].label}の素材は、まだライブラリにありません。`));
-      if (builtins.length) box.append(group("内蔵の音", builtins));
-      for (const g of groupsOf(a.genre, all)) {
-        box.append(
-          group(
-            g,
-            all.filter((o) => (o.group || OTHER_GROUP) === g).map((o) => o.id),
-          ),
-        );
-      }
-    };
-    const renderBody = () => {
-      const box = $("assign-list");
-      box.textContent = "";
-      box.scrollTop = 0;
-      if (state.tab === "all") renderAll(box);
-      else
-        box.append(
-          imported.length
-            ? plainList(imported.map((o) => o.id))
-            : note("この作品に取り込んだライブラリの素材はまだありません。"),
-        );
-    };
-    const render = () => {
-      const nav = $("assign-tabs");
-      nav.textContent = "";
-      for (const [key, text] of [
-        ["all", `すべて（${all.length + builtins.length}）`],
-        ["used", `この作品に取り込んだ素材（${imported.length}）`],
-      ]) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.setAttribute("role", "tab");
-        btn.setAttribute("aria-selected", String(state.tab === key));
-        btn.dataset.assignTab = key;
-        btn.textContent = text;
-        btn.addEventListener("click", () => {
-          state.tab = key;
-          render();
-        });
-        nav.append(btn);
-      }
-      $("assign-search").hidden = state.tab !== "all" || !all.length;
-      renderBody();
-    };
-    $("assign-search").value = "";
-    $("assign-search").oninput = (e) => {
-      state.search = e.target.value;
-      renderBody();
-    };
-    $("assign-remove").hidden = !from;
-    $("assign-remove").onclick = () => finish("");
-    $("assign-cancel").onclick = () => finish(null);
-    render();
-    dialog.showModal();
-  });
-}
-
-function renderSites() {
-  const ul = $("lib-sites");
-  ul.textContent = "";
-  for (const s of lib.sites[libUi.genre] ?? []) {
-    if (!/^https:\/\//.test(s.url)) continue;
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.href = s.url;
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = s.name;
-    li.append(a);
-    ul.append(li);
-  }
-}
-
-// ---------------- スプライトシート ----------------
-
-const sheetState = { img: null, grid: null, index: 0, done: null };
-
-/**
- * スプライトシートを分ける画面を出し、使うコマを選んでもらう（素材を追加するときだけ）。
- * @param {{ dataUrl: string, ext: string, size: number }} data 元の画像
- * @returns {Promise<{ dataUrl: string, ext: string, size: number } | null>} 使う画像。null は「追加しない」
- */
-async function chooseCell(fileName, data) {
-  let img;
-  try {
-    img = await loadImage(data.dataUrl);
-  } catch {
-    alert(`${fileName}: 画像を読み込めませんでした`);
-    return null;
-  }
-  sheetState.img = img;
-  sheetState.grid = detectGrid(alphaReader(img), img.naturalWidth, img.naturalHeight);
-  sheetState.index = 0;
-  $("sheet-name").textContent = fileName;
-  writeSheetFields();
-  drawSheet();
-  const dialog = $("sheet-dialog");
-  dialog.showModal();
-  const answer = await new Promise((resolve) => {
-    const onClose = () => resolve("none");
-    dialog.addEventListener("close", onClose, { once: true });
-    sheetState.done = (value) => {
-      dialog.removeEventListener("close", onClose);
-      dialog.close();
-      resolve(value);
-    };
-  });
-  if (answer === "none") return null;
-  return answer === "whole" ? data : cutCell();
-}
-
-function writeSheetFields() {
-  const g = sheetState.grid;
-  $("sheet-w").value = g.w;
-  $("sheet-h").value = g.h;
-  $("sheet-margin").value = g.margin;
-  $("sheet-spacing").value = g.spacing;
-}
-
-function readSheetFields() {
-  const num = (id, min) => Math.max(min, Math.floor(Number($(id).value) || 0));
-  sheetState.grid = {
-    w: num("sheet-w", 1),
-    h: num("sheet-h", 1),
-    margin: num("sheet-margin", 0),
-    spacing: num("sheet-spacing", 0),
-  };
-}
-
-function sheetGrid() {
-  const { img, grid } = sheetState;
-  return gridSize(img.naturalWidth, img.naturalHeight, grid);
-}
-
-function drawSheet() {
-  const { img, grid } = sheetState;
-  const canvas = $("sheet-canvas");
-  const W = img.naturalWidth;
-  const H = img.naturalHeight;
-  // 小さいシートは拡大して見やすくする（ドットがぼやけないように）
-  const scale = Math.max(1, Math.min(8, Math.floor(640 / Math.max(W, H))));
-  canvas.width = W * scale;
-  canvas.height = H * scale;
-  canvas.dataset.scale = String(scale);
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const { cols, rows } = sheetGrid();
-  if (sheetState.index >= cols * rows) sheetState.index = 0;
-  ctx.lineWidth = 1;
-  for (let i = 0; i < cols * rows; i++) {
-    const r = cellRect(i, cols, grid);
-    ctx.strokeStyle = i === sheetState.index ? "#e11d48" : "rgba(37,99,235,0.8)";
-    ctx.lineWidth = i === sheetState.index ? 3 : 1;
-    ctx.strokeRect(r.x * scale + 0.5, r.y * scale + 0.5, r.w * scale - 1, r.h * scale - 1);
-  }
-  $("sheet-info").textContent =
-    cols * rows
-      ? `${cols} × ${rows} コマ。選んでいるのは ${sheetState.index + 1} 番目（左上から右へ数えて）`
-      : "コマが1つもありません。幅と高さを見直してください。";
-  $("sheet-ok").disabled = !(cols * rows);
-}
-
-function pickSheetCell(e) {
-  const canvas = $("sheet-canvas");
-  const rect = canvas.getBoundingClientRect();
-  const scale = Number(canvas.dataset.scale) || 1;
-  const x = ((e.clientX - rect.left) * (canvas.width / rect.width)) / scale;
-  const y = ((e.clientY - rect.top) * (canvas.height / rect.height)) / scale;
-  const { cols, rows } = sheetGrid();
-  for (let i = 0; i < cols * rows; i++) {
-    const r = cellRect(i, cols, sheetState.grid);
-    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
-      sheetState.index = i;
-      drawSheet();
-      return;
-    }
-  }
-}
-
-/** 選んだコマだけの画像を作る */
-async function cutCell() {
-  const { img, grid, index } = sheetState;
-  const r = cellRect(index, sheetGrid().cols, grid);
-  const canvas = document.createElement("canvas");
-  canvas.width = r.w;
-  canvas.height = r.h;
-  canvas.getContext("2d").drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  return { dataUrl: await bytesToDataUrl(bytes, "image/png"), ext: "png", size: bytes.length };
-}
-
-/** ジャンルごとの、コードでの使い方（AI に送る文章の見出し） */
-const GENRE_USAGE = {
-  icon: 'g.add.image({ x, y, name: "素材ID" }) で使う',
-  bg: 'g.add.image({ x: 640, y: 360, name: "素材ID", w: 1280, h: 720, layer: 0 }) で使う',
-  se: 'g.sound.play("素材ID") で使う',
-  bgm: 'g.music.play("素材ID") で使う',
-};
-
-/** ジャンル → 小ジャンル → 素材の順に、AI に送る行を作る */
-function assetListLines(assets, { grouped = false } = {}) {
-  const lines = [];
-  for (const genre of Object.keys(GENRES)) {
-    const list = assets.filter((a) => a.genre === genre);
-    if (!list.length) continue;
-    lines.push("", `### ${GENRES[genre].label}（${GENRE_USAGE[genre]}）`);
-    if (!grouped) {
-      lines.push(...compactAssetLines(list));
-      continue;
-    }
-    for (const g of groupsOf(genre, list)) {
-      const inGroup = list.filter((a) => (a.group || OTHER_GROUP) === g);
-      lines.push("", `#### ${g}`, ...compactAssetLines(inGroup));
-    }
-  }
-  return lines;
-}
-
-/** この作品に取り込んだ素材の一覧（AI に送る文章に入れる）。なければ "" */
-function assetNamesText() {
-  // ライブラリにないオリジナル素材も、部員が付けた名前で伝える
-  const own = ownIdsOf(draft)
-    .map(ownById)
-    .filter(Boolean)
-    .map((a) => ({ id: a.id, name: `自分の素材「${a.label}」`, genre: a.genre }));
-  const usable = [...usableLibrary(), ...own];
-  if (!usable.length) return "";
-  return [
-    "## このゲームに取り込んだ素材",
-    "",
-    "コードでは素材ID を使ってください。私が素材名で頼んだときは、この一覧をもとに素材ID に置きかえてください。",
-    "- 素材ID: 素材名",
-    ...assetListLines(usable),
-  ].join("\n");
-}
-
-/** ライブラリの全素材の一覧（「素材に関する依頼」で送る）。読み込めていなければ "" */
-function catalogText() {
-  if (!lib.assets.length) return "";
-  return [
-    "## 素材一覧（素材ライブラリ）",
-    "",
-    "コードでは素材ID を使ってください。素材名は元の英語のファイル名を訳したものです。",
-    "「se-ui-switch-1〜38」のように番号の範囲を書いた行は、番号だけ違う似た音です（se-ui-switch-1 から se-ui-switch-38 まで使えます）。",
-    "- 素材ID: 素材名",
-    ...assetListLines(sortCatalog(lib.assets), { grouped: true }),
-  ].join("\n");
-}
-
-/** catalog.json の並び（パックの中のファイル名の順）のまま、ジャンルの順に並べる */
-function sortCatalog(assets) {
-  const order = Object.keys(GENRES);
-  return [...assets].sort((a, b) => order.indexOf(a.genre) - order.indexOf(b.genre));
 }
 
 // ---------------- 説明書 ----------------
@@ -3727,18 +2197,8 @@ function renderChecks() {
     add("ng", "作品ID がありません（コードを貼り付けて実行してください）");
   else add("ok", `提出するフォルダの名前: ${folderNameOf()}`);
 
-  // オリジナル素材は提出に入らない。代わりの素材がないものだけを1つずつ知らせる
-  const { standIns } = readAssets(draft.code);
-  const usedOwn = usedOwnIds();
-  const covered = usedOwn.filter((id) => standIns[id] && canStandIn(id, standIns[id]));
-  if (covered.length)
-    add("ok", `オリジナル素材 ${covered.length} 個は、提出した作品では代わりの素材になります`);
-  for (const id of usedOwn) {
-    if (covered.includes(id)) continue;
-    const why = standIns[id] ? `代わりの素材 ${standIns[id]} が使えない` : "代わりの素材がない";
-    const after = GENRES[genreOfId(id)].kind === "sound" ? "鳴りません" : "透明になります";
-    add("warn", `オリジナル素材${assetName(id)}は、${why}ので、提出した作品では${after}`);
-  }
+  // オリジナル素材は提出に入らない。代わりを決めていないものは1つずつ知らせる
+  for (const { state, text } of assetChecks()) add(state, text);
   if (draft.code.length > LIMITS.code)
     add("ng", `コードが大きすぎます（${formatSize(draft.code.length)}）`);
 
@@ -3884,7 +2344,7 @@ async function restoreAll(files) {
   else if (!draft.key && projects[0]) await openProject(projects[0]);
   else renderProjects();
   refreshHistory();
-  renderLibrary();
+  renderAssets();
   refreshBackupInfo();
   showTab("projects");
   const { added, updated, kept, both, own } = plan.counts;
@@ -4340,12 +2800,28 @@ async function importZip(file) {
 // ---------------- 起動 ----------------
 
 async function init() {
-  libReady = loadLibrary();
+  initAssets({
+    work: () => draft,
+    works: () => projects,
+    applyCode,
+    saved: scheduleSave,
+    committed: () => {
+      runState.changedSinceRun = true;
+      // 次に貼るのは、この変更への答え。前に選んだ「戻る版」の答えとは扱わない
+      promptValues("revert").ver = "";
+      scheduleSave();
+    },
+    rendered: () => {
+      renderImportedNames();
+      updatePromptPreview();
+    },
+  });
+  loadLibrary().then(renderAssets);
   initStudentDialog();
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", async () => {
       const leaving = btn.dataset.tab !== "library" && !$("tab-library").hidden;
-      if (!leaving || (await leaveAssets())) showTab(btn.dataset.tab);
+      if (!leaving || (await leaveAssets()) !== "stay") showTab(btn.dataset.tab);
     });
   }
   for (const btn of document.querySelectorAll("[data-view]")) {
@@ -4414,8 +2890,7 @@ async function init() {
   };
   $("paste-run").addEventListener("click", async () => {
     // 確定すると AI への文章がクリップボードに入るので、貼り付けはやめる（先に AI に送ってもらう）
-    const before = readAssets(draft.code).ver;
-    if (!(await leaveAssets()) || readAssets(draft.code).ver !== before) return;
+    if ((await leaveAssets()) !== "left") return;
     let text = "";
     try {
       text = await navigator.clipboard.readText();
@@ -4537,53 +3012,7 @@ async function init() {
     () => runState.error?.line && gotoLine(runState.error.line),
   );
 
-  for (const btn of document.querySelectorAll("[data-libmode]")) {
-    btn.addEventListener("click", () => {
-      stopAutoplay();
-      libUi.mode = btn.dataset.libmode;
-      renderLibrary();
-    });
-  }
-  $("lib-search").addEventListener("input", (e) => {
-    libUi.search = e.target.value;
-    renderLibraryList();
-  });
-  $("goto-library").addEventListener("click", () => {
-    libUi.mode = "library";
-    showTab("library");
-  });
-  for (const id of ["sheet-w", "sheet-h", "sheet-margin", "sheet-spacing"]) {
-    $(id).addEventListener("input", () => {
-      readSheetFields();
-      drawSheet();
-    });
-  }
-  $("sheet-auto").addEventListener("click", () => {
-    const { img } = sheetState;
-    sheetState.grid = detectGrid(alphaReader(img), img.naturalWidth, img.naturalHeight);
-    writeSheetFields();
-    drawSheet();
-  });
-  $("sheet-canvas").addEventListener("click", pickSheetCell);
-  $("sheet-ok").addEventListener("click", () => sheetState.done("cell"));
-  $("sheet-whole").addEventListener("click", () => sheetState.done("whole"));
-  $("sheet-cancel").addEventListener("click", () => sheetState.done("none"));
-  $("asset-commit").addEventListener("click", commitAssets);
-  $("asset-discard").addEventListener("click", discardAssets);
-  window.addEventListener("beforeunload", (e) => {
-    if (pendingChanges().length) e.preventDefault();
-  });
-  $("asset-notice-sent").addEventListener("click", assetsTold);
-  $("asset-notice-copy").addEventListener("click", () => copyAssetSync());
-  $("replace-cancel").addEventListener("click", () => $("replace-dialog").close());
-  $("own-add").addEventListener("click", openAddOwn);
-  $("own-files").addEventListener("change", () => {
-    $("own-dialog-ok").disabled = !$("own-files").files.length;
-  });
-  $("own-dialog-cancel").addEventListener("click", () => $("own-dialog").close());
-  $("own-form").addEventListener("submit", () => {
-    addOwnFiles([...$("own-files").files], $("own-folder").value, $("own-sheet").checked);
-  });
+  $("goto-library").addEventListener("click", () => showTab("library"));
 
   $("student-badge").addEventListener("click", () => askStudentId());
   initThumb();
@@ -4616,7 +3045,7 @@ async function init() {
     if (file) importZip(file);
   });
   $("new-project").addEventListener("click", async () => {
-    if (!(await leaveAssets())) return;
+    if ((await leaveAssets()) === "stay") return;
     if (draft.key) await startNewDraft();
     showTab("prompt");
     toast(

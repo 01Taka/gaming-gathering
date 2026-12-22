@@ -86,18 +86,13 @@
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
                   「足りない素材は、AIがライブラリから選ぶ」にチェックがあると、AIは「取り込んだ素材」を優先して使い、足りない分をライブラリの一覧から選びます。外すと「取り込んだ素材」だけを使います。<br />コードで使われた素材は「📋
-                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタで「この作品に取り込む」を押してください。まだ使っていない素材は
-                  🗑 で外せます。
+                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタの「素材を取り込む」で選んで確定してください。
                 </div>
               </details>
               <span class="spacer"></span>
-              <button type="button" id="goto-library">🎨 素材を選ぶ</button>
+              <button type="button" id="goto-library">🎨 素材エディタを開く</button>
             </div>
-            <details class="usable">
-              <summary>取り込んだ素材<span id="usable-count"></span></summary>
-              <ul class="asset-list" id="usable-list"></ul>
-              <p class="meta" id="usable-total"></p>
-            </details>
+            <p class="meta" id="imported-names"></p>
           </div>
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row form-tools">
@@ -142,67 +137,38 @@
 
         <!-- 素材エディタ -->
         <div class="panel" id="tab-library" role="tabpanel">
-          <h2>素材エディタ</h2>
-          <div class="seg" id="lib-mode" role="radiogroup" aria-label="素材エディタ">
-            <button type="button" role="radio" data-libmode="library">ライブラリ</button>
-            <button type="button" role="radio" data-libmode="own">オリジナル素材</button>
-          </div>
-          <div class="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル"></div>
-
-          <!-- ライブラリ: 作品で使える素材（CC0） -->
-          <div id="lib-view">
-            <input
-              type="search"
-              id="lib-search"
-              placeholder="名前やタグでさがす"
-              aria-label="素材をさがす"
-            />
-            <div class="lib-groups" id="lib-list"></div>
-            <p class="note" id="lib-empty" hidden></p>
-          </div>
-
-          <!-- オリジナル素材: 全作品で共有。このブラウザの中で試すだけで、提出には入らない -->
-          <div id="own-view" hidden>
-            <div class="row">
-              <button type="button" class="primary" id="own-add">＋ 新しく追加</button>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  追加・削除・名前・フォルダは、その場で保存されます。追加した素材には、<code
-                    >se-mine-k7q2xm</code
-                  >
-                  のような素材IDが付き、このブラウザのどの作品でも同じIDで使えます。<br /><b
-                    >使い方</b
-                  >:
-                  「この作品に取り込む」を押し、使う場面を書くか、もう使っている素材と置きかえます。最後に「確定してAIへの文章をコピー」を押し、AIに送って、出てきたコードを貼り付けます。確定するまで、作品は変わりません。<br /><b
-                    >代わりの素材</b
-                  >:
-                  提出した作品に、オリジナル素材のファイルは入りません。提出した作品では「代わりの素材」になります。決めていなければ、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
-                  png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
-                </div>
-              </details>
-            </div>
-            <p class="note" id="own-empty" hidden></p>
-            <div class="lib-groups" id="own-list"></div>
-            <!-- まだ確定していない変更（取り込み・代わりの素材・置きかえ・使う場面） -->
-            <div class="asset-pending" id="asset-pending" hidden>
-              <details>
-                <summary id="asset-pending-count"></summary>
-                <ul id="asset-pending-list"></ul>
-              </details>
-              <div class="row">
-                <button type="button" class="primary" id="asset-commit">
-                  確定してAIへの文章をコピー
-                </button>
-                <button type="button" id="asset-discard">取り消す</button>
+          <div class="head">
+            <h2>この作品の素材<span id="work-assets-total"></span></h2>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                この作品で使っている素材と、取り込んだ素材です。<br /><b>取り込む</b>:
+                AIに「使ってよい素材」として伝わります。どの場面で使うかは、開発エディタの「素材に関する依頼」で、素材の名前を書いて頼みます。<br /><b
+                  >入れ替え</b
+                >: ゲームで使っている素材を、別の素材に替えます。<br /><b>代わりを選ぶ</b>:
+                提出した作品に、オリジナル素材のファイルは入りません。提出した作品で代わりに使う素材・色・絵文字を決めます。決めていなければ、音は鳴らず、背景は真っ白、アイコンは黒い四角になります。<br /><b
+                  >確定</b
+                >:
+                変更は、確定するまで作品に入りません。確定するとAIへの文章がコピーされるので、AIに送ってください。入れ替えを頼んだときは、出てきたコードを貼り付けます。
               </div>
-            </div>
-            <datalist id="own-folders"></datalist>
-            <p class="meta" id="asset-total"></p>
-            <details class="sites-box">
-              <summary>おすすめのサイト（CC0 の素材）</summary>
-              <ul class="sites" id="lib-sites"></ul>
             </details>
+            <span class="spacer"></span>
+            <button type="button" class="primary" id="open-picker">＋ 素材を取り込む</button>
+          </div>
+          <p class="note" id="work-assets-empty" hidden></p>
+          <div id="work-assets"></div>
+          <!-- まだ確定していない変更（取り込み・入れ替え・代わり） -->
+          <div class="asset-pending" id="asset-pending" hidden>
+            <details>
+              <summary id="asset-pending-count"></summary>
+              <ul id="asset-pending-list"></ul>
+            </details>
+            <div class="row">
+              <button type="button" class="primary" id="asset-commit">
+                確定してAIへの文章をコピー
+              </button>
+              <button type="button" id="asset-discard">取り消す</button>
+            </div>
           </div>
         </div>
 
@@ -615,39 +581,77 @@
       </form>
     </dialog>
 
-    <!-- オリジナル素材を、どの素材ID に割り当てるか -->
-    <dialog id="replace-dialog">
-      <h2 id="replace-title"></h2>
-      <label class="field">
-        置きかえる素材（この作品で使っているもの）
-        <select id="replace-from"></select>
-      </label>
-      <label class="field">
-        置きかえる場面（なくてもかまいません。空なら全部）
-        <textarea id="replace-where" rows="2" placeholder="例: ボスをたおしたときだけ"></textarea>
-      </label>
-      <div class="row">
-        <button type="button" class="primary" id="replace-ok">これと置きかえる</button>
-        <button type="button" id="replace-cancel">やめる</button>
+    <!-- 素材を選ぶ（取り込む・入れ替える・代わりを選ぶ で共通） -->
+    <dialog id="picker-dialog">
+      <div class="head">
+        <h2 id="picker-title"></h2>
+        <span class="spacer"></span>
+        <button type="button" id="picker-close">閉じる</button>
       </div>
-    </dialog>
+      <div id="picker-body">
+        <label class="field" id="swap-where-row">
+          どの場面だけ入れ替える？（空なら全部）
+          <input id="swap-where" maxlength="200" placeholder="例: ボスをたおしたとき" />
+        </label>
 
-    <dialog id="assign-dialog">
-      <div class="assign-head">
-        <h2 id="assign-title"></h2>
-        <span class="asset" id="assign-preview"></span>
-      </div>
-      <div class="genre-tabs" id="assign-tabs" role="tablist" aria-label="代わりの素材"></div>
-      <input
-        type="search"
-        id="assign-search"
-        placeholder="名前やタグでさがす"
-        aria-label="代わりの素材をさがす"
-      />
-      <div class="lib-groups" id="assign-list"></div>
-      <div class="row">
-        <button type="button" class="danger" id="assign-remove">代わりを使わない</button>
-        <button type="button" id="assign-cancel">やめる</button>
+        <!-- 代わりの色と絵文字 -->
+        <div id="stand-in-view">
+          <div class="row" id="stand-in-color-row">
+            <label for="stand-in-code">色</label>
+            <input type="color" id="stand-in-color" aria-label="色を選ぶ" />
+            <input id="stand-in-code" maxlength="7" aria-label="カラーコード" />
+            <button type="button" class="primary" id="stand-in-color-ok">この色にする</button>
+          </div>
+          <div class="row" id="stand-in-emoji-row">
+            <label for="stand-in-emoji">絵文字</label>
+            <input id="stand-in-emoji" maxlength="16" placeholder="例: ⭐" />
+            <button type="button" class="primary" id="stand-in-emoji-ok">この絵文字にする</button>
+          </div>
+          <button type="button" id="stand-in-none">代わりを決めていない状態に戻す</button>
+        </div>
+
+        <div class="seg" id="lib-mode" role="radiogroup" aria-label="素材の種類">
+          <button type="button" role="radio" data-libmode="library">ライブラリ</button>
+          <button type="button" role="radio" data-libmode="own">オリジナル素材</button>
+        </div>
+        <div class="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル"></div>
+
+        <!-- ライブラリ: 作品で使える素材（CC0） -->
+        <div id="lib-view">
+          <input
+            type="search"
+            id="lib-search"
+            placeholder="名前やタグでさがす"
+            aria-label="素材をさがす"
+          />
+          <div class="lib-groups" id="lib-list"></div>
+          <p class="note" id="lib-empty" hidden></p>
+        </div>
+
+        <!-- オリジナル素材: 全作品で共有。このブラウザの中だけで、提出には入らない -->
+        <div id="own-view" hidden>
+          <div class="row">
+            <button type="button" class="primary" id="own-add">＋ 新しく追加</button>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                自分で用意した音や画像です。追加・削除・名前・フォルダは、その場で保存されます。追加した素材には、<code
+                  >se-mine-k7q2xm</code
+                >
+                のような素材IDが付き、このブラウザのどの作品でも同じIDで使えます。<br />ファイルはこのブラウザの中だけに残り、提出した作品には入りません。画像:
+                png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
+              </div>
+            </details>
+          </div>
+          <p class="note" id="own-empty" hidden></p>
+          <div class="lib-groups" id="own-list"></div>
+          <datalist id="own-folders"></datalist>
+          <p class="meta" id="asset-total"></p>
+          <details class="sites-box">
+            <summary>おすすめのサイト（CC0 の素材）</summary>
+            <ul class="sites" id="lib-sites"></ul>
+          </details>
+        </div>
       </div>
     </dialog>
 

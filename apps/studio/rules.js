@@ -276,15 +276,17 @@ function splitTop(body) {
 /**
  * 素材の割り当てを読む。
  *   ver: 割り当てを手で変えた回数を数える番号（書いていなければ 1 = まだ手で変えていない）
- *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使う素材ID（なければ null） }。取り込んだ素材は全部ここに書く
+ *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使うもの（素材ID・色・絵文字。なければ null） }。取り込んだ素材は全部ここに書く
  */
 export function readAssets(code) {
   const top = splitTop(hideMeta(code))[1];
   const inner = (STAND_INS_RE.exec(top)?.[1] ?? "").replace(/\/\/[^\n]*/g, "");
-  const pairs = inner.matchAll(/["'`]([\w-]+)["'`]\s*:\s*(?:["'`]([\w-]*)["'`]|null|undefined)/g);
+  const pairs = inner.matchAll(
+    /["'`]([\w-]+)["'`]\s*:\s*(?:["'`]([^"'`\n]*)["'`]|null|undefined)/g,
+  );
   return {
     ver: Number(ASSET_VER_RE.exec(top)?.[1] ?? 1),
-    standIns: Object.fromEntries([...pairs].map((m) => [m[1], m[2] || null])),
+    standIns: Object.fromEntries([...pairs].map((m) => [m[1], m[2]?.trim() || null])),
   };
 }
 
