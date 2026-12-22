@@ -962,6 +962,19 @@ function renderPurposeForm() {
         row.append(clear);
       }
       wrap.append(row, state);
+    } else if (f.type === "check") {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = id;
+      box.checked = values[f.key] !== "off";
+      box.addEventListener("change", () =>
+        setPromptValue(purpose.id, f.key, box.checked ? "" : "off"),
+      );
+      label.classList.add("inline");
+      label.prepend(box);
+      const tip = document.createElement("small");
+      tip.textContent = f.tip;
+      wrap.append(tip);
     } else {
       const ta = document.createElement("textarea");
       ta.id = id;
@@ -1856,7 +1869,7 @@ function renderUsable() {
       ? ""
       : lib.failed
         ? "素材ライブラリを読み込めませんでした。ページを再読み込みしてください。"
-        : "まだありません（AI が一覧から選びます）";
+        : "まだありません";
 }
 
 /** 素材エディタ全体を描き直す */
@@ -2935,7 +2948,7 @@ function assetNamesText() {
   const usable = [...usableLibrary(), ...slots];
   if (!usable.length) return "";
   return [
-    "## このゲームで使っている素材・使ってほしい素材",
+    "## このゲームに取り込んだ素材",
     "",
     "コードでは素材ID を使ってください。私が素材名で頼んだときは、この一覧をもとに素材ID に置きかえてください。",
     "- 素材ID: 素材名",
