@@ -276,15 +276,15 @@ function splitTop(body) {
 /**
  * 素材の割り当てを読む。
  *   ver: 割り当てを手で変えた回数を数える番号（書いていなければ 1 = まだ手で変えていない）
- *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使う素材ID }
+ *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使う素材ID（なければ null） }。取り込んだ素材は全部ここに書く
  */
 export function readAssets(code) {
   const top = splitTop(hideMeta(code))[1];
   const inner = (STAND_INS_RE.exec(top)?.[1] ?? "").replace(/\/\/[^\n]*/g, "");
-  const pairs = inner.matchAll(/["'`]([\w-]+)["'`]\s*:\s*["'`]([\w-]+)["'`]/g);
+  const pairs = inner.matchAll(/["'`]([\w-]+)["'`]\s*:\s*(?:["'`]([\w-]*)["'`]|null|undefined)/g);
   return {
     ver: Number(ASSET_VER_RE.exec(top)?.[1] ?? 1),
-    standIns: Object.fromEntries([...pairs].map((m) => [m[1], m[2]])),
+    standIns: Object.fromEntries([...pairs].map((m) => [m[1], m[2] || null])),
   };
 }
 
@@ -307,6 +307,29 @@ export function assetFieldsText({ ver, standIns }) {
     ([id, to]) => `    ${JSON.stringify(id)}: ${JSON.stringify(to)},\n`,
   );
   return `  assetVer: ${ver},\n  standIns: {${lines.length ? `\n${lines.join("")}  ` : ""}},\n`;
+}
+
+/**
+ * 貼り付けたコードの standIns を、今の取り込みに合わせる。キー（取り込み）は人が決め、値は AI も決める。
+ *   ・今あるキーが抜けていれば、今の値で補う
+ *   ・今ないキーは、コードで使っているものだけ残す。使っているのにキーがなければ足す
+ * @param {Record<string, string | null>} pasted 貼り付けたコードの値
+ * @param {Record<string, string | null>} now 今の値
+ * @param {string[]} used 貼り付けたコードで使っているオリジナル素材の ID
+ * @returns {{ standIns: Record<string, string | null>, restored: string[] }} restored: 補ったキー
+ */
+export function mergeStandIns(pasted, now, used) {
+  const standIns = {};
+  const restored = [];
+  for (const id of Object.keys(now)) {
+    if (Object.hasOwn(pasted, id)) standIns[id] = pasted[id];
+    else {
+      standIns[id] = now[id];
+      restored.push(id);
+    }
+  }
+  for (const id of used) if (!Object.hasOwn(standIns, id)) standIns[id] = pasted[id] ?? null;
+  return { standIns, restored };
 }
 
 /** 素材の割り当てを書き換える（なければ gameId の下に足す） */

@@ -16,8 +16,8 @@ export interface GameDefinition {
   /** 使う操作のテンプレート（controls.ts） */
   controls?: string;
   background?: string;
-  /** オリジナル素材のファイルがないとき（提出した作品など）に、代わりに使う素材 { オリジナル素材の ID: 素材ID } */
-  standIns?: Record<string, string>;
+  /** オリジナル素材のファイルがないとき（提出した作品など）に、代わりに使う素材 { オリジナル素材の ID: 素材ID。なければ null } */
+  standIns?: Record<string, string | null>;
   setup?: (this: GameDefinition, g: unknown) => void;
   update?: (this: GameDefinition, g: unknown, dt: number) => void;
   onTimeUp?: (this: GameDefinition, g: unknown) => void;

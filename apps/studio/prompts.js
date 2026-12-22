@@ -202,70 +202,88 @@ function assetRules(assets = { ver: 1, standIns: {} }) {
     "```",
     "",
     "- 「自分の素材」は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
-    "- 自分の素材のファイルは、提出した作品には入らない。`standIns` に「自分の素材の ID: 代わりに使う素材ID」を書いておくと、提出した作品ではそれが使われる。",
-    `- コードで使う自分の素材には、できるだけ全部に、仮のものでよいので似た素材を代わりに割り当てる。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。同じ種類で使える素材がなければ書かない（音は鳴らず、画像は透明になる）。`,
-    "- 上の `standIns` にもう書いてあるものは、私が頼んだとき以外は変えない。",
+    "- `standIns` には、私が取り込んだ自分の素材が全部書いてある。左の素材ID は足したり消したりしない（使っていなくても残す）。",
+    "- 右は、提出した作品で代わりに使う素材ID。自分の素材のファイルは、提出した作品には入らないため。`null` は、代わりがまだないという意味。",
+    `- コードで使う自分の素材が \`null\` なら、できるだけ、仮のものでよいので似た素材を代わりに書く。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。同じ種類で使える素材がなければ \`null\` のままにする（音は鳴らず、画像は透明になる）。`,
+    "- `null` でない代わりは、私が頼んだとき以外は変えない。",
     "- `assetVer` は、上の数字をそのまま写す（自分で増やしたり変えたりしない）。",
     "- 画像を使うときは `w` と `h` を必ず書く（代わりの素材と大きさが違っても、同じ大きさで出るように）。",
   ];
 }
 
 /**
- * 割り当てを画面で変えたことを AI に伝える文章。
- * blocked: 貼り付けを止めたあと（AI が最後に出したコードを、今の割り当てで出し直してもらう）
- * @param {{ ver: number, standIns: Record<string, string> }} assets
+ * 素材エディタで確定した、AI にやってほしいこと（置きかえと、新しく使う場面）。なければ ""
+ * @param {{ from?: { id: string, name: string }, to: { id: string, name: string }, where: string }[]} jobs
+ *   from があれば置きかえ、なければ新しく使う
  */
-export function buildAssetSyncPrompt(assets, { assetsText = "", blocked = false } = {}) {
+export function assetJobsText(jobs) {
+  if (!jobs?.length) return "";
+  const show = ({ id, name }) => `"${id}"（${name}）`;
+  const lines = jobs.map(({ from, to, where }) => {
+    if (!from) return `- 新しく使う: ${show(to)} を、次の場面で使う: ${where}`;
+    return where
+      ? `- 置きかえる: ${show(from)} を ${show(to)} に書きかえる。次の場面だけ（ほかの場面はそのまま）: ${where}`
+      : `- 置きかえる: ${show(from)} を、使っているところ全部で ${show(to)} に書きかえる`;
+  });
+  return [
+    "## 素材についてやってほしいこと",
+    "",
+    ...lines,
+    ...(jobs.filter((j) => j.from).length > 1
+      ? [
+          "",
+          "置きかえは、今のコードを見て全部を同時に行ってください（置きかえたあとの素材を、もう一度置きかえない）。",
+        ]
+      : []),
+  ].join("\n");
+}
+
+/**
+ * 素材の変更を AI に伝える文章。
+ * やってほしいこと（jobsText）があるときと、blocked（貼り付けを止めたあと）のときは、コードを出してもらう
+ * @param {{ ver: number, standIns: Record<string, string | null> }} assets
+ */
+export function buildAssetSyncPrompt(
+  assets,
+  { assetsText = "", jobsText = "", blocked = false } = {},
+) {
+  const code = "game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。";
+  const intro = blocked
+    ? "あなたが最後に出した game.js は、素材の割り当てが古いままでした。制作ページで素材を変えたので、今の内容に直して、もう一度出してください。"
+    : jobsText
+      ? "制作ページで、素材を変えました。あなたが最後に出した game.js を、下の内容に直してください。"
+      : "制作ページで、素材の割り当てを変えました。次に game.js を出すときから、今の割り当てを使ってください。";
+  const set = "`assetVer` と `standIns` を、上の内容に置きかえる（項目がなければ足す）。";
+  const ask = blocked
+    ? [
+        `- あなたが最後に出した game.js の ${set}`,
+        ...(jobsText
+          ? ["- 「素材についてやってほしいこと」を行う（もう行ったものは、そのまま）。"]
+          : []),
+        "- ほかの部分とメモは、最後に出したときのまま変えない。",
+        "",
+        code,
+      ]
+    : jobsText
+      ? [
+          `- ${set}`,
+          "- 「素材についてやってほしいこと」を行う。",
+          "- ほかの部分は変えない。",
+          "",
+          code,
+        ]
+      : ["今はまだコードを出さないでください。「わかりました」とだけ返事をしてください。"];
   return (
     [
-      blocked
-        ? "あなたが最後に出した game.js は、素材の割り当てが古いままでした。制作ページで割り当てを変えたので、今の割り当てに直して、もう一度出してください。"
-        : "制作ページで、素材の割り当てを変えました。次に game.js を出すときから、今の割り当てを使ってください。",
+      intro,
       "",
       ...(assetsText ? [assetsText, ""] : []),
       ...assetRules(assets),
       "",
+      ...(jobsText ? [jobsText, ""] : []),
       "## お願い",
       "",
-      blocked
-        ? "あなたが最後に出した game.js の `assetVer` と `standIns` を、上の内容にそのまま置きかえてください（項目がなければ足す）。ほかの部分とメモ（#GG-NOTES）は、最後に出したときのまま変えないでください。game.js の全文を、メモ付きで1つのコードブロックで出力してください。"
-        : "今はまだコードを出さないでください。「わかりました」とだけ返事をしてください。",
-    ].join("\n") + "\n"
-  );
-}
-
-/**
- * 使っている素材を、オリジナル素材に置きかえてもらう文章
- * @param {{ from: { id: string, name: string }, to: { id: string, name: string }, where: string,
- *   assets: { ver: number, standIns: Record<string, string> } }} ctx
- */
-export function buildReplacePrompt({ from, to, where, assets }) {
-  const { standIns } = assets;
-  const fromOwn = from.id.includes("-mine-");
-  const keep = fromOwn ? standIns[from.id] : from.id;
-  const part = String(where ?? "").trim();
-  return (
-    [
-      "あなたが最後に出した game.js で使っている素材を、別の素材に置きかえてください。",
-      "",
-      `- 置きかえる前: "${from.id}"（${from.name}）`,
-      `- 置きかえたあと: "${to.id}"（自分の素材「${to.name}」）`,
-      `- 置きかえる場面: ${part || "使っているところ全部"}`,
-      "",
-      ...assetRules(assets),
-      "",
-      "## お願い",
-      "",
-      `- コードの中の "${from.id}" を "${to.id}" に書きかえる${part ? "（上の「置きかえる場面」だけ。ほかの場面はそのまま）" : ""}。`,
-      standIns[to.id]
-        ? `- \`standIns\` の "${to.id}" は、今の "${standIns[to.id]}" のまま変えない。`
-        : keep
-          ? `- \`standIns\` に \`"${to.id}": "${keep}"\` を足す。`
-          : `- \`standIns\` に "${to.id}" の代わりの素材を足す（使える似た素材があるとき）。`,
-      ...(fromOwn && !part ? [`- \`standIns\` に "${from.id}" があれば消す。`] : []),
-      "- ほかの部分は変えない。",
-      "",
-      "game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。",
+      ...ask,
     ].join("\n") + "\n"
   );
 }
@@ -278,7 +296,8 @@ export function buildReplacePrompt({ from, to, where, assets }) {
  *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
- *   assets?: { ver: number, standIns: Record<string, string> }, // 今の素材の割り当て（素材に関する依頼で使う）
+ *   assets?: { ver: number, standIns: Record<string, string | null> }, // 今の素材の割り当て（素材に関する依頼で使う）
+ *   jobsText?: string,      // 確定したのに、まだコードに入っていない素材の変更（assetJobsText。なければ ""）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
@@ -393,6 +412,9 @@ export function buildPrompt(purposeId, ctx) {
           : "別のチャットで作っていたゲームの続きを、ここから作ります。これまでの流れと今のコードを渡します。",
         "",
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
+        ...(ctx.jobsText
+          ? [ctx.jobsText, "", "これは、次に game.js を出すときに一緒に行ってください。", ""]
+          : []),
       );
       if (timeline) {
         out.push(
@@ -491,6 +513,7 @@ export function buildPrompt(purposeId, ctx) {
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
         ...assetRules(ctx.assets),
         "",
+        ...(ctx.jobsText ? [ctx.jobsText, ""] : []),
         "## 素材についてやりたいこと",
         "",
         usage ||

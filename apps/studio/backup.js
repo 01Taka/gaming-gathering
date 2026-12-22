@@ -1,6 +1,6 @@
 // 全作品のバックアップ（1つの ZIP）の中身と、読み込むときの合流のしかた。画面や保存にはよらない計算だけを置く。
 //   gg-backup.json … 目印と保存した日時
-//   works.json     … 作品（今のコード、取り込んだ素材、依頼文の入力、「できない」の記録、作品の鍵、提出の状態）
+//   works.json     … 作品（今のコード、依頼文の入力、「できない」の記録、作品の鍵、提出の状態）
 //   history.json   … これまでのバージョン。似たコードが続くので、1つのファイルにまとめるとよく縮む
 //   own.json       … オリジナル素材の名前・ジャンル・フォルダ。ファイルは assets/<id>.<拡張子>
 import { GENRES, OWN_ID_RE } from "./library.js";
@@ -91,7 +91,6 @@ export function readBackup(files) {
     .filter((p) => typeof p.key === "string" && p.key && typeof p.code === "string")
     .map((p) => ({
       ...p,
-      own: Array.isArray(p.own) ? p.own.filter((id) => OWN_ID_RE.test(id)) : [],
       library: Array.isArray(p.library) ? p.library : [],
       requests: Array.isArray(p.requests) ? p.requests : [],
       prompts: isMap(p.prompts) ? p.prompts : {},

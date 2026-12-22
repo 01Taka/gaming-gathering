@@ -8,7 +8,6 @@ const work = (key, code, extra = {}) => ({
   key,
   code,
   updatedAt: 1,
-  own: [],
   library: [],
   requests: [],
   prompts: {},
@@ -30,7 +29,7 @@ const data = (projects = [], history = [], own = []) => ({ projects, history, ow
 
 // 書き出して読み込むと、同じ中身に戻る（圧縮あり・なしの両方）
 const full = data(
-  [work("p1", "code 2", { own: ["se-mine-o1"], submitKey: "k", requests: [{ text: "x" }] })],
+  [work("p1", "code 2", { submitKey: "k", requests: [{ text: "x" }] })],
   [ver("p1", 1), ver("p1", 2)],
   [sound("se-mine-o1", "AAAA", { label: "ジャンプ", folder: "敵" })],
 );
@@ -124,13 +123,8 @@ assert.deepEqual(
 // 素材: ID はコードに書いてあるので変えない。ない ID だけ足す
 r = plan(
   data([], [], [sound("se-mine-a", "AAAA")]),
-  data(
-    [work("p9", "x", { own: ["se-mine-a", "se-mine-b"] })],
-    [],
-    [sound("se-mine-a", "AAAA"), sound("se-mine-b", "AAAA")],
-  ),
+  data([work("p9", "x")], [], [sound("se-mine-a", "AAAA"), sound("se-mine-b", "AAAA")]),
 );
-assert.deepEqual(r.projects[0].own, ["se-mine-a", "se-mine-b"]);
 assert.deepEqual(
   r.own.map((a) => a.id),
   ["se-mine-b"],

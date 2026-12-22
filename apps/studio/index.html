@@ -110,14 +110,15 @@
           </div>
           <!-- 割り当てを手で変えたあと、まだ AI に伝えていないとき -->
           <div class="asset-notice" id="asset-notice" hidden>
-            <span>素材の割り当てを変えたことが、まだAIに伝わっていません。</span>
+            <span>素材の変更を、AIに送りましたか？</span>
             <details class="info">
               <summary aria-label="説明を見る" title="説明">i</summary>
               <div class="info-body">
-                このままAIに頼むと、AIは古い割り当てでコードを作るので、貼り付けられません。先にこの文章をAIに送ってください。
+                素材エディタで確定した変更です。送らずにほかのことを頼むと、AIは古い割り当てでコードを作るので、貼り付けられません。
               </div>
             </details>
-            <button type="button" id="asset-notice-copy">AIに伝える文章をコピー</button>
+            <button type="button" id="asset-notice-copy">文章をコピー</button>
+            <button type="button" id="asset-notice-sent">送った</button>
           </div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
@@ -167,11 +168,13 @@
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  追加した素材には、<code>se-mine-k7q2xm</code>
+                  追加・削除・名前・フォルダは、その場で保存されます。追加した素材には、<code
+                    >se-mine-k7q2xm</code
+                  >
                   のような素材IDが付き、このブラウザのどの作品でも同じIDで使えます。<br /><b
                     >使い方</b
                   >:
-                  「この作品に取り込む」を押し、開発エディタの「素材に関する依頼」でAIに頼むと、AIがコードにIDを書きます。もう使っている素材と入れ替えるときは「置きかえを頼む」を使います。<br /><b
+                  「この作品に取り込む」を押し、使う場面を書くか、もう使っている素材と置きかえます。最後に「確定してAIへの文章をコピー」を押し、AIに送って、出てきたコードを貼り付けます。確定するまで、作品は変わりません。<br /><b
                     >代わりの素材</b
                   >:
                   提出した作品に、オリジナル素材のファイルは入りません。提出した作品では「代わりの素材」になります。決めていなければ、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
@@ -181,6 +184,19 @@
             </div>
             <p class="note" id="own-empty" hidden></p>
             <div class="lib-groups" id="own-list"></div>
+            <!-- まだ確定していない変更（取り込み・代わりの素材・置きかえ・使う場面） -->
+            <div class="asset-pending" id="asset-pending" hidden>
+              <details>
+                <summary id="asset-pending-count"></summary>
+                <ul id="asset-pending-list"></ul>
+              </details>
+              <div class="row">
+                <button type="button" class="primary" id="asset-commit">
+                  確定してAIへの文章をコピー
+                </button>
+                <button type="button" id="asset-discard">取り消す</button>
+              </div>
+            </div>
             <datalist id="own-folders"></datalist>
             <p class="meta" id="asset-total"></p>
             <details class="sites-box">
@@ -611,7 +627,7 @@
         <textarea id="replace-where" rows="2" placeholder="例: ボスをたおしたときだけ"></textarea>
       </label>
       <div class="row">
-        <button type="button" class="primary" id="replace-copy">📋 AIに送る文章をコピー</button>
+        <button type="button" class="primary" id="replace-ok">これと置きかえる</button>
         <button type="button" id="replace-cancel">やめる</button>
       </div>
     </dialog>

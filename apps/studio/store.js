@@ -121,26 +121,6 @@ export async function writeRestored({ projects, history, own }) {
   }
 }
 
-/** 作品とオリジナル素材をまとめて書き換える（途中で止まっても片方だけにならないように） */
-async function updateOwn(change) {
-  const db = await open();
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction([PROJECTS, OWN], "readwrite");
-      const projectStore = tx.objectStore(PROJECTS);
-      const ownStore = tx.objectStore(OWN);
-      const projects = projectStore.getAll();
-      const assets = ownStore.getAll();
-      assets.onsuccess = () => change({ projectStore, ownStore }, projects.result, assets.result);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
 /** @returns {Promise<object[]>} 追加した順 */
 export async function listOwnAssets() {
   const all = await run(OWN, "readonly", (s) => s.getAll());
@@ -151,27 +131,19 @@ export function saveOwnAsset(asset) {
   return run(OWN, "readwrite", (s) => s.put(asset));
 }
 
-/** 素材を消し、どの作品の「取り込んだ素材」からも外す（コードは変えない） */
+/** 素材を消す（作品のコードは変えない。代わりの素材になる） */
 export function deleteOwnAsset(id) {
-  return updateOwn(({ projectStore, ownStore }, projects) => {
-    ownStore.delete(id);
-    for (const p of projects) {
-      if (Array.isArray(p.own) && p.own.includes(id))
-        projectStore.put({ ...p, own: p.own.filter((o) => o !== id) });
-    }
-  });
+  return run(OWN, "readwrite", (s) => s.delete(id));
 }
 
 /** コードに書ける ID がない素材（共通の ID になる前に登録したもの）に、ID を付け直す */
-export function giveOwnIds() {
-  return updateOwn(({ ownStore }, _projects, assets) => {
-    for (const a of assets) {
-      const id = commonId(a);
-      if (id === a.id) continue;
-      ownStore.delete(a.id);
-      ownStore.put({ ...a, id });
-    }
-  });
+export async function giveOwnIds() {
+  for (const a of await listOwnAssets()) {
+    const id = commonId(a);
+    if (id === a.id) continue;
+    await saveOwnAsset({ ...a, id });
+    await deleteOwnAsset(a.id);
+  }
 }
 
 // ---------------- バージョン ----------------

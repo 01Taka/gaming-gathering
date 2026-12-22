@@ -1,8 +1,7 @@
 // オリジナル素材（部員が自分で用意したファイル）の決まりごと。画面にも保存にもよらない計算だけを置く。
 // ファイル・名前・フォルダ・ID はこのブラウザの全作品で共有し、コードには ID を直接書く。
 //   共有: { id: "se-mine-k7q2xm", label, ext, size, dataUrl, genre, folder, addedAt }
-//   作品: own = 取り込んだ（AI に使ってよいと伝える）素材の ID の配列
-//   ファイルがないときの代わりの素材は、コードの standIns に書く（rules.js の readAssets / setAssets）
+//   作品: 取り込んだ素材と、ファイルがないときの代わりは、コードの standIns にだけ書く（rules.js の readAssets / setAssets）
 import { ASSET_TYPES } from "./rules.js";
 import { GENRES, OWN_ID_RE } from "./library.js";
 
@@ -47,16 +46,14 @@ export function foldersOf(assets, genre) {
 
 /**
  * 読み込んだ ZIP の素材を、共有の素材に入れる。ID はコードに書いてあるので変えない。同じ ID がもうあれば、それを使う。
- * @returns {{ own: string[], added: object[] }} ZIP に入っていた素材の ID と、新しく保存する素材
+ * @returns {object[]} 新しく保存する素材
  */
 export function absorbAssets(items, shared, makeId = newOwnId) {
-  const own = [];
   const added = [];
   for (const item of items) {
     if (!ASSET_TYPES[item.ext] || !item.dataUrl) continue;
     const genre = genreOf(item);
     const id = OWN_ID_RE.test(item.name) ? item.name : makeId(genre);
-    own.push(id);
     const all = [...shared, ...added];
     if (all.some((a) => a.id === id)) continue;
     added.push({
@@ -72,5 +69,5 @@ export function absorbAssets(items, shared, makeId = newOwnId) {
       addedAt: Date.now(),
     });
   }
-  return { own, added };
+  return added;
 }

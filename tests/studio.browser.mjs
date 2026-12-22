@@ -220,15 +220,72 @@ try {
   assert.ok((await row("ジャンプ").innerText()).includes(jump));
   assert.equal(await row("ジャンプ").getByText("代わりの素材を選ぶ").count(), 0);
 
-  // 取り込むと、「素材に関する依頼」に名前と ID、今の割り当てが入る
+  // 取り込みはためておくだけ。確定するまで、コードも依頼文も変わらない
+  const bar = page.locator("#asset-pending");
+  const leave = (label) => page.locator("#choice-buttons button").getByText(label).click();
+  const start = await codeNow();
+  assert.ok(await bar.isHidden());
   await row("ジャンプ").getByText("この作品に取り込む").click();
-  await until(async () => Object.values((await work("p1")).own).includes(jump), "取り込み");
   assert.match(await row("ジャンプ").innerText(), /提出すると: 鳴らない/);
+  assert.match(await bar.innerText(), /変更 1 件/);
+  assert.equal(await codeNow(), start);
+  // もう一度押すと元に戻り、変更はなくなる
+  await row("ジャンプ").getByText("取り込み済み（外す）").click();
+  assert.ok(await bar.isHidden());
+  await row("ジャンプ").getByText("この作品に取り込む").click();
+  await page.click("#asset-discard");
+  assert.ok(await bar.isHidden());
+  assert.equal(await row("ジャンプ").getByText("代わりの素材を選ぶ").count(), 0);
+
+  // 画面を離れようとすると聞く。素材エディタの中の移動では聞かない
+  await row("ジャンプ").getByText("この作品に取り込む").click();
+  await page.click('[data-libmode="library"]');
+  await page.click('[data-genre="bgm"]');
+  await page.click('[data-genre="se"]');
+  await page.click('[data-libmode="own"]');
+  assert.match(await bar.innerText(), /変更 1 件/);
+  await page.click('[data-tab="prompt"]');
+  await page.locator("#choice-message").getByText("「ジャンプ」: 取り込む").waitFor();
+  if (process.env.SHOTS) {
+    mkdirSync(process.env.SHOTS, { recursive: true });
+    await page.screenshot({ path: join(process.env.SHOTS, "leave.png") });
+  }
+  await leave("戻る");
+  assert.ok(await page.isVisible("#own-view"));
+  await page.click("#paste-run");
+  await leave("戻る");
+  assert.ok(await page.isHidden("#paste-box"));
+  await page.click('[data-tab="projects"]');
+  await leave("変更を捨てる");
+  assert.ok(await page.isHidden("#own-view"));
+  assert.equal(await codeNow(), start);
+  await openLibrary();
+  assert.ok(await bar.isHidden());
+  // ページを閉じるときは、ブラウザの確認が出る
+  await row("ジャンプ").getByText("この作品に取り込む").click();
+  const closing = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  assert.ok(await closing());
+
+  // 確定すると、代わりがなくても standIns に入り、番号が1つ上がる。使う場面も伝える
+  await row("ジャンプ").getByLabel("ジャンプ を使う場面").fill("ジャンプしたとき");
+  assert.match(await bar.innerText(), /変更 1 件/);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "pending.png") });
+  const firstAsk = await copied("#asset-commit");
+  assert.match(firstAsk, new RegExp(`assetVer: 2,\n {2}standIns: \\{\n {4}"${jump}": null,`));
+  assert.ok(firstAsk.includes(`新しく使う: "${jump}"（自分の素材「ジャンプ」）`));
+  assert.ok(firstAsk.includes("次の場面で使う: ジャンプしたとき") && firstAsk.includes("全文を"));
+  assert.ok((await codeNow()).includes(`"${jump}": null`));
+  assert.ok((await codeNow()).includes("assetVer: 2,"));
+  assert.ok((await bar.isHidden()) && !(await closing()));
+  await until(async () => (await work("p1")).code.includes(jump), "取り込みの保存");
+
+  // 「素材に関する依頼」には、名前と ID、今の割り当て、まだ終わっていない頼みごとが入る
   await openPurpose("assets");
   const ask1 = await page.textContent("#prompt-preview");
   assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`));
+  assert.ok(ask1.includes("次の場面で使う: ジャンプしたとき"));
   assert.ok(!ask1.includes("爆発」"), "取り込んでいない素材は伝えない");
-  assert.match(ask1, /assetVer: 1,\n {2}standIns: \{\},/);
   const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
   assert.match(ask1, /## 素材一覧（素材ライブラリ）/);
   await auto.uncheck();
@@ -240,7 +297,7 @@ try {
   const aiGame = (n, head) =>
     `GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n${head}  timeLimit: 30,\n  setup(g) {\n    this.n = ${n};\n    g.sound.play("${jump}");\n    g.sound.play("coin");\n  },\n});`;
   const heads = (ver, to) => `  assetVer: ${ver},\n  standIns: { "${jump}": "${to}" },\n`;
-  await pasteCode(aiGame(1, heads(1, second.id)));
+  await pasteCode(aiGame(1, heads(2, second.id)));
   await codeIs("this.n = 1");
   let sent;
   await until(async () => {
@@ -252,31 +309,33 @@ try {
   assert.equal(sent[jump], await fileOf("ジャンプ"));
   assert.ok(sent[second.id], "代わりの素材も渡る");
   assert.ok(!sent[boom]);
+  await openPurpose("assets");
+  assert.ok(!(await page.textContent("#prompt-preview")).includes("ジャンプしたとき"), "終わった");
   console.log("取り込みと AI のコード: OK");
 
-  // 代わりの素材を手で変える: コードに入り、番号が上がる。ver は上がらない
+  // 代わりの素材を手で変える: 確定するとコードに入り、番号が上がる。ver は上がらない
   await openLibrary();
   assert.ok(await row("ジャンプ").getByRole("button", { name: "使用中" }).isDisabled());
   assert.ok((await row("ジャンプ").innerText()).includes(`提出すると: 「${second.name}」になる`));
   const verNow = /ver: (\d+)/.exec(await codeNow())[1];
   await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
   await page.keyboard.press("Escape");
-  assert.ok((await codeNow()).includes("assetVer: 1,"), "やめると何も変わらない");
+  assert.ok(await bar.isHidden(), "やめると何も変わらない");
   await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
   await page.fill("#assign-search", third.id);
-  if (process.env.SHOTS) {
-    mkdirSync(process.env.SHOTS, { recursive: true });
-    await page.screenshot({ path: join(process.env.SHOTS, "stand-in.png") });
-  }
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "stand-in.png") });
   await assignRow(third.id).getByText("これにする").click();
+  assert.ok((await row("ジャンプ").innerText()).includes(`提出すると: 「${third.name}」になる`));
+  assert.ok((await codeNow()).includes("assetVer: 2,"), "確定するまで変わらない");
+  assert.match(await copied("#asset-commit"), /「わかりました」とだけ/);
   await codeIs(`"${jump}": "${third.id}"`);
-  assert.ok((await codeNow()).includes("assetVer: 2,"));
+  assert.ok((await codeNow()).includes("assetVer: 3,"));
   assert.equal(/ver: (\d+)/.exec(await codeNow())[1], verNow);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "own.png") });
 
   // 画面の下のお知らせは溜まらない。押すと消える
   assert.deepEqual(await page.locator(".toast").allInnerTexts(), [
-    "「ジャンプ」の代わりを変えました。開発エディタから AI にも伝えてください",
+    "確定して、文章をコピーしました。AI に送ってください",
   ]);
   await page.locator(".toast").click();
   assert.equal(await page.locator(".toast").count(), 0);
@@ -290,7 +349,7 @@ try {
 
   // 番号が古い・新しい・書いていないコードは、全体を入れずに止める
   const locked = await codeNow();
-  for (const head of [heads(1, second.id), heads(3, second.id), ""]) {
+  for (const head of [heads(2, second.id), heads(4, second.id), ""]) {
     await pasteCode(aiGame(2, head));
     await page.locator("#choice-message").getByText("AI に伝わっていません").waitFor();
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "blocked.png") });
@@ -298,22 +357,38 @@ try {
     assert.equal(await codeNow(), locked);
   }
   const sync = await copied("#choice-buttons button.primary");
-  assert.match(sync, /assetVer: 2,/);
+  assert.match(sync, /assetVer: 3,/);
   assert.ok(sync.includes(`"${jump}": "${third.id}"`) && /もう一度出してください/.test(sync));
   await openPurpose("bug");
   assert.ok(await page.isHidden("#asset-notice"), "文章をコピーしたら消える");
   // 直ったコードは入る。同じ番号なら、AI が変えた割り当てを使う
-  await pasteCode(aiGame(3, heads(2, "coin")));
+  await pasteCode(aiGame(3, heads(3, "coin")));
   await codeIs("this.n = 3");
   assert.ok((await codeNow()).includes(`"${jump}": "coin"`));
-  assert.ok((await codeNow()).includes("assetVer: 2,"));
+  assert.ok((await codeNow()).includes("assetVer: 3,"));
 
   // 先に伝える文章もある。内蔵の音も選べて、代わりをなくすこともできる
   await openLibrary();
   assert.match(await row("ジャンプ").innerText(), /「コイン」（内蔵の音）になる/);
   await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
   await page.click("#assign-remove");
-  await codeIs("standIns: {},");
+  await copied("#asset-commit");
+  await codeIs(`"${jump}": null`);
+  await openPurpose("bug");
+  await page.click("#asset-notice-sent");
+  assert.ok(await page.isHidden("#asset-notice"), "送ったと答えたら消える");
+  await openLibrary();
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.fill("#assign-search", second.id);
+  await assignRow(second.id).getByText("これにする").click();
+  // 離れるときの確認からも確定できる
+  await page.click('[data-tab="submit"]');
+  await leave("確定してAIへの文章をコピー");
+  await codeIs(`"${jump}": "${second.id}"`);
+  await openLibrary();
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.click("#assign-remove");
+  await copied("#asset-commit");
   await openPurpose("bug");
   assert.match(await copied("#asset-notice-copy"), /「わかりました」とだけ/);
   assert.ok(await page.isHidden("#asset-notice"));
@@ -326,30 +401,49 @@ try {
   const picks = await page.locator("#pf-revert-ver option").allInnerTexts();
   assert.ok(picks.length >= 3, picks.join("\n"));
   await page.selectOption("#pf-revert-ver", oldest);
-  assert.match(await page.textContent("#prompt-preview"), /assetVer: 3,/);
+  assert.match(await page.textContent("#prompt-preview"), /assetVer: 6,/);
   console.log("代わりの素材と番号: OK");
 
-  // 置きかえを頼む: 使っている素材（内蔵の音も）から選ぶ
+  // 置きかえ: 使っている素材（内蔵の音も）から選ぶ。ほかの変更とまとめて、番号は1回だけ上がる
   await openLibrary();
   await row("爆発").getByText("この作品に取り込む").click();
-  await row("爆発").getByText("置きかえを頼む").click();
+  await row("前の音").getByText("この作品に取り込む").click();
+  await row("爆発").getByText("使っている素材と置きかえる").click();
   assert.deepEqual(await page.locator("#replace-from option").allInnerTexts(), [
     "「コイン」（内蔵の音）",
     "「ジャンプ」",
   ]);
   await page.fill("#replace-where", "ゴールしたとき");
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "replace.png") });
-  const swap = await copied("#replace-copy");
-  assert.ok(swap.includes(`置きかえたあと: "${boom}"（自分の素材「爆発」）`));
-  assert.ok(swap.includes(`"${boom}": "coin"`) && swap.includes("ゴールしたとき"));
+  await page.click("#replace-ok");
   await page.locator("#replace-dialog").waitFor({ state: "hidden" });
-  await pasteCode(
-    aiGame(4, `  assetVer: 3,\n  standIns: { "${jump}": "${third.id}" },\n`).replace(
-      '"coin"',
-      `"${boom}"`,
-    ),
-  );
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.fill("#assign-search", third.id);
+  await assignRow(third.id).getByText("これにする").click();
+  assert.match(await bar.innerText(), /変更 3 件/);
+  await page.click("#asset-pending summary");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "own.png") });
+  const swap = await copied("#asset-commit");
+  assert.match(swap, /assetVer: 7,/);
+  assert.ok(swap.includes(`"coin"（「コイン」） を "${boom}"（自分の素材「爆発」） に書きかえる`));
+  assert.ok(swap.includes(`"${boom}": "coin"`) && swap.includes("ゴールしたとき"));
+  assert.ok(swap.includes(`"${jump}": "${third.id}"`) && swap.includes(`"se-mine-oaaa": null`));
+  // AI が取り込みを書き落としたら補い、頼んだ素材を使っていなければ知らせる
+  const head7 = `  assetVer: 7,\n  standIns: { "${jump}": "${third.id}", "se-mine-zzz": "coin" },\n`;
+  await pasteCode(aiGame(4, head7));
   await codeIs("this.n = 4");
+  const warn = await page.locator(".toast.warn").innerText();
+  assert.match(warn, /取り込みを補いました（.*前の音.*頼んだ素材がコードにありません（爆発）/);
+  assert.ok((await codeNow()).includes('"se-mine-oaaa": null'));
+  assert.ok(!(await codeNow()).includes("se-mine-zzz"), "AI が足した取り込みは入れない");
+  await pasteCode(aiGame(5, head7).replace('"coin");', `"${boom}");`));
+  await codeIs("this.n = 5");
+  // 使っていない素材は外せる
+  await openLibrary();
+  await row("前の音").getByText("取り込み済み（外す）").click();
+  await copied("#asset-commit");
+  assert.ok(!(await codeNow()).includes("se-mine-oaaa"));
+  assert.ok((await codeNow()).includes("assetVer: 8,"));
   console.log("置きかえ: OK");
 
   // 名前の変更は全作品で変わる。フォルダを消しても素材は残る
@@ -380,7 +474,7 @@ try {
   await page.setInputFiles("#import-zip", zip);
   await until(async () => (await stored()).projects.length === 3, "ZIP の読み込み");
   const imported = (await stored()).projects.find((p) => !["p1", "p2"].includes(p.key));
-  assert.deepEqual([...imported.own].sort(), [jump, boom].sort());
+  assert.ok(imported.code.includes(`"${jump}": "${third.id}"`));
   assert.equal((await stored()).own.length, 4);
 
   // 削除: 使っている作品の名前を出す。コードはそのままで、代わりの素材が鳴る
@@ -393,7 +487,6 @@ try {
   await until(async () => (await stored()).own.length === 3, "削除");
   assert.match(dialogs[0], /作品いち/);
   assert.ok(!dialogs[0].includes("作品に"), "使っていない作品は出さない");
-  await until(async () => !(await work(imported.key)).own.includes(jump), "取り込みからも外れる");
   assert.ok((await codeNow()).includes(jump));
 
   // スプライトシート: 追加するときにコマを選ぶ
@@ -429,8 +522,12 @@ try {
   assert.ok(size[0] <= 32, `1コマだけになる（${size}）`);
   assert.match(icon.id, /^icon-mine-/);
   await row("敵").getByText("この作品に取り込む").click();
-  await until(async () => (await work(imported.key)).own.includes(icon.id), "取り込み");
   assert.match(await row("敵").innerText(), /提出すると: 透明/);
+  await copied("#asset-commit");
+  await until(
+    async () => (await work(imported.key)).code.includes(`"${icon.id}": null`),
+    "取り込みの保存",
+  );
 
   // エンジン: ファイルがなければ代わりの素材。それもなければ、音は何もせず、画像は透明（止まらない）
   const silent = Buffer.alloc(44 + 1600);
@@ -529,7 +626,6 @@ try {
   for (const [key, p] of Object.entries(byKey(before.projects))) {
     const q = byKey(after.projects)[key];
     assert.equal(q.code, p.code);
-    assert.deepEqual(plain(q.own ?? []), plain(p.own ?? []));
   }
   assert.deepEqual(
     after.own.map((a) => [a.id, a.label, a.dataUrl]).sort(),

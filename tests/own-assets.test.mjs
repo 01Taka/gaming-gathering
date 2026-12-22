@@ -9,11 +9,12 @@ import {
   newOwnId,
   uniqueLabel,
 } from "../apps/studio/own-assets.js";
-import { buildAssetSyncPrompt, buildPrompt, buildReplacePrompt } from "../apps/studio/prompts.js";
+import { assetJobsText, buildAssetSyncPrompt, buildPrompt } from "../apps/studio/prompts.js";
 import {
   ASSET_NAME_RE,
   hideAssets,
   hideMeta,
+  mergeStandIns,
   readAssets,
   readMeta,
   setAssets,
@@ -76,9 +77,8 @@ const read = absorbAssets(
   shared,
   makeId,
 );
-assert.deepEqual(read.own, ["se-mine-aaa", "se-mine-bbb", "se-mine-n1"]);
 assert.deepEqual(
-  read.added.map((a) => [a.id, a.label, a.folder]),
+  read.map((a) => [a.id, a.label, a.folder]),
   [
     ["se-mine-bbb", "ジャンプ 2", "敵"],
     ["se-mine-n1", "名前だけ", ""],
@@ -143,6 +143,27 @@ let made;
 new Function("GG", tidy)({ defineGame: (d) => (made = d) });
 assert.deepEqual([made.gameId, made.meta.title, made.timeLimit], ["m3q2xm4p", "い", 30]);
 assert.deepEqual(made.standIns, want.standIns);
+// 代わりがまだない素材は null。空文字や undefined でも、null にそろえる
+const empty = setAssets(bare, { standIns: { "se-mine-a": null, "se-mine-b": "se-coin" } });
+assert.match(empty, /"se-mine-a": null,\n {4}"se-mine-b": "se-coin",/);
+assert.deepEqual(readAssets(empty).standIns, { "se-mine-a": null, "se-mine-b": "se-coin" });
+assert.equal(hideAssets(empty), bare);
+assert.deepEqual(
+  readAssets(empty.replace("null", '""').replace('"se-coin"', "undefined")).standIns,
+  { "se-mine-a": null, "se-mine-b": null },
+);
+// 貼り付けたコード: 値は貼り付けたほう、キー（取り込み）は今のほう
+assert.deepEqual(
+  mergeStandIns(
+    { "se-mine-a": "se-new", "se-mine-x": "se-x", "se-mine-u": "se-u" },
+    { "se-mine-a": "se-old", "se-mine-b": null },
+    ["se-mine-u", "se-mine-v"],
+  ),
+  {
+    standIns: { "se-mine-a": "se-new", "se-mine-b": null, "se-mine-u": "se-u", "se-mine-v": null },
+    restored: ["se-mine-b"],
+  },
+);
 // gameId を書き忘れたコードを貼り直しても、形は同じになる
 const noId = 'GG.defineGame({\n  api: 1,\n  controls: "move",\n\n  setup() {},\n});';
 const place = (code) => setMetaFields(setAssets(code, {}), { gameId: "k7q2xm4p", title: "あ" });
@@ -167,14 +188,21 @@ assert.match(buildPrompt("assets", ctx).text, /assetVer: 3,/);
 const bug = buildPrompt("bug", { ...ctx, values: { problem: "x" } }).text;
 assert.ok(!bug.includes("assetVer"), "ほかの依頼には入れない");
 
-const to = { id: "se-mine-b", name: "ぴょん" };
-const replace = (from, where = "") => buildReplacePrompt({ from, to, where, assets });
-assert.match(replace({ id: "se-hit", name: "当たる" }), /"se-mine-b": "se-hit"` を足す/);
-const remake = replace({ id: "se-mine-a", name: "前の音" });
-assert.match(remake, /"se-mine-b": "se-coin"` を足す/, "代わりは引き継ぐ");
-assert.match(remake, /"se-mine-a" があれば消す/);
-const part = replace({ id: "se-mine-a", name: "前の音" }, "ボスのとき");
-assert.match(part, /置きかえる場面: ボスのとき/);
-assert.ok(!part.includes("あれば消す"), "一部だけなら、前の素材の代わりは残す");
+// 確定した変更は、1つの文章にまとめる
+const [a, b, c] = ["a", "b", "c"].map((x) => ({ id: `se-mine-${x}`, name: `「${x}」` }));
+assert.equal(assetJobsText([]), "");
+const jobsText = assetJobsText([
+  { to: a, where: "ジャンプしたとき" },
+  { from: a, to: b, where: "" },
+  { from: b, to: c, where: "ボスのとき" },
+]);
+assert.match(jobsText, /新しく使う: "se-mine-a"（「a」） を、次の場面で使う: ジャンプしたとき/);
+assert.match(jobsText, /"se-mine-a"（「a」） を、使っているところ全部で "se-mine-b"/);
+assert.match(jobsText, /次の場面だけ（ほかの場面はそのまま）: ボスのとき/);
+assert.match(jobsText, /全部を同時に/);
+const sync = buildAssetSyncPrompt(assets, { jobsText });
+assert.ok(sync.includes(jobsText) && sync.includes("全文を") && !sync.includes("わかりました"));
+assert.ok(buildAssetSyncPrompt(assets, { jobsText, blocked: true }).includes(jobsText));
+assert.ok(buildPrompt("assets", { ...ctx, jobsText }).text.includes(jobsText));
 
 console.log("オリジナル素材の決まり: OK");
