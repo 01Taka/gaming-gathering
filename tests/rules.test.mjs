@@ -67,6 +67,9 @@ assert.deepEqual(readMeta(filled), {
   id: "k7q2xm4p",
   slug: "cat-fish",
   controls: "",
+  howToPlay: "",
+  colorTop: "",
+  colorBottom: "",
   ver: 3,
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
@@ -89,6 +92,9 @@ assert.deepEqual(readMeta(again), {
   id: "zzzzzzzz",
   slug: "cat-fish",
   controls: "",
+  howToPlay: "",
+  colorTop: "",
+  colorBottom: "",
   ver: 4,
 });
 // 書き戻しを2回しても同じ
@@ -157,10 +163,10 @@ console.log("prompts: ok");
 
 // ver（制作ページだけが数える版の番号）は AI に送る文章に出さない
 {
-  const { hideVer } = await import("../apps/studio/prompts.js");
+  const { hideFields } = await import("../apps/studio/rules.js");
   const withVer =
     'GG.defineGame({\n  api: 1,\n  title: "t",\n  ver: 3,\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
-  assert.equal(hideVer(withVer), withVer.replace("  ver: 3,\n", ""));
+  assert.equal(hideFields(withVer), withVer.replace('  title: "t",\n  ver: 3,\n', ""));
   const ctxV = {
     ...promptCtx,
     code: withVer,
@@ -218,3 +224,62 @@ console.log("prompts (assets): ok");
   }
 }
 console.log("samples: ok");
+
+// サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す。色は #rrggbb だけ
+{
+  const { dropSetup, hideFields, parseSetup } = await import("../apps/studio/rules.js");
+  const { buildThumbPrompt } = await import("../apps/studio/prompts.js");
+  const answer =
+    "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\ncolorBottom: blue\nfoo: 1\n*/\n";
+  assert.deepEqual(parseSetup(answer), {
+    title: "ねこと魚: 海",
+    slug: "cat-fish",
+    colorTop: "#1e3c72",
+  });
+  assert.deepEqual(parseSetup('```text\n#GG-SETUP\nhowToPlay: "よける"\n```\nどうぞ\ntitle: x'), {
+    howToPlay: "よける",
+  });
+  assert.equal(parseSetup("title: x"), null);
+  const body =
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  setup(g) {\n    g.title({ title: "x" });\n  },\n});';
+  const memo = "/* #GG-NOTES\n変更点: なし\n*/\n";
+  assert.equal(dropSetup(memo + answer + body), memo + body);
+
+  // 足して外すと元に戻る。1行に続けて書いたコードでも同じ
+  const fields = {
+    ver: 2,
+    author: "2026-kind-gull",
+    title: "t",
+    slug: "t-t",
+    howToPlay: '1行目\n2行目 "引用"',
+    colorTop: "#1e3c72",
+    colorBottom: "#2a5298",
+  };
+  const oneLine = 'GG.defineGame({ api: 1, gameId: "k7q2xm4p", setup(g) {} });';
+  for (const c of [memo + body, oneLine]) {
+    const full = setMetaFields(c, fields);
+    const { id, controls, ...rest } = readMeta(full);
+    assert.deepEqual(rest, fields);
+    assert.equal(id + controls, "k7q2xm4p");
+    new Function(full);
+    assert.equal(hideFields(full).replace(/\s+/g, " "), c.replace(/\s+/g, " "));
+  }
+
+  // AI に送る文章に、制作ページが管理する項目を出さない
+  const full = setMetaFields(body, fields);
+  for (const id of ["unstable", "newai", "revert"]) {
+    const { text } = buildPrompt(id, {
+      ...promptCtx,
+      code: full,
+      revertTo: { ver: 1, code: full },
+      values: { ver: "1", wish: "x" },
+    });
+    assert.ok(text.includes('gameId: "k7q2xm4p"'), id);
+    assert.ok(!/2026-kind-gull|howToPlay|colorTop|slug/.test(text), id);
+  }
+  assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
+  const ask = buildThumbPrompt(readMeta(full), "");
+  assert.match(ask, /上 #1e3c72、下 #2a5298/);
+  assert.ok(!ask.includes("defineGame"));
+}
+console.log("setup: ok");

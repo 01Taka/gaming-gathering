@@ -4,6 +4,7 @@
 //   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・送ったフォームを、貼り付けて実行したときに空にする
+//   ・サムネイル（名前・説明・色）を、手と専用の貼り付け欄で変える
 //   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -639,6 +640,116 @@ try {
   assert.equal(await page.inputValue("#pf-bug-expect"), "書きかけ");
   assert.deepEqual(pageErrors, []);
   console.log("フォームのクリア: OK");
+
+  // サムネイル: はじめのコードの #GG-SETUP から名前と色が入り、AI に送る文章には出ない
+  const thumbPaste = (text) =>
+    page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData("text", t);
+      document
+        .getElementById("thumb-paste")
+        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+    }, text);
+  const codeHas = (text) =>
+    until(async () => (await page.inputValue("#code")).includes(text), `コードに ${text}`);
+  const setup =
+    "/* #GG-NOTES\n変更点: なし\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\ncolorTop: #1e6f9f\ncolorBottom: #0b2545\n*/\n";
+  const thumbGame = (n, extra = "") =>
+    `GG.defineGame({\n  api: 1,\n${extra}  controls: "move",\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
+  await page.click('[data-tab="projects"]');
+  await page.click("#new-project");
+  await page.click('[data-view="thumb"]');
+  assert.ok(await page.isVisible("#thumb-empty"));
+  assert.ok(await page.isHidden("#thumb-form"));
+  await pasteCode(setup + thumbGame(1));
+  await placedVer(1);
+  const first1 = await page.inputValue("#code");
+  assert.ok(!first1.includes("#GG-SETUP"));
+  for (const t of [
+    'title: "ねこの魚キャッチ"',
+    'slug: "cat-fish"',
+    'colorTop: "#1e6f9f"',
+    'author: "2026-maple-otter"',
+  ])
+    assert.ok(first1.includes(t), t);
+  await page.click('[data-view="thumb"]');
+  assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
+  assert.equal(await page.inputValue("#game-bottom"), "#0b2545");
+  assert.equal(await page.inputValue("#game-how"), "");
+  await page.click('[data-tab="submit"]');
+  assert.match(await page.innerText("#checks"), /説明が空です/);
+
+  // 手で直すとコードに入り、版は増えない。次に AI のコードを貼っても戻らない
+  await page.fill("#game-title", "ねこのおさかな大作戦");
+  await page.fill("#game-how", "← → で動かして、落ちてくる魚を集めよう");
+  await page.locator("#game-how").blur();
+  await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');
+  await codeHas("ver: 1,");
+  assert.match(await page.innerText("#checks"), /落ちてくる魚を集めよう」（使う操作: 移動/);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "thumb.png") });
+  // ゲームに戻ると、新しいタイトル画面から動かし直す
+  await page.click('[data-view="game"]');
+  await page.locator("#play-status").getByText("「ねこのおさかな大作戦」を実行中").waitFor();
+  if (process.env.SHOTS) {
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: join(process.env.SHOTS, "thumb-game.png") });
+  }
+  await pasteCode(thumbGame(2, '  title: "AIの名前",\n  howToPlay: "AIの説明",\n'));
+  await placedVer(2);
+  await codeHas('title: "ねこのおさかな大作戦"');
+  await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');
+  await codeHas("ver: 2,");
+  // 名前だけが違うコードを貼り直しても、版は増えない
+  await pasteCode(thumbGame(2));
+  await page.locator("#play-status").getByText("を実行中").waitFor();
+  await codeHas("ver: 2,");
+
+  // 専用の修正依頼と貼り付け欄: ゲームのコードと依頼文そのものは受け付けない
+  await page.click('[data-view="thumb"]');
+  const kept = await page.inputValue("#code");
+  await page.fill("#thumb-wish", "もっと明るく");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("#thumb-copy");
+  const thumbAsk = await page.evaluate(() => navigator.clipboard.readText());
+  await context.clearPermissions();
+  assert.match(thumbAsk, /もっと明るく/);
+  for (const [text, reason] of [
+    [thumbAsk, /AI に送る文章/],
+    [thumbGame(3), /ゲームのコードです/],
+    ["こんにちは", /見つかりませんでした/],
+  ]) {
+    await thumbPaste(text);
+    assert.match(await page.innerText("#choice-message"), reason);
+    await page.locator("#choice-buttons button").click();
+  }
+  assert.equal(await page.inputValue("#code"), kept);
+  await thumbPaste(
+    "```text\n#GG-SETUP\ntitle: おさかなパラダイス\ncolorTop: #ff9f43\ncolorBottom: #ee5253\n```",
+  );
+  await codeHas('title: "おさかなパラダイス"');
+  await codeHas('colorTop: "#ff9f43"');
+  assert.equal(await page.inputValue("#game-title"), "おさかなパラダイス");
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, "thumb-ai.png"), fullPage: true });
+  await page.click("#thumb-undo");
+  await codeHas('title: "ねこのおさかな大作戦"');
+  assert.equal(await page.inputValue("#code"), kept);
+
+  // 「貼り付けて実行」に貼ったら、サムネイルのタブへ案内する
+  await pasteCode("#GG-SETUP\ntitle: x");
+  assert.match(await page.innerText("#choice-message"), /サムネイル/);
+  await page.locator("#choice-buttons button").click();
+  assert.equal(await page.inputValue("#code"), kept);
+
+  // AI が名前を書かなくても動く。あとの版で名前が来たら入る
+  await page.click('[data-tab="projects"]');
+  await page.click("#new-project");
+  await pasteCode(thumbGame(5));
+  await page.locator("#play-status").getByText("「名前のないゲーム」を実行中").waitFor();
+  await pasteCode(setup + thumbGame(6));
+  await page.locator("#play-status").getByText("「ねこの魚キャッチ」を実行中").waitFor();
+  assert.deepEqual(pageErrors, []);
+  console.log("サムネイル: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);

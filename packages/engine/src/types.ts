@@ -4,6 +4,9 @@ export interface GameDefinition {
   title: string;
   author: string;
   howToPlay?: string;
+  /** タイトル画面の背景（上から下へのグラデーション）。#rrggbb */
+  colorTop?: string;
+  colorBottom?: string;
   timeLimit?: number;
   /** 使う操作のテンプレート（controls.ts） */
   controls?: string;

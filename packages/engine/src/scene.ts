@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 
 import { playMusic, playSound, stopMusic } from "./audio";
-import { toColorNumber, toCssColor } from "./color";
+import { titleColors, toColorNumber, toCssColor } from "./color";
 import { type ControlKind, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
@@ -14,6 +14,7 @@ import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } f
 /** オリジナル素材の ID（icon-mine-1 など。ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
 const OWN_SLOT_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
 const BLANK = "__gg-blank";
+const TITLE_BG = "__gg-title";
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -256,9 +257,31 @@ export class GGScene extends Phaser.Scene {
     return r;
   }
 
+  /** タイトル画面の背景: 2色のグラデーション。明るい色でも文字が読めるよう、少し暗くする */
+  private titleBackground() {
+    if (!this.textures.exists(TITLE_BG)) {
+      const texture = this.textures.createCanvas(TITLE_BG, 2, HEIGHT);
+      if (!texture) return void this.uiDim(1);
+      const ctx = texture.getContext();
+      const [top, bottom] = titleColors(this.def.colorTop, this.def.colorBottom);
+      const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+      gradient.addColorStop(0, top);
+      gradient.addColorStop(1, bottom);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 2, HEIGHT);
+      texture.refresh();
+    }
+    const image = this.add
+      .image(WIDTH / 2, HEIGHT / 2, TITLE_BG)
+      .setDisplaySize(WIDTH, HEIGHT)
+      .setDepth(UI_DEPTH);
+    this.ui.push(image);
+    this.uiDim(0.3);
+  }
+
   private showTitle() {
     this.setPhase("title");
-    this.uiDim(1);
+    this.titleBackground();
     if (runtime.mode === "festival" && runtime.player) {
       this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
     }

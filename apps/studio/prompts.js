@@ -1,6 +1,8 @@
 // 開発エディタ（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
+import { controlsText, hideFields, titleColors } from "./rules.js";
+
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
  * check（チェックボックス。最初は入っていて、外すと値が "off" になる）
@@ -143,22 +145,9 @@ export function guideBody(guide, { withoutSample = false } = {}) {
     .trimEnd();
 }
 
-/** AI に見せるコード。ver（制作ページだけが数える版の番号）の行は外す */
+/** AI に見せるコード。制作ページが管理する項目（名前・説明・色・作者・ver）の行は外す */
 function codeBlock(code) {
-  return ["```js", hideVer(code).trimEnd(), "```"].join("\n");
-}
-
-/** GG.defineGame の中の ver: の行を外す（関数より前の、作品の情報を書く部分だけを見る） */
-export function hideVer(code) {
-  code = String(code ?? "");
-  const start = code.search(/GG\s*\.\s*defineGame\s*\(/);
-  if (start < 0) return code;
-  const fn = /\b(setup|update|onTimeUp)\s*(\(|:)/.exec(code.slice(start));
-  const end = fn ? start + fn.index : code.length;
-  const meta = code
-    .slice(start, end)
-    .replace(/^[ \t]*ver\s*:\s*\d+\s*,?[ \t]*(\/\/[^\n]*)?\n/m, "");
-  return code.slice(0, start) + meta + code.slice(end);
+  return ["```js", hideFields(code).trimEnd(), "```"].join("\n");
 }
 
 /** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
@@ -212,7 +201,6 @@ export function timelineText(history, engineVersion) {
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
  *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
- *   memberId?: string,      // 作者のメンバーID（あれば「新しく作る」の作品の情報に入れる）
  *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
  *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
  *   engineVersion?: string, // 今のエンジンのバージョン
@@ -243,7 +231,6 @@ export function buildPrompt(purposeId, ctx) {
         "## この作品の情報",
         "",
         `- 作品ID（gameId）: "${ctx.newGameId ?? ""}"（このまま写す）`,
-        ...(ctx.memberId ? [`- 作者（author）: "${ctx.memberId}"（このまま写す）`] : []),
         "",
         "## 作りたいゲーム",
         "",
@@ -252,8 +239,20 @@ export function buildPrompt(purposeId, ctx) {
         "## お願い",
         "",
         "上の説明書のルールを守って、このゲームの game.js を作ってください。",
-        "- 1回目なので、title と slug はゲームの内容から決め、メモの「変更点」と「バグ修正」は「なし」にしてください（「メッセージ」と「改善案」は、あれば書く）。",
+        "- 1回目なので、メモの「変更点」と「バグ修正」は「なし」にしてください（「メッセージ」と「改善案」は、あれば書く）。",
         "- 素材はまだないので、絵文字・図形・内蔵の効果音で作ってください。",
+        "- 今回だけ、メモのすぐ下（`GG.defineGame` の前）に、次の形のコメントを書いてください。制作ページが読み取って、タイトル画面に使います。2回目からは書かないでください。",
+        "",
+        "```js",
+        "/* #GG-SETUP",
+        "title: ゲームの内容から決めたタイトル",
+        "slug: タイトルを英語にした短い名前（半角の英小文字と - だけ。2〜21文字。例 cat-fish）",
+        `colorTop: タイトル画面の背景の、上の色（#rrggbb）`,
+        `colorBottom: 下の色（#rrggbb）`,
+        "*/",
+        "```",
+        "",
+        "2色は、上から下へのグラデーションになります。ゲームの雰囲気に合い、白い文字が読みやすい色にしてください。",
       );
       break;
 
@@ -429,4 +428,47 @@ export function buildPrompt(purposeId, ctx) {
     }
   }
   return { text: out.join("\n").trim() + "\n", missing, problems };
+}
+
+/**
+ * サムネイル（名前・説明・色）だけを直してもらう文章。答えは #GG-SETUP の形で返る
+ * @param {{ title: string, howToPlay: string, colorTop: string, colorBottom: string, controls: string }} meta 今の値
+ * @param {string} wish 直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
+ */
+export function buildThumbPrompt(meta, wish) {
+  const [top, bottom] = titleColors(meta.colorTop, meta.colorBottom);
+  return (
+    [
+      "今作っているゲームの、タイトル画面（名前・説明・背景の色）だけを直したいです。ゲームのコードは変えないので、game.js は出さないでください。",
+      "",
+      "## 今のタイトル画面",
+      "",
+      `- 名前: ${meta.title || "（まだない）"}`,
+      `- 説明: ${meta.howToPlay.replace(/\n/g, " ") || "（まだない）"}`,
+      `- 背景の色: 上 ${top}、下 ${bottom}（上から下へのグラデーション）`,
+      `- 使う操作: ${controlsText(meta.controls)}`,
+      "",
+      "## 直してほしいこと",
+      "",
+      String(wish ?? "").trim() ||
+        (meta.howToPlay
+          ? "説明を、はじめて遊ぶ人にもっと分かりやすくしてください。"
+          : "説明を書いてください。"),
+      "",
+      "## お願い",
+      "",
+      "次の形の **1つのコードブロック** だけを出力してください。直さない項目の行は書かないでください。",
+      "",
+      "```text",
+      "#GG-SETUP",
+      "title: 名前",
+      "howToPlay: 説明",
+      "colorTop: 上の色（#rrggbb）",
+      "colorBottom: 下の色（#rrggbb）",
+      "```",
+      "",
+      "- 説明は、何をどう操作して、何をめざすのかが分かる1文にする（60文字まで）。上の「使う操作」だけを書き、「スペース」「シフト」のようにキーの名前で書く（「Aボタン」とは書かない）。",
+      "- 色は2つとも書く。白い文字が読みやすい色にする。",
+    ].join("\n") + "\n"
+  );
 }

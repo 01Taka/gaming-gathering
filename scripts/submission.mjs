@@ -187,6 +187,8 @@ function checkWork(files, memberId, formGameId) {
   if (meta.author && meta.author !== memberId) {
     warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
   }
+  if (result.code !== null && !meta.howToPlay.trim())
+    warnings.push("遊び方の説明（howToPlay）が空です");
   // 作品IDは game.js の gameId を優先し、なければフォームの値を使う
   const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
   if (!gameId) {

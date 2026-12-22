@@ -79,13 +79,13 @@ export function controlsWith(controls, kind) {
     .sort((a, b) => CONTROLS[a].length - CONTROLS[b].length)[0];
 }
 
-/** game.js から title・author・作品ID（gameId）・slug・controls・ver を読み取る（実行はしない） */
+/** game.js から作品の情報（タイトル・作者・作品ID・説明・色など）を読み取る（実行はしない） */
 export function readMeta(code) {
   code = metaPart(stripNotes(String(code ?? ""))).meta;
   const pick = (key) => {
     const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
-    // \" や \\ のような書き方は、もとの文字に戻す（\n などはそのまま）
-    return m ? m[2].replace(/\\(["'`\\])/g, "$1") : "";
+    // \" や \\、\n のような書き方は、もとの文字に戻す（ほかはそのまま）
+    return m ? m[2].replace(/\\(["'`\\n])/g, (_, c) => (c === "n" ? "\n" : c)) : "";
   };
   const ver = /\bver\s*:\s*(\d+)/.exec(code);
   return {
@@ -94,6 +94,9 @@ export function readMeta(code) {
     id: pick("gameId"),
     slug: pick("slug"),
     controls: pick("controls"),
+    howToPlay: pick("howToPlay"),
+    colorTop: pick("colorTop"),
+    colorBottom: pick("colorBottom"),
     ver: ver ? Number(ver[1]) : null,
   };
 }
@@ -155,13 +158,85 @@ export function workFolderName(id, slug) {
   return `${id}-${sanitizeSlug(slug)}`;
 }
 
+/** GG.defineGame の作品の情報の並び。足すときの位置に使う */
+const META_ORDER = [
+  "api",
+  "gameId",
+  "ver",
+  "author",
+  "title",
+  "slug",
+  "howToPlay",
+  "colorTop",
+  "colorBottom",
+];
+
+/** 制作ページが管理し、AI には見せない項目（gameId は、別の作品のコードを貼ったときに気づけるよう見せる） */
+const HIDDEN_FIELDS = ["ver", "author", "title", "slug", "howToPlay", "colorTop", "colorBottom"];
+
+/** AI に見せない項目の行を外す（関数より前の、作品の情報を書く部分だけを見る） */
+export function hideFields(code) {
+  code = String(code ?? "");
+  const start = code.search(/GG\s*\.\s*defineGame\s*\(/);
+  if (start < 0) return code;
+  const { meta, body } = metaPart(code.slice(start));
+  let rest = meta;
+  for (const key of HIDDEN_FIELDS) {
+    const value = `(?:\\d+|(["'\`])(?:\\\\.|(?!\\1).)*\\1)`;
+    const line = new RegExp(
+      `^[ \\t]*${key}\\s*:\\s*${value}[ \\t]*,?[ \\t]*(?://[^\\n]*)?\\n`,
+      "m",
+    );
+    // 1行に続けて書いてあるとき
+    const inline = new RegExp(`(?<=[{,]\\s*)${key}\\s*:\\s*${value}\\s*,[ \\t]*`);
+    rest = line.test(rest) ? rest.replace(line, "") : rest.replace(inline, "");
+  }
+  return code.slice(0, start) + rest + body;
+}
+
+// ---------------- サムネイル（タイトル画面の名前・説明・色） ----------------
+
+/** 色がない作品のタイトル画面（上・下）。エンジンの color.ts と同じ */
+export const TITLE_COLORS = ["#24476b", "#0d1626"];
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/** タイトル画面の2色（上・下）。どちらかでも正しくなければ、決まった2色 */
+export function titleColors(top, bottom) {
+  return COLOR_RE.test(top) && COLOR_RE.test(bottom) ? [top, bottom] : [...TITLE_COLORS];
+}
+
+const SETUP_KEYS = ["title", "slug", "howToPlay", "colorTop", "colorBottom"];
+
 /**
- * GG.defineGame の中の gameId・title・slug・ver を書き換える（なければ足す）。
+ * AI が書いた #GG-SETUP（名前・説明・色）を読み取る。目印がなければ null。
+ * 書いていない項目と、正しくない色は入れない
+ */
+export function parseSetup(text) {
+  const m = /#GG-SETUP[^\n]*\n([\s\S]*?)(?:\*\/|```|$)/.exec(String(text ?? ""));
+  if (!m) return null;
+  const out = {};
+  for (const raw of m[1].split("\n")) {
+    const kv = /^[\s*・-]*([A-Za-z]+)\s*[:：]\s*(.*)$/.exec(raw);
+    if (!kv || !SETUP_KEYS.includes(kv[1])) continue;
+    const value = kv[2]
+      .trim()
+      .replace(/^(["'「])(.*)(["'」]),?$/, "$2")
+      .trim();
+    if (!value || (kv[1].startsWith("color") && !COLOR_RE.test(value))) continue;
+    out[kv[1]] = value;
+  }
+  return out;
+}
+
+/** コードから #GG-SETUP のコメントを外す（中身は作品の情報に入れるので、もう要らない） */
+export function dropSetup(code) {
+  return String(code ?? "").replace(/\/\*\s*#GG-SETUP[\s\S]*?\*\/[ \t]*\n?/g, "");
+}
+
+/**
+ * GG.defineGame の中の作品の情報を書き換える（なければ足す）。
  * 値に undefined を渡した項目はさわらない。メモ（#GG-NOTES）の中は書き換えない。
  */
-/** GG.defineGame の作品の情報の並び（変えない項目 → 変えてよい項目）。足すときの位置に使う */
-const META_ORDER = ["api", "gameId", "ver", "author", "title", "slug"];
-
 export function setMetaFields(code, fields) {
   code = String(code ?? "");
   const notes = NOTES_RE.exec(code);
@@ -189,8 +264,12 @@ export function setMetaFields(code, fields) {
     const before = META_ORDER.slice(0, META_ORDER.indexOf(key)).reverse();
     const anchor =
       before.map(metaLine).find(Boolean) ?? /GG\s*\.\s*defineGame\s*\(\s*\{[^\n]*\n/.exec(rest);
-    const at = anchor ? anchor.index + anchor[0].length : -1;
-    if (at < 0) continue;
+    if (!anchor) {
+      // 1行に続けて書いてあるときは、{ のすぐ後ろに足す
+      rest = rest.replace(/GG\s*\.\s*defineGame\s*\(\s*\{/, (s) => `${s} ${key}: ${literal},`);
+      continue;
+    }
+    const at = anchor.index + anchor[0].length;
     const indent = /^[ \t]*/.exec(rest.slice(at))[0] || "  ";
     const line = `${indent}${key}: ${literal},\n`;
     rest = rest.slice(0, at) + line + rest.slice(at);

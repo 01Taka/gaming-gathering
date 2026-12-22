@@ -58,6 +58,9 @@
             card.className = "card";
             var strong = document.createElement("strong");
             strong.textContent = game.title;
+            strong.className = "card-cover";
+            strong.style.setProperty("--top", game.colors[0]);
+            strong.style.setProperty("--bottom", game.colors[1]);
             var span = document.createElement("span");
             span.textContent = game.author ? "作: " + game.author : "";
             var keys = document.createElement("span");
