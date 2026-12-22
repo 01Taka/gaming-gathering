@@ -221,8 +221,6 @@
                   </div>
                 </details>
               </div>
-              <label for="game-title">タイトル</label>
-              <input id="game-title" autocomplete="off" placeholder="コードを貼ると入ります" />
               <label for="game-slug">安全な名前</label>
               <div>
                 <div class="row">
@@ -231,7 +229,7 @@
                     <summary aria-label="説明を見る" title="説明">i</summary>
                     <div class="info-body">
                       タイトルを英語にした短い名前（半角の英小文字と -
-                      だけ）。提出した作品のフォルダ名「作品ID-安全な名前」に使います。タイトルも安全な名前も、ここで直すとコードにも書き戻します。作品ID（<code
+                      だけ）。提出した作品のフォルダ名「作品ID-安全な名前」に使います。作品ID（<code
                         id="game-id"
                       ></code
                       >）は作品ごとに制作ページが付ける目印で、変わりません。
@@ -351,6 +349,7 @@
           <button type="button" role="tab" data-view="message">
             メッセージ<span class="dot" id="message-dot" hidden></span>
           </button>
+          <button type="button" role="tab" data-view="thumb">サムネイル</button>
         </nav>
 
         <div class="view" id="view-message">
@@ -379,6 +378,68 @@
           <p class="note" id="message-empty">
             AIからのメッセージ（AIが自分で決めたこと、確かめてほしいことなど）と、「今のエンジンではできない」と答えたときの説明が、ここに古いものまで全部出ます。
           </p>
+        </div>
+
+        <!-- タイトル画面の名前・説明・色。ここで変えられるのはこの4つだけで、ゲームの動きは変わらない -->
+        <div class="view" id="view-thumb">
+          <div class="thumb-preview" id="thumb-preview" role="img" aria-label="タイトル画面の見本">
+            <span class="thumb-title" id="thumb-show-title"></span>
+            <span class="thumb-author" id="thumb-show-author"></span>
+            <span class="thumb-how" id="thumb-show-how"></span>
+            <span class="thumb-time" id="thumb-show-time"></span>
+            <span class="thumb-start">スペース / クリック でスタート</span>
+          </div>
+          <p class="note" id="thumb-empty">コードを貼ると、ここで名前・説明・色を変えられます。</p>
+          <div class="form-grid" id="thumb-form">
+            <label for="game-title">ゲーム名</label>
+            <input id="game-title" autocomplete="off" />
+            <label for="game-how">説明</label>
+            <textarea
+              id="game-how"
+              rows="2"
+              placeholder="例: ← → で動かして、落ちてくる魚を集めよう"
+            ></textarea>
+            <span class="form-label">背景の色</span>
+            <div class="row">
+              <label class="inline" for="game-top">上 <input type="color" id="game-top" /></label>
+              <label class="inline" for="game-bottom"
+                >下 <input type="color" id="game-bottom"
+              /></label>
+            </div>
+          </div>
+          <section class="thumb-ai" id="thumb-ai">
+            <div class="head">
+              <h3>AIに直してもらう</h3>
+              <details class="info">
+                <summary aria-label="説明を見る" title="説明">i</summary>
+                <div class="info-body">
+                  ゲームを作っているチャットに送ってください。ここで変わるのは、名前・説明・背景の色だけです。ゲームのコードは変わりません。
+                </div>
+              </details>
+            </div>
+            <div class="field">
+              <label for="thumb-wish">どう直したい？（なくてもよい）</label>
+              <textarea
+                id="thumb-wish"
+                rows="2"
+                placeholder="例: 説明を書いて。色は夜の海みたいにして"
+              ></textarea>
+            </div>
+            <div class="row">
+              <button type="button" class="primary" id="thumb-copy">修正依頼をコピー</button>
+            </div>
+            <div class="field">
+              <label for="thumb-paste">AIの答えを貼り付ける</label>
+              <textarea
+                id="thumb-paste"
+                rows="2"
+                placeholder="ここに貼り付けると、すぐに反映されます"
+              ></textarea>
+            </div>
+            <div class="row" id="thumb-undo-row" hidden>
+              <button type="button" id="thumb-undo">貼り付ける前に戻す</button>
+            </div>
+          </section>
         </div>
 
         <div class="view" id="view-game">

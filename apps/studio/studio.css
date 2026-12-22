@@ -1382,3 +1382,94 @@ button.link:hover {
   border-color: var(--danger);
   font-weight: 700;
 }
+
+/* サムネイル: タイトル画面の見本（エンジンの 1280×720 の画面と同じ割合で置く） */
+.thumb-preview {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), linear-gradient(var(--top), var(--bottom));
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+.thumb-preview span {
+  position: absolute;
+  left: 6.25%;
+  width: 87.5%;
+  transform: translateY(-50%);
+  line-height: 1.2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 0.12em #000;
+}
+.thumb-title {
+  top: 30.6%;
+  font-size: 5.63cqw;
+}
+.thumb-author {
+  top: 43.1%;
+  font-size: 2.34cqw;
+  color: #b0bec5;
+}
+.thumb-how {
+  top: 59.7%;
+  font-size: 2.66cqw;
+  color: #e0f7fa;
+}
+.thumb-time {
+  top: 75%;
+  font-size: 2.19cqw;
+  color: #b0bec5;
+}
+.thumb-start {
+  top: 87.5%;
+  font-size: 2.34cqw;
+  color: #ffd54f;
+}
+#thumb-empty[hidden],
+#thumb-undo-row[hidden],
+#thumb-ai[hidden],
+#thumb-form[hidden] {
+  display: none;
+}
+#thumb-form textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+#thumb-form .form-label {
+  padding-top: 7px;
+  font-weight: 700;
+}
+#thumb-form .inline {
+  padding-top: 0;
+  font-weight: 400;
+}
+#thumb-form input[type="color"] {
+  width: 56px;
+  height: 34px;
+  padding: 2px;
+  vertical-align: middle;
+}
+.thumb-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.thumb-ai h3 {
+  margin: 0;
+  font-size: 1em;
+}

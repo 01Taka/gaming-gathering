@@ -198,3 +198,27 @@ h2 {
 .cards[hidden] {
   display: none;
 }
+
+/* 作品のカードの上の部分。タイトル画面と同じ2色（文字が読めるよう、同じだけ暗くする） */
+.card .card-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  margin: -16px -16px 12px;
+  padding: 12px;
+  border-radius: 9px 9px 0 0;
+  background:
+    linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), linear-gradient(var(--top), var(--bottom));
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
+}
+/* 同じ行のカードと高さが違っても、色の部分がいつも上に付くように */
+.card:has(.card-cover):not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.card .card-cover {
+  flex: none;
+}

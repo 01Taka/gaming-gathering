@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 
 import { playMusic, playSound, stopMusic } from "./audio";
-import { toColorNumber, toCssColor } from "./color";
+import { titleColors, toColorNumber, toCssColor } from "./color";
 import { type ControlKind, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
@@ -256,9 +256,25 @@ export class GGScene extends Phaser.Scene {
     return r;
   }
 
+  /**
+   * タイトル画面の背景: 2色のグラデーション。明るい色でも文字が読めるよう、30% 暗くする。
+   * 画像や、暗くする四角を重ねる描き方は、描画の遅い PC でコマ数が大きく落ちるので、暗くした2色で直接塗る
+   */
+  private titleBackground() {
+    const [top, bottom] = titleColors(this.def.colorTop, this.def.colorBottom).map((c) => {
+      const n = toColorNumber(c);
+      const dark = (shift: number) => Math.round(((n >> shift) & 255) * 0.7) << shift;
+      return dark(16) | dark(8) | dark(0);
+    });
+    const g = this.add.graphics().setDepth(UI_DEPTH);
+    g.fillGradientStyle(top, top, bottom, bottom, 1);
+    g.fillRect(0, 0, WIDTH, HEIGHT);
+    this.ui.push(g);
+  }
+
   private showTitle() {
     this.setPhase("title");
-    this.uiDim(1);
+    this.titleBackground();
     if (runtime.mode === "festival" && runtime.player) {
       this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
     }
