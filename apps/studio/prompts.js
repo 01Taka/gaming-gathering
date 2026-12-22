@@ -190,124 +190,87 @@ export function timelineText(history, engineVersion) {
   return lines.slice(-30).join("\n");
 }
 
-/** オリジナル素材の書き方と、今の割り当て（assetVer と standIns） */
-function assetRules(assets = { ver: 1, standIns: {} }) {
+/**
+ * この作品の素材（imports と standIns）の書き方と、理想の状態
+ * @param {AssetState} assets
+ */
+function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
   return [
-    "## 自分の素材（オリジナル素材）の決まり",
+    "## 素材の決まり",
     "",
-    "今の割り当ては次のとおりです。game.js の `gameId` の下に、この2つの項目を書いてください。",
+    "このゲームの素材は、次の状態にします。game.js の `gameId` の下に、この2つの項目をこのとおりに書いてください（ここにない素材ID が書いてあれば消す）。",
     "",
     "```js",
-    assetFieldsText(assets).trimEnd(),
+    assetFieldsText({ imports, standIns }).trimEnd(),
     "```",
     "",
-    "- 「自分の素材」は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
-    "- `standIns` には、私が取り込んだ自分の素材が全部書いてある。左の素材ID は足したり消したりしない（使っていなくても残す）。",
-    "- 右は、提出した作品での代わり。自分の素材のファイルは、提出した作品には入らないため。効果音と BGM は素材ID、背景は色（`#7b3fe4` のような形）か素材ID、アイコンは絵文字1つか色か素材ID。`null` は無音という意味で、効果音と BGM だけに使える（画像には必ず色・絵文字・素材ID を書く）。",
+    "- `imports` は、私が素材ライブラリから取り込んだ素材。`standIns` の左は、私が自分で用意した素材（自分の素材）。どちらも使っていなくても残す。ライブラリの素材を新しく使ったら、`imports` に足す。",
+    "- 自分の素材は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
+    "- `standIns` の右は、提出した作品での代わり。自分の素材のファイルは、提出した作品には入らないため。効果音と BGM は素材ID、背景は色（`#7b3fe4` のような形）か素材ID、アイコンは絵文字1つか色か素材ID。`null` は無音という意味で、効果音と BGM だけに使える（画像には必ず色・絵文字・素材ID を書く）。",
     `- コードで使う自分の素材の代わりが、初期値（音は \`null\`、背景は \`#ffffff\`、アイコンは \`#000000\`）のままなら、仮のものでよいので、場面に合う代わりを書く。背景は合う色、アイコンは似た絵文字、効果音は似た音にする。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。合う音がなければ \`null\` のままにする。`,
+    ...(fixed.length
+      ? [
+          `- ただし、次の代わりは私が選んだので、上のとおりにする（初期値でも変えない）: ${fixed.map((id) => `\`${id}\``).join("、")}`,
+        ]
+      : []),
     "- 初期値でない代わりは、私が頼んだとき以外は変えない。",
-    "- `assetVer` は、上の数字をそのまま写す（自分で増やしたり変えたりしない）。",
     "- 画像を使うときは `w` と `h` を必ず書く（代わりの素材と大きさが違っても、同じ大きさで出るように）。",
   ];
 }
 
+/**
+ * @typedef {{ imports: string[], standIns: Record<string, string | null>, fixed: string[] }} AssetState
+ *   fixed: 自分で選んだ代わりのうち、初期値と同じもの（AI が仮の代わりで埋めないように伝える）
+ */
+const NO_ASSETS = { imports: [], standIns: {}, fixed: [] };
+
 const showAsset = ({ id, name }) => `"${id}"（${name}）`;
 
 /**
- * 取り込みの変更を AI に知らせる文章。なければ ""
- * @param {{ added: { id: string, name: string }[], removed: { id: string, name: string }[] }} changes
- */
-export function assetChangesText({ added, removed }) {
-  if (!added.length && !removed.length) return "";
-  return [
-    "## 使える素材の変更",
-    "",
-    ...added.map((a) => `- 新しく使えるようになった: ${showAsset(a)}`),
-    ...removed.map((a) => `- 使わないことにした: ${showAsset(a)}`),
-    ...(added.length
-      ? [
-          "",
-          "新しい素材は、名前と素材ID を覚えておいてください。使う場面は、あとで素材名で頼みます（頼むまでは使わない）。",
-        ]
-      : []),
-  ].join("\n");
-}
-
-/**
- * 素材エディタで確定した入れ替えを頼む文章。なければ ""
- * @param {{ from: { id: string, name: string }, to: { id: string, name: string }, where: string }[]} swaps
+ * 入れ替えを頼む文章。何度送っても同じ結果になる書き方にする。なければ ""
+ * @param {{ from: { id: string, name: string }, to: { id: string, name: string } }[]} swaps
  */
 export function swapsText(swaps) {
   if (!swaps?.length) return "";
   return [
     "## 入れ替えてほしい素材",
     "",
-    ...swaps.map(({ from, to, where }) =>
-      where
-        ? `- ${showAsset(from)} を ${showAsset(to)} に書きかえる。次の場面だけ（ほかの場面はそのまま）: ${where}`
-        : `- ${showAsset(from)} を、使っているところ全部で ${showAsset(to)} に書きかえる`,
+    ...swaps.map(
+      ({ from, to }) =>
+        `- ${showAsset(from)} を、使っているところ全部で ${showAsset(to)} に書きかえる`,
     ),
+    "",
+    "もう入れ替えてあるものは、そのままにしてください。",
     ...(swaps.length > 1
-      ? [
-          "",
-          "今のコードを見て、全部を同時に入れ替えてください（入れ替えたあとの素材を、もう一度入れ替えない）。",
-        ]
+      ? ["全部を同時に入れ替えてください（入れ替えたあとの素材を、もう一度入れ替えない）。"]
       : []),
   ].join("\n");
 }
 
 /**
- * 素材エディタで確定した変更を AI に伝える文章。
- * 入れ替え（swapsText）があるときと、blocked（貼り付けを止めたあと）のときは、コードを出してもらう
- * @param {{ ver: number, standIns: Record<string, string | null> }} assets
+ * 素材エディタの変更をコードに入れてもらう文章。差分ではなく理想の状態を全部書くので、いつ何度送ってもよい
+ * @param {AssetState} assets 理想の状態
+ * @param {{ assetsText?: string, swapsText?: string, wish?: string }} parts wish: ついでに頼みたいこと
  */
-export function buildAssetSyncPrompt(
-  assets,
-  { assetsText = "", changesText = "", swapsText = "", blocked = false } = {},
-) {
-  const code = "game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。";
-  const set = "`assetVer` と `standIns` を、上の内容に置きかえる（項目がなければ足す）。";
-  let intro;
-  let ask;
-  if (blocked) {
-    intro =
-      "あなたが最後に出した game.js は、素材の割り当てが古いままでした。制作ページで素材を変えたので、今の内容に直して、もう一度出してください。";
-    ask = [
-      `- あなたが最後に出した game.js の ${set}`,
-      ...(swapsText
-        ? ["- 「入れ替えてほしい素材」のとおりに入れ替える（もう入れ替えたものは、そのまま）。"]
-        : []),
-      "- ほかの部分とメモは、最後に出したときのまま変えない。",
-      "",
-      code,
-    ];
-  } else if (swapsText) {
-    intro =
-      "制作ページで、素材を変えました。あなたが最後に出した game.js を、下の内容に直してください。";
-    ask = [
-      `- ${set}`,
-      "- 「入れ替えてほしい素材」のとおりに入れ替える。",
-      "- ほかの部分は変えない。",
-      "",
-      code,
-    ];
-  } else {
-    intro =
-      "制作ページで、素材を変えました。次に game.js を出すときから、下の割り当てを使ってください。";
-    ask = ["今はまだコードを出さないでください。「わかりました」とだけ返事をしてください。"];
-  }
+export function buildAssetSyncPrompt(assets, { assetsText = "", swapsText = "", wish = "" } = {}) {
+  wish = wish.trim();
   return (
     [
-      intro,
+      "あなたが最後に出した game.js を、下の素材の状態に合わせて、出し直してください。",
       "",
-      ...(changesText ? [changesText, ""] : []),
       ...(assetsText ? [assetsText, ""] : []),
       ...assetRules(assets),
       "",
       ...(swapsText ? [swapsText, ""] : []),
+      ...(wish ? ["## 一緒に頼みたいこと", "", wish, ""] : []),
       "## お願い",
       "",
-      ...ask,
+      `- \`imports\` と \`standIns\` を、上の内容に合わせる${swapsText ? "。「入れ替えてほしい素材」のとおりに入れ替える" : ""}。もう合っているところは、そのまま。`,
+      ...(wish ? ["- 「一緒に頼みたいこと」を行う。"] : []),
+      "- 取り込んだだけの素材は、私が頼むまで使わない。",
+      "- ほかの部分は変えない。",
+      "",
+      "変えるところが少なくても、今すぐ game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。",
     ].join("\n") + "\n"
   );
 }
@@ -320,8 +283,8 @@ export function buildAssetSyncPrompt(
  *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
- *   assets?: { ver: number, standIns: Record<string, string | null> }, // 今の素材の割り当て（素材に関する依頼で使う）
- *   swapsText?: string,     // 確定したのに、まだコードに入っていない入れ替え（なければ ""）
+ *   assets?: AssetState,    // 素材の理想の状態（素材に関する依頼で使う）
+ *   swapsText?: string,     // まだコードに入っていない入れ替え（素材に関する依頼で使う。なければ ""）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
@@ -436,9 +399,6 @@ export function buildPrompt(purposeId, ctx) {
           : "別のチャットで作っていたゲームの続きを、ここから作ります。これまでの流れと今のコードを渡します。",
         "",
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
-        ...(ctx.swapsText
-          ? [ctx.swapsText, "", "これは、次に game.js を出すときに一緒に行ってください。", ""]
-          : []),
       );
       if (timeline) {
         out.push(

@@ -30,8 +30,8 @@ let host = {
   onEdit: () => {},
 };
 
-/** いま開いている使い方 { mode, id: 入れ替える素材・代わりを選ぶ素材, value: いまの代わり, swap: 選び直す入れ替え } */
-let current = { mode: "import", id: "", value: null, swap: null };
+/** いま開いている使い方 { mode, id: 入れ替える素材・代わりを選ぶ素材, value: いまの代わり・いま選んである入れ替え先 } */
+let current = { mode: "import", id: "", value: null };
 
 /** 表示（閉じても覚えておく） */
 const ui = {
@@ -47,22 +47,20 @@ const ui = {
 /**
  * モーダルを開く
  * @param {"import" | "swap" | "standin"} mode
- * @param {{ id?: string, value?: string | null, swap?: { to: string, where: string } | null }} target
+ * @param {{ id?: string, value?: string | null}} target
  */
-export function openPicker(mode, { id = "", value = null, swap = null } = {}) {
-  current = { mode, id, value, swap };
+export function openPicker(mode, { id = "", value = null } = {}) {
+  current = { mode, id, value };
   if (id) ui.genre = describeAsset(id).genre;
   if (mode === "standin") ui.source = "library";
   ui.search = "";
   ui.editing = "";
   $("lib-search").value = "";
-  $("swap-where").value = swap?.where ?? "";
   $("picker-title").textContent = {
     import: "素材を取り込む",
     swap: `${assetName(id)}を入れ替える`,
     standin: `${assetName(id)}の代わりを選ぶ`,
   }[mode];
-  $("swap-where-row").hidden = mode !== "swap";
   $("lib-mode").hidden = mode === "standin";
   $("lib-genre").hidden = mode !== "import";
   prepareCustom();
@@ -112,9 +110,10 @@ function actionButton(id) {
   }
   if (mode === "swap") {
     if (id === current.id) return off("いまの素材");
+    if (id === current.value) return off("選んである素材");
     const swap = () => {
       $("picker-dialog").close();
-      host.onSwap(current.id, id, $("swap-where").value.trim(), current.swap);
+      host.onSwap(current.id, id);
     };
     return makeButton("これと入れ替える", swap, { className: "primary" });
   }

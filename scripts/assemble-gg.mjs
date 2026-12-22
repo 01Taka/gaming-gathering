@@ -14,7 +14,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { libraryIdsIn, validateCatalog } from "../apps/studio/library.js";
-import { ASSET_TYPES, extOf, hideMeta, readMeta, titleColors } from "../apps/studio/rules.js";
+import {
+  ASSET_TYPES,
+  extOf,
+  hideImports,
+  hideMeta,
+  readMeta,
+  titleColors,
+} from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,7 +87,7 @@ function dataUrl(file) {
 function assetsOf(gameFull) {
   const entries = {};
   const code = readFileSync(join(gameFull, "game.js"), "utf8");
-  for (const id of libraryIdsIn(code, catalog)) {
+  for (const id of libraryIdsIn(hideImports(code), catalog)) {
     entries[id] = dataUrl(join(libDir, libraryById.get(id).file));
   }
   return entries;

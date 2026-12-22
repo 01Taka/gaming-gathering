@@ -86,7 +86,8 @@
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
                   「足りない素材は、AIがライブラリから選ぶ」にチェックがあると、AIは「取り込んだ素材」を優先して使い、足りない分をライブラリの一覧から選びます。外すと「取り込んだ素材」だけを使います。<br />コードで使われた素材は「📋
-                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタの「素材を取り込む」で選んで確定してください。
+                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタの「素材を取り込む」で選び、下に出る文章を
+                  AI に送ってください。
                 </div>
               </details>
               <span class="spacer"></span>
@@ -103,17 +104,10 @@
             <span class="spacer"></span>
             <button type="button" id="clear-form">フォームをすべてクリア</button>
           </div>
-          <!-- 割り当てを手で変えたあと、まだ AI に伝えていないとき -->
+          <!-- 素材エディタの変更が、まだコードに入っていないとき -->
           <div class="asset-notice" id="asset-notice" hidden>
-            <span>素材の変更を、AIに送りましたか？</span>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                素材エディタで確定した変更です。送らずにほかのことを頼むと、AIは古い割り当てでコードを作るので、貼り付けられません。
-              </div>
-            </details>
-            <button type="button" id="asset-notice-copy">文章をコピー</button>
-            <button type="button" id="asset-notice-sent">送った</button>
+            <span>素材の変更が、まだ AI に伝わっていない可能性があります。</span>
+            <button type="button" id="asset-notice-open">素材エディタを開く</button>
           </div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
@@ -145,15 +139,18 @@
                 この作品で使っている素材と、取り込んだ素材です。カードを押すと、素材の名前をコピーします。<br /><b
                   >取り込む</b
                 >:
-                AIに「使ってよい素材」として伝わります。どの場面で使うかは、開発エディタの「素材に関する依頼」で、素材の名前を書いて頼みます。<br /><b
+                AIに「使ってよい素材」として伝わります。どの場面で使うかは、「ついでに頼みたいこと」や、開発エディタの「素材に関する依頼」で、素材の名前を書いて頼みます。<br /><b
                   >入れ替え</b
-                >: ゲームで使っている素材の絵（音は🔊）を押すと、別の素材に替えられます。<br /><b
+                >:
+                ゲームで使っている素材の絵（音は🔊）を押すと、別の素材に替えられます。一部の場面だけ替えたいときは、新しい素材を取り込んで、「ついでに頼みたいこと」に書きます。<br /><b
                   >代わり</b
                 >:
                 提出した作品に、オリジナル素材のファイルは入りません。提出した作品で代わりに使う素材・色・絵文字です。「代わり」の絵を押すと選べます。はじめは、音は無音、背景は白、アイコンは黒です。<br /><b
                   >✕</b
-                >: 取り込みをやめます。ゲームで使っている素材では押せません。<br /><b>確定</b>:
-                変更は、確定するまで作品に入りません。確定するとAIへの文章がコピーされるので、AIに送ってください。入れ替えを頼んだときは、出てきたコードを貼り付けます。
+                >: 取り込みをやめます。ゲームで使っている素材では押せません。<br /><b>青い枠と ↩</b
+                >: 変えたところは、AI のコードに入るまで青くなります。↩
+                を押すと、やめて今のコードに合わせます。変更をまとめてからコピーすると、AI
+                とのやり取りが1回で済みます。
               </div>
             </details>
             <span class="spacer"></span>
@@ -161,17 +158,36 @@
           </div>
           <p class="note" id="work-assets-empty" hidden></p>
           <div id="work-assets"></div>
-          <!-- まだ確定していない変更（取り込み・入れ替え・代わり） -->
+          <!-- まだコードに入っていない変更（取り込み・入れ替え・代わり） -->
           <div class="asset-pending" id="asset-pending" hidden>
-            <details>
-              <summary id="asset-pending-count"></summary>
-              <ul id="asset-pending-list"></ul>
+            <!-- 閉じているあいだは、1行目とボタンだけ -->
+            <details id="asset-pending-more">
+              <summary>
+                <b>⚠ AI が素材の変更を知らない可能性があります。</b>
+                <span class="toggle" id="asset-pending-toggle"></span>
+              </summary>
+              <div class="more">
+                <p>
+                  下の文章をコピーして AI
+                  に送り、出てきたコードを「貼り付けて実行」してください。変更が入ったと確認できたら、この警告は消えます。
+                </p>
+                <div>
+                  <span id="asset-pending-count"></span>
+                  <ul id="asset-pending-list"></ul>
+                </div>
+                <label class="field">
+                  ついでに頼みたいこと（なくてもよい）
+                  <textarea
+                    id="asset-extra"
+                    rows="2"
+                    placeholder="例: ゴールしたときの音を「チャリン」にして"
+                  ></textarea>
+                </label>
+              </div>
             </details>
             <div class="row">
-              <button type="button" class="primary" id="asset-commit">
-                確定してAIへの文章をコピー
-              </button>
-              <button type="button" id="asset-discard">取り消す</button>
+              <button type="button" class="primary" id="asset-copy">📋 AIへの文章をコピー</button>
+              <button type="button" id="asset-discard">変更をすべてやめる</button>
             </div>
           </div>
         </div>
@@ -593,11 +609,6 @@
         <button type="button" id="picker-close">閉じる</button>
       </div>
       <div id="picker-body">
-        <label class="field" id="swap-where-row">
-          どの場面だけ入れ替える？（空なら全部）
-          <input id="swap-where" maxlength="200" placeholder="例: ボスをたおしたとき" />
-        </label>
-
         <!-- 代わりの色と絵文字 -->
         <div id="stand-in-view">
           <div class="row" id="stand-in-color-row">

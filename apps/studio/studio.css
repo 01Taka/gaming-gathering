@@ -1355,11 +1355,6 @@ button.quiet {
   font-size: 13px;
   color: var(--accent);
 }
-.asset-wait {
-  padding: 0 8px 6px;
-  font-size: 13px;
-  color: var(--quiet);
-}
 /* 提出した作品での代わり */
 .stand-in {
   margin-top: 6px;
@@ -1390,13 +1385,40 @@ button.quiet {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid #f59e0b;
   border-radius: 8px;
-  background: #eef4ff;
+  background: #fffbeb;
   padding: 10px;
+  font-size: 13px;
+}
+.asset-pending p {
+  margin: 0;
 }
 .asset-pending[hidden] {
   display: none;
+}
+.asset-pending summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+}
+.asset-pending summary::-webkit-details-marker {
+  display: none;
+}
+.asset-pending .toggle {
+  flex: none;
+  color: #2563eb;
+}
+.asset-pending .more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding-top: 8px;
 }
 .asset-pending ul {
   margin: 6px 0 0;

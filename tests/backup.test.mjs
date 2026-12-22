@@ -8,7 +8,6 @@ const work = (key, code, extra = {}) => ({
   key,
   code,
   updatedAt: 1,
-  library: [],
   requests: [],
   prompts: {},
   ...extra,

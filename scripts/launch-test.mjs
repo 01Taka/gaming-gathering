@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { libraryIdsIn } from "../apps/studio/library.js";
-import { ASSET_TYPES, extOf } from "../apps/studio/rules.js";
+import { ASSET_TYPES, extOf, hideImports } from "../apps/studio/rules.js";
 import { findChrome } from "./find-chrome.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,7 +52,7 @@ function assetsScript(code) {
   const catalog = JSON.parse(readFileSync(join(root, "library/catalog.json"), "utf8"));
   const byId = new Map(catalog.assets.map((a) => [a.id, a]));
   const entries = {};
-  for (const id of libraryIdsIn(code, catalog)) {
+  for (const id of libraryIdsIn(hideImports(code), catalog)) {
     const file = join(root, "library", byId.get(id).file);
     const mime = ASSET_TYPES[extOf(file)].mime;
     entries[id] = `data:${mime};base64,${readFileSync(file).toString("base64")}`;

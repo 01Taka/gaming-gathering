@@ -91,7 +91,6 @@ export function readBackup(files) {
     .filter((p) => typeof p.key === "string" && p.key && typeof p.code === "string")
     .map((p) => ({
       ...p,
-      library: Array.isArray(p.library) ? p.library : [],
       requests: Array.isArray(p.requests) ? p.requests : [],
       prompts: isMap(p.prompts) ? p.prompts : {},
     }));

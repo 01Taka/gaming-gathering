@@ -254,12 +254,14 @@ export function setMetaFields(code, { gameId, ...fields }) {
   );
 }
 
-// ---------------- オリジナル素材の割り当て（assetVer と standIns） ----------------
+// ---------------- この作品の素材（imports と standIns） ----------------
 
-const ASSET_VER_RE =
-  /(?<!\/\/[^\n]*)[ \t]*["']?\bassetVer["']?\s*:\s*["']?(\d+)["']?[ \t]*,?[ \t]*(?:\/\/[^\n]*)?\n?/;
+const IMPORTS_RE =
+  /(?<!\/\/[^\n]*)[ \t]*["']?\bimports["']?\s*:\s*\[([^[\]]*)\][ \t]*,?[ \t]*(?:\/\/[^\n]*)?\n?/;
 const STAND_INS_RE =
   /(?<!\/\/[^\n]*)[ \t]*["']?\bstandIns["']?\s*:\s*\{([^{}]*)\}[ \t]*,?[ \t]*(?:\/\/[^\n]*)?\n?/;
+
+const dropComments = (text) => text.replace(/\/\/[^\n]*/g, "");
 
 /** コードを、メモなど・作品の情報（最初の setup( などの関数の前まで）・残り に分ける。meta は先に外しておく */
 function splitTop(body) {
@@ -284,7 +286,7 @@ export function defaultStandIn(id) {
 /** standIns に書いてあるとおりの [ID, 値]（空なら null） */
 function writtenStandIns(code) {
   const top = splitTop(hideMeta(code))[1];
-  const inner = (STAND_INS_RE.exec(top)?.[1] ?? "").replace(/\/\/[^\n]*/g, "");
+  const inner = dropComments(STAND_INS_RE.exec(top)?.[1] ?? "");
   const pairs = inner.matchAll(
     /["'`]([\w-]+)["'`]\s*:\s*(?:["'`]([^"'`\n]*)["'`]|null|undefined)/g,
   );
@@ -299,27 +301,34 @@ export function nullImagesIn(code) {
 }
 
 /**
- * 素材の割り当てを読む。
- *   ver: 割り当てを手で変えた回数を数える番号（書いていなければ 1 = まだ手で変えていない）
- *   standIns: { オリジナル素材の ID: ファイルがないときに代わりに使うもの（素材ID・色・絵文字。無音なら null） }。
- *     取り込んだ素材は全部ここに書く。画像に null と書いてあれば、初期値の色として読む
+ * コードに書いてある、この作品の素材を読む。
+ *   imports: 取り込んだライブラリの素材 ID
+ *   standIns: { 取り込んだオリジナル素材の ID: ファイルがないときに代わりに使うもの（素材ID・色・絵文字。無音なら null） }。
+ *     画像に null と書いてあれば、初期値の色として読む
  */
 export function readAssets(code) {
   const top = splitTop(hideMeta(code))[1];
+  const ids = dropComments(IMPORTS_RE.exec(top)?.[1] ?? "").matchAll(/["'`]([\w-]+)["'`]/g);
   return {
-    ver: Number(ASSET_VER_RE.exec(top)?.[1] ?? 1),
+    imports: [...new Set([...ids].map((m) => m[1]))],
     standIns: Object.fromEntries(
       writtenStandIns(code).map(([id, to]) => [id, to ?? defaultStandIn(id)]),
     ),
   };
 }
 
-/** 素材の割り当てを外したコード（ほかの場所で使っている素材を調べるとき・中身が同じか比べるとき） */
+/** 取り込みの一覧（imports）だけを外したコード。使っていない素材まで、作品のファイルに入れないために使う */
+export function hideImports(code) {
+  const [head, top, rest] = splitTop(String(code ?? ""));
+  return head + top.replace(IMPORTS_RE, "") + rest;
+}
+
+/** この作品の素材（imports と standIns）を外したコード。ほかの場所で使っている素材を調べるときに使う */
 export function hideAssets(code) {
   code = String(code ?? "");
   const meta = META_RE.test(code) ? readMeta(code) : null;
   const [head, top, rest] = splitTop(hideMeta(code));
-  const body = head + top.replace(ASSET_VER_RE, "").replace(STAND_INS_RE, "") + rest;
+  const body = head + top.replace(IMPORTS_RE, "").replace(STAND_INS_RE, "") + rest;
   return meta ? setMetaFields(body, metaOnly(meta)) : body;
 }
 
@@ -328,38 +337,16 @@ function metaOnly(meta) {
 }
 
 /** コードに書く形（AI に見せるときも同じ形にする） */
-export function assetFieldsText({ ver, standIns }) {
-  const lines = Object.entries(standIns).map(
-    ([id, to]) => `    ${JSON.stringify(id)}: ${JSON.stringify(to)},\n`,
+export function assetFieldsText({ imports, standIns }) {
+  const block = (lines) => (lines.length ? `\n${lines.map((l) => `    ${l},\n`).join("")}  ` : "");
+  const ids = imports.map((id) => JSON.stringify(id));
+  const pairs = Object.entries(standIns).map(
+    ([id, to]) => `${JSON.stringify(id)}: ${JSON.stringify(to)}`,
   );
-  return `  assetVer: ${ver},\n  standIns: {${lines.length ? `\n${lines.join("")}  ` : ""}},\n`;
+  return `  imports: [${block(ids)}],\n  standIns: {${block(pairs)}},\n`;
 }
 
-/**
- * 貼り付けたコードの standIns を、今の取り込みに合わせる。キー（取り込み）は人が決め、値は AI も決める。
- *   ・今あるキーが抜けていれば、今の値で補う
- *   ・今ないキーは、コードで使っているものだけ残す。使っているのにキーがなければ足す
- * @param {Record<string, string | null>} pasted 貼り付けたコードの値
- * @param {Record<string, string | null>} now 今の値
- * @param {string[]} used 貼り付けたコードで使っているオリジナル素材の ID
- * @returns {{ standIns: Record<string, string | null>, restored: string[] }} restored: 補ったキー
- */
-export function mergeStandIns(pasted, now, used) {
-  const standIns = {};
-  const restored = [];
-  for (const id of Object.keys(now)) {
-    if (Object.hasOwn(pasted, id)) standIns[id] = pasted[id];
-    else {
-      standIns[id] = now[id];
-      restored.push(id);
-    }
-  }
-  for (const id of used)
-    if (!Object.hasOwn(standIns, id)) standIns[id] = pasted[id] ?? defaultStandIn(id);
-  return { standIns, restored };
-}
-
-/** 素材の割り当てを書き換える（なければ gameId の下に足す） */
+/** この作品の素材を書き換える（なければ gameId の下に足す） */
 export function setAssets(code, assets) {
   code = String(code ?? "");
   if (!/GG\s*\.\s*defineGame\s*\(\s*\{/.test(code)) return code;

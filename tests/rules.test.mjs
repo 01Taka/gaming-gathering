@@ -205,7 +205,7 @@ console.log("prompts (ver): ok");
   assert.match(on.text, /優先して使ってください/);
   const none = make("", "");
   assert.deepEqual(none.problems, []);
-  assert.ok(!none.text.includes("取り込んだ素材"));
+  assert.ok(!none.text.includes("## このゲームに取り込んだ素材"));
   const off = make("off", own);
   assert.deepEqual(off.problems, []);
   assert.ok(off.text.includes(own) && !off.text.includes("CATALOG"));
