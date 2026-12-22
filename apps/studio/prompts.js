@@ -2,7 +2,7 @@
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
 import { BUILTIN_SE } from "./library.js";
-import { assetFieldsText, controlsText, hideMeta, titleColors } from "./rules.js";
+import { assetFieldsText, controlsText, hideMeta } from "./rules.js";
 
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
@@ -146,7 +146,7 @@ export function guideBody(guide, { withoutSample = false } = {}) {
     .trimEnd();
 }
 
-/** AI に見せるコード。制作ページが管理する meta（名前・説明・色・作者・ver）は外す */
+/** AI に見せるコード。制作ページが管理する meta（名前・説明・作者・ver）は外す */
 function codeBlock(code) {
   return ["```js", hideMeta(code).trimEnd(), "```"].join("\n");
 }
@@ -338,12 +338,8 @@ export function buildPrompt(purposeId, ctx) {
         "/* #GG-SETUP",
         "title: ゲームの内容から決めたタイトル",
         "slug: タイトルを英語にした短い名前（半角の英小文字と - だけ。2〜21文字。例 cat-fish）",
-        `colorTop: タイトル画面の背景の、上の色（#rrggbb）`,
-        `colorBottom: 下の色（#rrggbb）`,
         "*/",
         "```",
-        "",
-        "2色は、上から下へのグラデーションになります。ゲームの雰囲気に合い、白い文字が読みやすい色にしてください。",
       );
       break;
 
@@ -526,21 +522,19 @@ export function buildPrompt(purposeId, ctx) {
 }
 
 /**
- * サムネイル（名前・説明・色）だけを直してもらう文章。答えは #GG-SETUP の形で返る
- * @param {{ title: string, howToPlay: string, colorTop: string, colorBottom: string, controls: string }} meta 今の値
+ * サムネイル（名前・説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る
+ * @param {{ title: string, howToPlay: string, controls: string }} meta 今の値
  * @param {string} wish 直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
  */
 export function buildThumbPrompt(meta, wish) {
-  const [top, bottom] = titleColors(meta.colorTop, meta.colorBottom);
   return (
     [
-      "今作っているゲームの、タイトル画面（名前・説明・背景の色）だけを直したいです。ゲームのコードは変えないので、game.js は出さないでください。",
+      "今作っているゲームの、タイトル画面（名前・説明）だけを直したいです。ゲームのコードは変えないので、game.js は出さないでください。",
       "",
       "## 今のタイトル画面",
       "",
       `- 名前: ${meta.title || "（まだない）"}`,
       `- 説明: ${meta.howToPlay.replace(/\n/g, " ") || "（まだない）"}`,
-      `- 背景の色: 上 ${top}、下 ${bottom}（上から下へのグラデーション）`,
       `- 使う操作: ${controlsText(meta.controls)}`,
       "",
       "## 直してほしいこと",
@@ -558,12 +552,9 @@ export function buildThumbPrompt(meta, wish) {
       "#GG-SETUP",
       "title: 名前",
       "howToPlay: 説明",
-      "colorTop: 上の色（#rrggbb）",
-      "colorBottom: 下の色（#rrggbb）",
       "```",
       "",
       "- 説明は、何をどう操作して、何をめざすのかが分かる1文にする（60文字まで）。上の「使う操作」だけを書き、「スペース」「シフト」のようにキーの名前で書く（「Aボタン」とは書かない）。",
-      "- 色は2つとも書く。白い文字が読みやすい色にする。",
     ].join("\n") + "\n"
   );
 }

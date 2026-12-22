@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
-import { titleColors, toColorNumber, toCssColor } from "./color";
+import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
 import { type ControlKind, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
@@ -22,6 +22,9 @@ export const WIDTH = 1280;
 export const HEIGHT = 720;
 export const MAX_TIME_LIMIT = 90;
 export const DEFAULT_TIME_LIMIT = 30;
+/** 表紙の大きさ。制作ページの rules.js と同じ */
+const COVER_WIDTH = 640;
+const COVER_HEIGHT = 360;
 
 const FONT =
   'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
@@ -87,6 +90,7 @@ export class GGScene extends Phaser.Scene {
   private pressedNow = {} as Record<ButtonName, boolean>;
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
+  private pilotMouse = false;
   /** 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない */
   private gamePointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private allowed: ReadonlySet<ControlKind> = new Set();
@@ -138,6 +142,8 @@ export class GGScene extends Phaser.Scene {
       objects: describeObjects(this, this.objects),
     });
 
+    runtime.takeShot = () => this.takeShot();
+
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
       this.startCountdown();
@@ -180,8 +186,9 @@ export class GGScene extends Phaser.Scene {
 
   // ---------- 入力 ----------
   private readInput() {
+    const pilot = runtime.pilot;
     for (const name of BUTTON_NAMES) {
-      const isDown = this.keys[name].some((k) => k.isDown);
+      const isDown = pilot ? pilot.down.has(name) : this.keys[name].some((k) => k.isDown);
       this.pressedNow[name] = isDown && !this.down[name];
       this.down[name] = isDown;
     }
@@ -191,6 +198,11 @@ export class GGScene extends Phaser.Scene {
     this.pointer.isDown = p.isDown;
     this.pointer.pressed = this.pointerClicked;
     this.pointerClicked = false;
+    if (pilot) {
+      const pressed = pilot.mouse && !this.pilotMouse;
+      this.pilotMouse = pilot.mouse;
+      Object.assign(this.pointer, { x: pilot.x, y: pilot.y, isDown: pilot.mouse, pressed });
+    }
     Object.assign(
       this.gamePointer,
       this.allowed.has("mouse")
@@ -260,11 +272,27 @@ export class GGScene extends Phaser.Scene {
   }
 
   /**
-   * タイトル画面の背景: 2色のグラデーション。明るい色でも文字が読めるよう、30% 暗くする。
-   * 画像や、暗くする四角を重ねる描き方は、描画の遅い PC でコマ数が大きく落ちるので、暗くした2色で直接塗る
+   * タイトル画面の背景: 表紙。なければ決まった2色のグラデーション。明るい絵でも文字が読めるよう暗くする。
+   * 暗くする四角を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に暗くした1枚を作っておく
    */
   private titleBackground() {
-    const [top, bottom] = titleColors(runtime.meta.colorTop, runtime.meta.colorBottom).map((c) => {
+    if (runtime.cover) {
+      const key = "__gg-cover";
+      if (!this.textures.exists(key)) {
+        const texture = this.textures.createCanvas(key, COVER_WIDTH, COVER_HEIGHT);
+        if (texture) {
+          const { context } = texture;
+          context.drawImage(runtime.cover, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+          context.fillStyle = "rgb(8 16 30 / 62%)";
+          context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
+          texture.refresh();
+        }
+      }
+      const cover = this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH);
+      this.ui.push(cover.setDisplaySize(WIDTH, HEIGHT));
+      return;
+    }
+    const [top, bottom] = TITLE_COLORS.map((c) => {
       const n = toColorNumber(c);
       const dark = (shift: number) => Math.round(((n >> shift) & 255) * 0.7) << shift;
       return dark(16) | dark(8) | dark(0);
@@ -419,6 +447,67 @@ export class GGScene extends Phaser.Scene {
     }
   }
 
+  // ---------- 表紙を撮る ----------
+  /** 自動で遊ぶ側（capture.ts）が見る様子 */
+  progress() {
+    const objects = this.objects.filter((o) => o.alive && o.layer >= 0);
+    return {
+      phase: this.phase,
+      elapsed: this.elapsed,
+      timeLimit: this.timeLimit,
+      allowed: this.allowed,
+      points: objects.map((o) => ({ x: o.x, y: o.y })),
+    };
+  }
+
+  /**
+   * 今の場面を、表紙の大きさの JPEG（data URL）にする。時間の棒・「スタート！」・当たり判定の枠は写さない。
+   * オリジナル素材は公開できないことがあるので、提出した作品と同じ代わりの絵に替えて撮る
+   */
+  private takeShot(): string | null {
+    if (this.phase !== "play") return null;
+    this.debugView?.clear();
+    const undo: (() => void)[] = [];
+    for (const o of [this.timeBar, ...this.ui] as (Phaser.GameObjects.Text | undefined)[]) {
+      if (!o?.active || !o.visible) continue;
+      o.setVisible(false);
+      undo.push(() => o.setVisible(true));
+    }
+    // 画面全体が光っている最中（g.flash）は、光を消して撮る
+    const flash = this.cameras.main.flashEffect as { isRunning: boolean };
+    if (flash.isRunning) {
+      flash.isRunning = false;
+      undo.push(() => (flash.isRunning = true));
+    }
+    for (const o of this.objects) {
+      const image = o.alive ? o._image() : null;
+      if (!image) continue;
+      const name = image.texture.key;
+      if (!OWN_ID_RE.test(name)) continue;
+      const { displayWidth, displayHeight, scaleX, scaleY } = image;
+      image.setTexture(this.standInTexture(name, displayWidth, displayHeight));
+      image.setDisplaySize(displayWidth, displayHeight);
+      // 左右・上下の反転（倍率がマイナス）はそのまま
+      image.setScale(image.scaleX * Math.sign(scaleX || 1), image.scaleY * Math.sign(scaleY || 1));
+      undo.push(() => image.setTexture(name).setScale(scaleX, scaleY));
+    }
+    try {
+      const renderer = this.game.renderer;
+      renderer.preRender();
+      this.game.scene.render(renderer);
+      renderer.postRender();
+      const canvas = document.createElement("canvas");
+      canvas.width = COVER_WIDTH;
+      canvas.height = COVER_HEIGHT;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(this.game.canvas, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+      return canvas.toDataURL("image/jpeg", 0.85);
+    } finally {
+      for (const fn of undo) fn();
+    }
+  }
+
   // ---------- エラー ----------
   private safely(fn: () => void) {
     if (this.phase === "error") return;
@@ -469,6 +558,16 @@ export class GGScene extends Phaser.Scene {
     const map = this.def.standIns;
     const id = map && Object.hasOwn(map, name) ? map[name] : name;
     return typeof id === "string" ? id : name;
+  }
+
+  /** オリジナル画像の代わりの絵: 素材があればその ID、なければ色か絵文字から作った画像 */
+  private standInTexture(name: string, w: number, h: number): string {
+    const to = this.standIn(name);
+    if (to !== name && this.textures.exists(to)) return to;
+    const genre = OWN_ID_RE.exec(name)?.[1] as "icon" | "bg";
+    return genre === "icon" && EMOJI_RE.test(to)
+      ? this.emojiTexture(to, w, h)
+      : this.colorTexture(COLOR_RE.test(to) ? to : DEFAULT_COLOR[genre]);
   }
 
   private fail(err: unknown) {
@@ -634,10 +733,7 @@ export class GGScene extends Phaser.Scene {
               const genre = own[1] as "icon" | "bg";
               const w = num(o.w, genre === "bg" ? WIDTH : num(o.h, 64));
               const h = num(o.h, genre === "bg" ? HEIGHT : w);
-              const key =
-                genre === "icon" && EMOJI_RE.test(to)
-                  ? scene.emojiTexture(to, w, h)
-                  : scene.colorTexture(COLOR_RE.test(to) ? to : DEFAULT_COLOR[genre]);
+              const key = scene.standInTexture(name, w, h);
               const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), key);
               shape.setDisplaySize(w, h);
               return track(new GGObject("image", shape, "white"), o);

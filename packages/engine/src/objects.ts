@@ -49,6 +49,11 @@ export class GGObject {
   private _color: string | number;
   private _hitbox: HitboxSpec;
 
+  /** エンジン内部用: 画像の本体（画像でなければ null。表紙を撮るときに使う） */
+  _image(): Phaser.GameObjects.Image | null {
+    return this.kind === "image" ? (this.shape as Phaser.GameObjects.Image) : null;
+  }
+
   constructor(kind: ObjectKind, shape: Shape, color: string | number) {
     this.kind = kind;
     this.shape = shape;

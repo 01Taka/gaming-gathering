@@ -4,9 +4,6 @@ export interface GameMeta {
   title: string;
   author: string;
   howToPlay?: string;
-  /** タイトル画面の背景（上から下へのグラデーション）。#rrggbb */
-  colorTop?: string;
-  colorBottom?: string;
 }
 
 export interface GameDefinition {
@@ -58,6 +55,9 @@ export type FestivalMessage =
     }
   /** 動いている合図（文化祭だけ。1秒ごと）。途切れたら、文化祭プレイヤーが固まったとみなして飛ばす */
   | { source: "gg"; type: "alive" }
+  /** 表紙の候補（見えないところで自動で撮ったもの。640×360 の JPEG の data URL）と、撮り終わった合図 */
+  | { source: "gg"; type: "shot"; image: string }
+  | { source: "gg"; type: "shots-done" }
   /** 効かない操作を何度も押した（制作ページだけ。種類ごとに1回）。used は作品のコードがその操作を見ているか */
   | {
       source: "gg";

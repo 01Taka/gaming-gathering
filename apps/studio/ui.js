@@ -47,11 +47,12 @@ export function toast(text, ms = 2600, { warn = false } = {}) {
   setTimeout(() => el.remove(), ms);
 }
 
-/** ボタンを並べた確認画面を出し、押されたボタンの値を返す */
-export function ask(message, choices) {
+/** ボタンを並べた確認画面を出し、押されたボタンの値を返す。extra は文とボタンのあいだに出す部品 */
+export function ask(message, choices, extra = null) {
   return new Promise((resolve) => {
     const dialog = $("choice-dialog");
     $("choice-message").textContent = message;
+    $("choice-extra").replaceChildren(...(extra ? [extra] : []));
     const box = $("choice-buttons");
     box.textContent = "";
     for (const c of choices) {

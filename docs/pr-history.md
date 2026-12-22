@@ -436,3 +436,10 @@
 - **整理**: 画面（`asset-editor.js`）から、状態を読むところ（`asset-state.js`）を分けた。1文字打つたびにコードを何度も読み直していたのをやめた。閉じているモーダルは描き直さない。
 - **lint**: JavaScript（制作ページ・ビルド・テスト）も調べるようにした。これまでは TypeScript だけだった。
 - まとめ: [asset-editor-history.md](./asset-editor-history.md)。
+
+### #N 表紙の仕組み
+
+- **依頼**（taka01）: アプリの見た目を豪華にする計画の第1段階の前半。作品ごとに、遊んでいる場面の画像（表紙）を付ける。貼った直後に裏で3枚撮って選ばせ、自分でも撮れるようにする。タイトル画面の2色をやめて表紙にする。前のバージョンの表紙・表紙なしは、提出の前に確かめる。
+- **変えたこと**: エンジンの自動撮影（`capture.ts`）と `GG.shot()`、サムネイルのタブの「表紙」、提出の確認画面、中継と Actions での受け渡し、表紙がないときの自動撮影（`scripts/shoot-cover.mjs`）。今ある10本の表紙も撮った。`colorTop`・`colorBottom` はなくした。
+- **気をつけること**: 中継（`tools/submit-relay/Code.gs`）はデプロイし直すまで表紙を受け取らない。そのあいだは自動で撮ったものになり、制作ページがそう知らせる。
+- テスト: `tests/submission.test.mjs`（にせの GitHub の上で提出を動かす）、`tests/cover.browser.mjs`、`tests/rules.test.mjs`。

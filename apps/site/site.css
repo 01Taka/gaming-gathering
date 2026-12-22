@@ -199,22 +199,26 @@ h2 {
   display: none;
 }
 
-/* 作品のカードの上の部分。タイトル画面と同じ2色（文字が読めるよう、同じだけ暗くする） */
+/* 作品のカードの上の部分。表紙。なければタイトル画面と同じ紺色 */
 .card .card-cover {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 96px;
+  aspect-ratio: 16 / 9;
   margin: -16px -16px 12px;
   padding: 12px;
   border-radius: 9px 9px 0 0;
-  background:
-    linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), linear-gradient(var(--top), var(--bottom));
+  background: linear-gradient(#19324b, #090f1a);
   color: #fff;
   text-align: center;
   text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
 }
-/* 同じ行のカードと高さが違っても、色の部分がいつも上に付くように */
+.card .card-cover.has-cover {
+  background:
+    linear-gradient(rgb(0 0 0 / 40%), rgb(0 0 0 / 40%)),
+    var(--cover) center / cover;
+}
+/* 同じ行のカードと高さが違っても、絵の部分がいつも上に付くように */
 .card:has(.card-cover):not([hidden]) {
   display: flex;
   flex-direction: column;

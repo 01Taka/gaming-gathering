@@ -44,6 +44,9 @@ const MEMBER_ID_RE = /^(?=.*-)[a-z0-9][a-z0-9-]{2,39}$/;
 const GAME_ID_RE = /^[a-z](?=[a-z0-9]*\d)[a-z0-9]{7}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
 const MAX_CODE = 200 * 1024;
+// 表紙（JPEG の data URL。300 KB まで）。中身は GitHub Actions が確かめる
+const COVER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+const MAX_COVER = 420 * 1024;
 // 送りすぎ防止（1時間あたり）
 const RATE_PER_MEMBER = 12;
 const RATE_ALL = 120;
@@ -101,7 +104,7 @@ function doPost(e) {
 // ---------------- ワンクリック提出 ----------------
 
 /**
- * 提出: { action: "submit", passphrase, memberId, gameId, key, title, code }
+ * 提出: { action: "submit", passphrase, memberId, gameId, key, title, code, cover? }
  * はじめての メンバーID＋作品ID なら鍵を登録し、2回目からは鍵が合わないと断る。
  */
 function handleSubmit(body) {
@@ -121,6 +124,9 @@ function handleSubmit(body) {
   if (!code.trim() || !/GG\s*\.\s*defineGame\s*\(/.test(code))
     return fail("invalid", "game.js に GG.defineGame( がありません");
   if (code.length > MAX_CODE) return fail("invalid", "game.js が大きすぎます");
+  // おかしな表紙は、ないのと同じにする（自動で撮る）
+  const sent = typeof body.cover === "string" ? body.cover : "";
+  const cover = sent.length <= MAX_COVER && COVER_RE.test(sent) ? sent : "";
   const limited = rateLimit(memberId);
   if (limited) return limited;
 
@@ -144,6 +150,7 @@ function handleSubmit(body) {
     gameId,
     title: clean(body.title, 100),
     code,
+    ...(cover ? { cover } : {}),
   };
   const base = defaultBranch(conf);
   const sha = gh(conf, "get", `/git/ref/heads/${base}`).object.sha;
@@ -183,7 +190,7 @@ function handleSubmit(body) {
     "",
     clean(body.title, 100),
   ]);
-  return { ok: true, ticket, first };
+  return { ok: true, ticket, first, cover: Boolean(cover) };
 }
 
 /**

@@ -32,11 +32,5 @@ export function toCssColor(color: string | number | undefined, fallback = "#ffff
   return color;
 }
 
-/** 色がない作品のタイトル画面（上・下）。制作ページの rules.js と同じ */
+/** 表紙がまだない作品のタイトル画面（上・下）。制作ページの見本（studio.css）とギャラリーのカード（site.css）も同じ色にする */
 export const TITLE_COLORS: [string, string] = ["#24476b", "#0d1626"];
-
-/** タイトル画面の2色（上・下）。どちらかでも #rrggbb でなければ、決まった2色 */
-export function titleColors(top: unknown, bottom: unknown): [string, string] {
-  const ok = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
-  return ok(top) && ok(bottom) ? [top, bottom] : [...TITLE_COLORS];
-}

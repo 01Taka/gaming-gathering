@@ -4,7 +4,7 @@
 //   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・送ったフォームを、貼り付けて実行したときに空にする
-//   ・サムネイル（名前・説明・色）を、手と専用の貼り付け欄で変える
+//   ・サムネイル（名前・説明）を、手と専用の貼り付け欄で変える
 //   ・オリジナル素材: 追加 → 取り込む → AI のコード → 代わりを変える → 入れ替え → ZIP → 削除。
 //     変更は、貼り付けたコードが合うまで目立たせておく
 //   ・ファイルがないオリジナル素材は、代わりの素材になる（エンジン）
@@ -886,7 +886,9 @@ try {
   console.log("1作品の ZIP: OK");
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
-  const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
+  // 表紙を裏で撮る枠（name="cover"）ではないほう
+  const frameOf = () =>
+    page.frames().find((f) => f.url().includes("play.html") && f.name() !== "cover");
   const play = async (body) => {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");
@@ -1080,7 +1082,7 @@ try {
   assert.deepEqual(pageErrors, []);
   console.log("フォームのクリア: OK");
 
-  // サムネイル: はじめのコードの #GG-SETUP から名前と色が入り、AI に送る文章には出ない
+  // サムネイル: はじめのコードの #GG-SETUP から名前が入り、AI に送る文章には出ない
   const thumbPaste = (text) =>
     page.evaluate((t) => {
       const data = new DataTransfer();
@@ -1092,7 +1094,7 @@ try {
   const codeHas = (text) =>
     until(async () => (await page.inputValue("#code")).includes(text), `コードに ${text}`);
   const setup =
-    "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\ncolorTop: #1e6f9f\ncolorBottom: #0b2545\n*/\n";
+    "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\n*/\n";
   const thumbGame = (n, extra = "") =>
     `GG.defineGame({\n  api: 1,\n${extra}  controls: "move",\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
   await page.click('[data-tab="projects"]');
@@ -1104,16 +1106,10 @@ try {
   await placedVer(1);
   const first1 = await page.inputValue("#code");
   assert.ok(!first1.includes("#GG-SETUP"));
-  for (const t of [
-    'title: "ねこの魚キャッチ"',
-    'slug: "cat-fish"',
-    'colorTop: "#1e6f9f"',
-    'author: "2026-maple-otter"',
-  ])
+  for (const t of ['title: "ねこの魚キャッチ"', 'slug: "cat-fish"', 'author: "2026-maple-otter"'])
     assert.ok(first1.includes(t), t);
   await page.click('[data-view="thumb"]');
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
-  assert.equal(await page.inputValue("#game-bottom"), "#0b2545");
   assert.equal(await page.inputValue("#game-how"), "");
   assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
   await page.click('[data-tab="submit"]');
@@ -1163,11 +1159,8 @@ try {
     await page.locator("#choice-buttons button").click();
   }
   assert.equal(await page.inputValue("#code"), kept);
-  await thumbPaste(
-    "```text\n#GG-SETUP\ntitle: おさかなパラダイス\ncolorTop: #ff9f43\ncolorBottom: #ee5253\n```",
-  );
+  await thumbPaste("```text\n#GG-SETUP\ntitle: おさかなパラダイス\n```");
   await codeHas('title: "おさかなパラダイス"');
-  await codeHas('colorTop: "#ff9f43"');
   assert.equal(await page.inputValue("#game-title"), "おさかなパラダイス");
   if (process.env.SHOTS)
     await page.screenshot({ path: join(process.env.SHOTS, "thumb-ai.png"), fullPage: true });

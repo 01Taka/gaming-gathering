@@ -13,16 +13,10 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { libraryIdsIn, validateCatalog } from "../apps/studio/library.js";
-import {
-  ASSET_TYPES,
-  extOf,
-  hideImports,
-  hideMeta,
-  readMeta,
-  titleColors,
-} from "../apps/studio/rules.js";
+import { validateCatalog } from "../apps/studio/library.js";
+import { COVER_FILE, coverProblem, hideMeta, readMeta } from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
+import { dataUrl, libraryAssets } from "./library-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -62,7 +56,14 @@ if (catalogErrors.length) {
   console.error(`library/catalog.json に問題があります:\n  ${catalogErrors.join("\n  ")}`);
   process.exit(1);
 }
-const libraryById = new Map(catalog.assets.map((a) => [a.id, a]));
+
+/** 使える表紙があるか。決まりに合わないファイルは、ないのと同じにする */
+function hasCover(file) {
+  if (!existsSync(file)) return false;
+  const problem = coverProblem(readFileSync(file));
+  if (problem) console.warn(`表紙を使いません: ${file}: ${problem}`);
+  return !problem;
+}
 
 const games = listGameRefs(gamesDir).map((ref) => {
   const meta = readMeta(readFileSync(join(gamesDir, ref, "game.js"), "utf8"));
@@ -74,47 +75,43 @@ const games = listGameRefs(gamesDir).map((ref) => {
     title: meta.title || path,
     author: meta.author,
     controls: meta.controls,
-    colors: titleColors(meta.colorTop, meta.colorBottom),
+    cover: hasCover(join(gamesDir, ref, COVER_FILE)),
   };
 });
 
-/** ファイルを data URL にする */
-function dataUrl(file) {
-  return `data:${ASSET_TYPES[extOf(file)].mime};base64,${readFileSync(file).toString("base64")}`;
+/** 作品ごとに枠の中へ渡すもの: 使っている素材と、表紙（タイトル画面の背景。枠の中からファイルは読めないので data URL） */
+function extrasOf(game) {
+  const dir = join(gamesDir, game.ref);
+  return {
+    assets: libraryAssets(readFileSync(join(dir, "game.js"), "utf8")),
+    ...(game.cover ? { cover: dataUrl(join(dir, COVER_FILE)) } : {}),
+  };
 }
 
-/** game.js が使っているライブラリの素材を { 素材ID: data URL } にする */
-function assetsOf(gameFull) {
-  const entries = {};
-  const code = readFileSync(join(gameFull, "game.js"), "utf8");
-  for (const id of libraryIdsIn(hideImports(code), catalog)) {
-    entries[id] = dataUrl(join(libDir, libraryById.get(id).file));
-  }
-  return entries;
-}
-
-/** games/ をコピーし、作品ごとに、使っている素材をまとめた assets.js を作る（ギャラリー用） */
+/** games/ をコピーし、作品ごとに、使っている素材と表紙をまとめた assets.js を作る（ギャラリー用） */
 function copyGames(dest) {
   cpSync(gamesDir, dest, { recursive: true });
   for (const game of games) {
-    const assets = assetsOf(join(gamesDir, game.ref));
-    if (!Object.keys(assets).length) continue;
+    const { assets, cover } = extrasOf(game);
+    if (!Object.keys(assets).length && !cover) continue;
     writeFileSync(
       join(dest, game.ref, "assets.js"),
-      "// ビルド時に、使っているライブラリの素材から自動で作られるファイルです\n" +
-        `GG.addAssets(${JSON.stringify(assets)});\n`,
+      "// ビルド時に、使っているライブラリの素材と表紙から自動で作られるファイルです\n" +
+        `GG.addAssets(${JSON.stringify(assets)});\n` +
+        (cover ? `GG.config(${JSON.stringify({ cover })});\n` : ""),
     );
   }
 }
 
 /**
- * 文化祭プレイヤー用: 作品ごとに、コードと素材を文字のまま入れた games/<場所>.js を作る。
+ * 文化祭プレイヤー用: 作品ごとに、コードと素材と表紙を文字のまま入れた games/<場所>.js を作る。
  * プレイヤーが読み込んで sandbox の中へ渡す（file:// では、sandbox の中から作品のファイルを読めないため）
  */
 function bundleGames(dest) {
-  for (const { ref } of games) {
-    const full = join(gamesDir, ref);
-    const bundle = { assets: assetsOf(full), code: readFileSync(join(full, "game.js"), "utf8") };
+  for (const game of games) {
+    const { ref } = game;
+    const code = readFileSync(join(gamesDir, ref, "game.js"), "utf8");
+    const bundle = { ...extrasOf(game), code };
     const file = join(dest, `${ref}.js`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `GG_GAME(${JSON.stringify(ref)}, ${JSON.stringify(bundle)});\n`);
@@ -233,13 +230,13 @@ writeFileSync(
     .replace(versionMarker, engineVersion),
 );
 
-const listed = games.map(({ path, group, title, author, controls, colors }) => ({
+const listed = games.map(({ path, group, title, author, controls, cover }) => ({
   path,
   group,
   title,
   author,
   controls,
-  colors,
+  cover,
 }));
 const config = {
   repo,

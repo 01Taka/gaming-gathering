@@ -8,6 +8,7 @@
 import Phaser from "phaser";
 
 import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
+import { startCapture } from "./capture";
 import { CONTROLS, isControls } from "./controls";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
@@ -37,6 +38,8 @@ function config(opts: {
   player?: number;
   debug?: boolean | "only";
   speed?: number;
+  cover?: string;
+  capture?: boolean;
 }) {
   if (opts.mode) runtime.mode = opts.mode;
   // 起動テスト用。1〜4倍だけ受け付ける
@@ -44,6 +47,9 @@ function config(opts: {
     runtime.speed = opts.speed;
   if (typeof opts.debug === "boolean" || opts.debug === "only") runtime.debug = opts.debug;
   if (typeof opts.player === "number") runtime.player = opts.player;
+  if (typeof opts.cover === "string" && opts.cover.startsWith("data:image/jpeg;base64,"))
+    runtime.coverUrl = opts.cover;
+  if (opts.capture) runtime.capture = true;
 }
 
 /** assets.js から呼ばれる。{ 名前: "data:..." } の形で素材を登録する */
@@ -72,6 +78,20 @@ function addAssets(assets: Record<string, string>) {
       );
     }
   }
+}
+
+/** 表紙を読み込む。読めなければ、表紙のない作品と同じにする */
+function loadCover(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!runtime.coverUrl) return resolve();
+    const img = new Image();
+    img.onload = () => {
+      runtime.cover = img;
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = runtime.coverUrl;
+  });
 }
 
 function validate(def: GameDefinition | null): string[] {
@@ -159,7 +179,7 @@ async function boot() {
 
   getAudioContext();
   unlockAudioOnFirstInput();
-  await Promise.all(runtime.pendingAssets);
+  await Promise.all([...runtime.pendingAssets, loadCover()]);
 
   if (runtime.mode === "festival") {
     // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）
@@ -177,7 +197,8 @@ async function boot() {
     document.body.append(root);
   }
 
-  new Phaser.Game({
+  if (runtime.capture) runtime.skipTitleOnce = true;
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: root,
     width: WIDTH,
@@ -190,6 +211,10 @@ async function boot() {
     },
     scene: [GGScene],
   });
+  if (runtime.capture) {
+    startCapture(game);
+    return;
+  }
 
   // 親ページ（制作ページ・文化祭プレイヤー）へ準備完了を知らせる
   runtime.post({
@@ -213,6 +238,8 @@ const GG = {
   boot,
   /** 制作ページ用: 画面にある物の一覧（ゲームが始まる前は null） */
   snapshot: () => runtime.snapshot?.() ?? null,
+  /** 制作ページ用: 今の場面を表紙の大きさで撮る（遊んでいる途中でなければ null） */
+  shot: () => runtime.takeShot?.() ?? null,
 };
 
 (window as unknown as { GG: typeof GG }).GG = GG;

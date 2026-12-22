@@ -12,9 +12,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { libraryIdsIn } from "../apps/studio/library.js";
-import { ASSET_TYPES, extOf, hideImports } from "../apps/studio/rules.js";
 import { findChrome } from "./find-chrome.mjs";
+import { libraryAssets } from "./library-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 画面が固まったとみなす時間（この間、ページが1度も返事をしない）
@@ -47,23 +46,10 @@ function out(result) {
   process.stdout.write(JSON.stringify(short) + "\n");
 }
 
-/** 使っているライブラリの素材を data URL で入れる（ビルドの assets.js と同じ） */
-function assetsScript(code) {
-  const catalog = JSON.parse(readFileSync(join(root, "library/catalog.json"), "utf8"));
-  const byId = new Map(catalog.assets.map((a) => [a.id, a]));
-  const entries = {};
-  for (const id of libraryIdsIn(hideImports(code), catalog)) {
-    const file = join(root, "library", byId.get(id).file);
-    const mime = ASSET_TYPES[extOf(file)].mime;
-    entries[id] = `data:${mime};base64,${readFileSync(file).toString("base64")}`;
-  }
-  return `GG.addAssets(${JSON.stringify(entries)});\n`;
-}
-
 /** 外側のページ（作品からの連絡を集める）と、作品を動かす中のページを作る */
 function makePages(dir, code) {
   writeFileSync(join(dir, "gg-engine.js"), readFileSync(join(root, "dist/engine/gg-engine.js")));
-  writeFileSync(join(dir, "assets.js"), assetsScript(code));
+  writeFileSync(join(dir, "assets.js"), `GG.addAssets(${JSON.stringify(libraryAssets(code))});\n`);
   writeFileSync(join(dir, "game.js"), code);
   writeFileSync(
     join(dir, "runner.html"),

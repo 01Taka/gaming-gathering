@@ -45,6 +45,8 @@
       import { MEMBER_ID_RE } from "./studio/member-id.js";
       import {
         ASSET_TYPES,
+        coverBytes,
+        COVER_FILE,
         controlKinds,
         controlsText,
         extOf,
@@ -63,7 +65,7 @@
         Space: 32,
         ShiftLeft: 16,
       };
-      let work = null; // { code, assets }
+      let work = null; // { code, assets, cover }
       let frame = null;
 
       /** ?game= から、作品の場所と提出用のブランチを決める。決まった形のもの以外は開かない */
@@ -106,6 +108,18 @@
         return Object.fromEntries(await Promise.all(entries));
       }
 
+      /** 表紙（タイトル画面の背景）。なければ undefined */
+      async function loadCover(folder) {
+        try {
+          const res = await fetch(`${folder}/${COVER_FILE}`);
+          if (!res.ok) return undefined;
+          const url = await dataUrl(await res.arrayBuffer(), "image/jpeg");
+          return coverBytes(url) ? url : undefined;
+        } catch {
+          return undefined;
+        }
+      }
+
       function showError(text) {
         $("error").textContent = text;
         $("error").hidden = false;
@@ -130,7 +144,8 @@
         if (!frame || e.source !== frame.contentWindow || !e.data) return;
         const msg = e.data;
         if (msg.source === "gg-play" && msg.type === "hello") {
-          send({ type: "run", code: guardLoops(work.code, parse), assets: work.assets });
+          const { assets, cover } = work;
+          send({ type: "run", code: guardLoops(work.code, parse), assets, cover });
           frame.focus();
         } else if (msg.source === "gg-play" && msg.type === "loop") {
           showError(loopMessage(Number(msg.line), String(msg.loop)));
@@ -175,9 +190,8 @@
           `https://github.com/${repo}/pulls?q=${encodeURIComponent(`is:pr head:${game.branch}`)}`;
         $("pr").hidden = false;
         try {
-          const res = await fetch(
-            `https://raw.githubusercontent.com/${repo}/refs/heads/${game.branch}/${game.path}/game.js`,
-          );
+          const folder = `https://raw.githubusercontent.com/${repo}/refs/heads/${game.branch}/${game.path}`;
+          const res = await fetch(`${folder}/game.js`);
           if (res.status === 404) {
             stop("この提出は見つかりません。もうマージされたか、取り下げられています。");
           } else if (!res.ok) {
@@ -195,7 +209,8 @@
             document.title = `${title} | テストプレイ`;
             $("lead").textContent =
               `作: ${game.member}。操作: ${controlsText(meta.controls)}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
-            work = { code, assets: await loadAssets(code) };
+            const [assets, cover] = await Promise.all([loadAssets(code), loadCover(folder)]);
+            work = { code, assets, cover };
             $("again").disabled = false;
             play();
           }
