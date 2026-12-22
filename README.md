@@ -12,7 +12,7 @@ packages/engine/      共通エンジン（TypeScript）。ビルドすると gg
 apps/studio/          制作ページ（コード欄・ゲーム画面・素材・下書き保存・提出用ZIP）と AIへの説明書（guide.md）
 apps/site/            サイトのトップページとギャラリー
 apps/festival/        文化祭プレイヤー（待機画面・交代画面・最終結果）と、作品を1本ずつ動かす runner.html
-games/samples/        お手本ゲーム3本（りんごキャッチ・いん石よけ・ふうせんわり）
+games/samples/        お手本ゲーム4本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ）
 games/<年>/<メンバーID>/<作品ID>-<安全な名前>/  提出された作品（game.js）。1人が何本でも出せる
 library/              素材ライブラリ（CC0 の素材と catalog.json）。足し方は library/README.md
 festival/2027.js      文化祭で流すセットと順番
@@ -59,7 +59,7 @@ npm run dev      # ビルドして http://localhost:4173/studio/ （制作ペー
 
 AIに作れないことを頼むと、AIは game.js のかわりに `#GG-REQUEST` で始まる答え（生徒向けの説明と代わりの案、開発者向けの詳細）を返します。これを制作ページに貼ると説明が表示され、「部員に修正を依頼する」で相談用の Issue（`[相談]`）を開けます。
 
-ゲーム画面の上の「当たり判定」で、すべての物の判定の枠（ぶつかった瞬間は赤）と重なり順（layer）を見た目に重ねて、または見た目を隠して判定だけを表示できます。当たり判定の形と大きさは `g.add.*` の `hitbox`（`"box"` `"circle"` `"capsule"` `"none"`、`size` で見た目に対する割合、`w` `h` `r` でピクセル指定、`x` `y` でずらす）で決めます。「🛠 開発エディタ」の「ゲームがバグった」で「今の画面の状態を取り込む」を押すと、画面にある物の一覧と自動で見つけた注意（背景の下に隠れている、画面の外にいる など）が文章に入ります。
+ゲーム画面の上の「当たり判定」で、すべての物の判定の枠（ぶつかった瞬間は赤、壁は太い線）と重なり順（layer）を見た目に重ねて、または見た目を隠して判定だけを表示できます。当たり判定の形と大きさは `g.add.*` の `hitbox`（`"box"` `"circle"` `"capsule"` `"none"`、`size` で見た目に対する割合、`w` `h` `r` でピクセル指定、`x` `y` でずらす）で決めます。「🛠 開発エディタ」の「ゲームがバグった」で「今の画面の状態を取り込む」を押すと、画面にある物の一覧と自動で見つけた注意（背景の下に隠れている、画面の外にいる など）が文章に入ります。
 
 「🛠 開発エディタ」は、今の状況（新しく作る / ゲームがバグった / AIの出力が不安定になった / 前のバージョンに戻して作る / 素材を追加 / 新しいAIで途中から始める）を選ぶと、生徒が書く欄だけを出し、説明書・コード・素材の一覧・これまでの経緯（GG-NOTES と GG-REQUEST）などは自動で付けて ChatGPT に送る文章を作ります（`apps/studio/prompts.js`）。書いた内容は作品ごとに保存されます。右側は「ゲーム｜コード｜メッセージ」の切り替えで、AI の「できない」答えはメッセージに出ます（ゲームとコードは最後の版のまま）。
 
@@ -111,6 +111,7 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 - 作る: `g.add.box` `g.add.circle` `g.add.text` `g.add.emoji` `g.add.image`
 - 入力: `g.input.isDown(名前)` `g.input.pressed(名前)` `g.input.pointer`（名前は up/down/left/right/a/b）
 - 判定: `g.hit`（`hitbox` の形どうし） `g.offscreen` `g.distance` `g.moveToward`
+- 壁: `solid` `blocked` を書いた物どうしはエンジンが止める。`obj.touching` `obj.contacts` `obj.contactsOn` `g.touching`
 - 時間: `g.time` `g.timeLeft` `g.wait` `g.every`
 - 音・演出: `g.sound.play` `g.music.play/stop` `g.shake` `g.flash` `g.setBackground`
 - 終了: `g.end({ cleared, stars })`

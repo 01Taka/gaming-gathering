@@ -42,7 +42,7 @@
 | `apps/studio/`                                   | 制作ページと AI への説明書 `guide.md`                                       |
 | `apps/site/`                                     | トップページとギャラリー                                                    |
 | `apps/festival/`                                 | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html`       |
-| `games/samples/`                                 | お手本3本（りんごキャッチ・いん石よけ・ふうせんわり）                       |
+| `games/samples/`                                 | お手本4本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ）       |
 | `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。前の形の作品ID はフォルダ名も作品ID だけ             |
 | `festival/2027.js`                               | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）             |
 | `scripts/assemble-gg.mjs`                        | `dist/site` と `dist/festival` を組み立てる                                 |
@@ -78,11 +78,16 @@ GG.defineGame({
 - タイトル、カウントダウン、残り時間バー、結果画面（クリア/失敗、星0〜3）はエンジンが出す。`g.end({ cleared, stars })` で終わる。
 - `g.add.box/circle/text/emoji/image` には `layer`（書かなければ0）と `hitbox` を書ける。
   - `hitbox`: `"box"`/`"circle"`/`"capsule"`/`"none"`、数字（見た目に対する割合）、`{ shape, size, w, h, r, x, y }`。`g.hit` はどの形の組み合わせでも判定する。回転（`angle`）すると判定も見た目といっしょに回る（四角は分離軸、円は四角の向きに直して比べる）。
+- 物理（`physics.ts`、企画は [plans/physics.md](./plans/physics.md) の第1段階）: `solid` の物が壁、`blocked` の物が壁で止まる。書かなければ今までどおり速度のとおりに動くだけ。
+  - `update` のあとに1回: 重なっている物を外へ出す → 壁を動かす（乗っている物を運び、当たった物を押す）→ 物を横・縦に分けて少しずつ動かす → 触れている壁（0.5px 以内）を `contacts` に集める。
+  - 四角・円・カプセルを「四角の芯 + 丸み」として1つの式で解く。Phaser を使わないので Node でテストできる（`tests/physics.test.mjs`）。
+  - 回した四角・カプセルは、外側の四角として扱う（斜めの床は第3段階）。`solid` と `blocked` の両方があれば `solid` として扱う。
+  - `g.hit` は「重なっている、または押し戻されて触れている」で true。
 - デバッグ表示: `GG.config({ debug })` で当たり判定の枠と layer を描く（表示しない / 見た目に重ねる / 判定だけ表示）。`GG.snapshot()` は画面の物の一覧と、隠れている・画面外などの注意を返す。
 - エラー画面（`overlay.ts`）: 白い画面に大きな番号と一言、「修正依頼をコピー」。
   - **400**: 読み込めない（文法エラーなど）。**500**: 遊んでいる途中で止まった。
   - 詳しい内容は「くわしく」の中。制作ページが版の番号つきの依頼文を `{type:"error-text"}` で渡すので、画面のボタンも制作ページのボタンも同じ文章をコピーする。
-- `ENGINE_VERSION`（`index.ts`、今は `0.2.1`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
+- `ENGINE_VERSION`（`index.ts`、今は `0.3.0`）: ビルドで説明書の先頭と `config.js` に入る。API を変えたら上げる。
 - モード（`GG.config({ mode })`）: `studio`（制作ページ。エラーと準備完了を親へ通知）、`festival`（文化祭。結果を親へ渡す）。
 
 ## 5. AI への説明書（`apps/studio/guide.md`）
@@ -241,7 +246,7 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 | コマンド        | 中身                                                                                         |
 | --------------- | -------------------------------------------------------------------------------------------- |
 | `npm run build` | `tsc -b` → エンジンの vite build → `scripts/assemble-gg.mjs`（`dist/site`、`dist/festival`） |
-| `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox                |
+| `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox・physics       |
 | `npm run dev`   | ビルドして制作ページを開く                                                                   |
 
 - `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材と作品の `assets/` から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
