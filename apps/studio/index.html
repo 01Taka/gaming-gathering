@@ -390,6 +390,14 @@
               もしかして、操作が効きませんか？
             </button>
           </div>
+          <!-- 使える操作のうち、使われないものがあるまま3回続けて遊び終えたとき -->
+          <div class="unused-box" id="unused-box" role="status" hidden>
+            <p id="unused-text"></p>
+            <div class="row">
+              <button type="button" id="unused-copy">修正依頼をコピー</button>
+              <button type="button" id="unused-ok">このままでいい</button>
+            </div>
+          </div>
           <ul class="note debug-legend" id="debug-legend" hidden>
             <li>緑の枠: 当たり判定</li>
             <li>赤の枠: ぶつかった瞬間の当たり判定</li>

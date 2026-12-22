@@ -56,7 +56,7 @@
 ## 4. エンジン（`packages/engine`）
 
 - Phaser 4 を中に包んだ IIFE。`window.GG` だけを出す。
-- 画面は 1280×720 固定。入力は `up/down/left/right/space/shift` とマウス（`g.input.pointer`）。`controls` のテンプレート（`controls.ts` と制作ページの `rules.js` に同じ表）にない操作は効かない。制作ページでは、効かない操作を3回押すと `blocked-input` の連絡を送る。
+- 画面は 1280×720 固定。入力は `up/down/left/right/space/shift` とマウス（`g.input.pointer`）。`controls` のテンプレート（`controls.ts` と制作ページの `rules.js` に同じ表）にない操作は効かない。制作ページでは、効かない操作を3回押すと `blocked-input` の連絡を送る。遊び終えるたびに `played`（使われなかった操作）も送り、3回続くと制作ページが減らすよう勧める。
 - 作品の形:
 
 ```js

@@ -55,4 +55,10 @@ export type FestivalMessage =
       kind: "move" | "space" | "shift" | "mouse";
       used: boolean;
     }
+  /** 最後まで遊んだ（制作ページだけ）。unused は、使える操作なのに使われなかったもの。inCode は作品のコードが見ているか */
+  | {
+      source: "gg";
+      type: "played";
+      unused: { kind: "move" | "space" | "shift" | "mouse"; inCode: boolean }[];
+    }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

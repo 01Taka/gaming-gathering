@@ -525,6 +525,51 @@ try {
   await page.click("#input-close");
   assert.deepEqual(pageErrors, []);
   console.log("効かない操作のお知らせ: OK");
+
+  // 使われない操作があるまま3回続けて遊び終えたら知らせる
+  const finish = async (times, keys) => {
+    for (let i = 0; i < times; i++) {
+      await frameOf().waitForFunction(() => window.testPlay === "play");
+      for (const key of keys) await press(key, 1);
+      await frameOf().evaluate(() => (window.testEnd = true));
+      await frameOf().waitForFunction(() => window.testPlay === "end");
+      await page.waitForTimeout(2200); // 結果画面が押せるようになるまで
+      if (i < times - 1) await page.locator("#stage iframe").click();
+    }
+  };
+  const short = (controls, body = "") =>
+    `controls: "${controls}", setup() { window.testEnd = false; window.testPlay = "ready"; },
+    update(g) { window.testPlay = "play"; g.input.isDown("left"); g.input.isDown("space"); ${body} if (window.testEnd) { window.testPlay = "end"; g.end({ cleared: true, stars: 1 }); } }`;
+  await play(short("move-space-shift"));
+  await finish(2, ["ArrowLeft", "Space"]);
+  assert.ok(await page.isHidden("#unused-box"));
+  await page.locator("#stage iframe").click();
+  await finish(1, ["ArrowLeft", "Space"]);
+  await page.locator("#unused-box").waitFor();
+  assert.match(await page.innerText("#unused-text"), /ゲームの中でシフトは使われていません/);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "unused.png") });
+  await page.click("#unused-ok");
+  assert.ok(await page.isHidden("#unused-box"));
+  await page.locator("#stage iframe").click();
+  await finish(3, ["ArrowLeft"]);
+  assert.ok(await page.isHidden("#unused-box")); // 「このままでいい」のあとは出さない
+  await page.waitForTimeout(500);
+  assert.ok((await readAll(page)).projects.some((p) => p.controlsOk === "move-space-shift"));
+
+  // コードにあっても、押さずに遊び終えられるなら知らせる。途中で使えば数え直す
+  await play(short("move-space"));
+  await finish(1, ["ArrowLeft"]);
+  await page.locator("#stage iframe").click();
+  await finish(1, ["ArrowLeft", "Space"]);
+  await page.locator("#stage iframe").click();
+  await finish(2, ["ArrowLeft"]);
+  assert.ok(await page.isHidden("#unused-box"));
+  await page.locator("#stage iframe").click();
+  await finish(1, ["ArrowLeft"]);
+  await page.locator("#unused-box").waitFor();
+  assert.match(await page.innerText("#unused-text"), /3回続けて、スペースを使わずに/);
+  assert.deepEqual(pageErrors, []);
+  console.log("使われない操作のお知らせ: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);

@@ -3,6 +3,8 @@ import {
   ASSET_TYPES,
   checkPackage,
   CONTROL_KINDS,
+  CONTROLS,
+  controlsWithout,
   controlsText,
   controlsWith,
   extOf,
@@ -101,6 +103,7 @@ let draft = {
   // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
   submitKey: "",
   submittedAs: null, // { memberId, gameId }
+  controlsOk: "", // 使われていない操作のお知らせで「このままでいい」を押したときの controls
   lastSubmit: null, // { kind: "submit" | "move", ticket, state, launch?, merged?, message, prUrl, at, gameId, memberId?, codeHash?, from?, to? }
   studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
   memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
@@ -194,7 +197,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, own, library, gameId, requests, purpose, prompts } = draft;
-    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf } = draft;
+    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, controlsOk } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -208,6 +211,7 @@ async function saveNow() {
       submitKey,
       submittedAs,
       lastSubmit,
+      controlsOk,
       basedOn,
       ...(copyOf ? { copyOf } : {}),
       // 共有への引っ越しに失敗したときだけ残っている、前の形の素材
@@ -1166,6 +1170,7 @@ async function openProject(p) {
     submitKey: p.submitKey ?? "",
     submittedAs: p.submittedAs ?? null,
     lastSubmit: p.lastSubmit ?? null,
+    controlsOk: p.controlsOk ?? "",
     basedOn: p.basedOn ?? null,
     copyOf: p.copyOf,
     studentId: draft.studentId,
@@ -1389,6 +1394,7 @@ function stopGame() {
   clearTimeout(runState.timer);
   blockedInput = null;
   $("input-hint").hidden = true;
+  $("unused-box").hidden = true;
   if (runState.frame) runState.frame.remove();
   runState.frame = null;
   $("play-status").textContent = "";
@@ -1501,6 +1507,10 @@ function handleGameMessage(msg) {
     $("input-hint").hidden = false;
     return;
   }
+  if (msg.type === "played") {
+    countPlayed(msg.unused);
+    return;
+  }
   if (msg.type === "ready") {
     runState.ok = true;
     $("play-status").textContent = `「${msg.title}」を実行中`;
@@ -1547,6 +1557,64 @@ function inputTextForAi() {
     ? `${name}を押しても効きません。コードでは${name}を使おうとしていますが、controls が "${now}" なので効かないようです。${name}が必要なゲームなら controls を "${next}" に変えてください。なくても遊べるなら、controls はそのままにして、${name}を使うコードと説明を消してください。`
     : `${name}でも操作できるようにしたいです。controls を "${next}" に変えて、${name}を使った操作を足してください。何に使うかは、このゲームに合うように決めてください。`;
   return `${ask}\n\n直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。`;
+}
+
+/** 使われていない操作を知らせるまでに、続けて遊び終える回数 */
+const UNUSED_PLAYS = 3;
+/** 続けて遊び終えた回数と、そのあいだ1度も使われなかった操作。作品か controls が変わったら数え直す */
+let played = { key: "", controls: "", count: 0, unused: [] };
+
+function countPlayed(list) {
+  const { controls } = readMeta(runState.code);
+  // controls のない作品と、前の版を試しに遊んでいるときは数えない
+  if (!Object.hasOwn(CONTROLS, controls) || playingHistory()) return;
+  if (draft.controlsOk === controls) return;
+  const unused = (Array.isArray(list) ? list : []).filter((u) =>
+    CONTROLS[controls].includes(u?.kind),
+  );
+  const same = played.key === draft.key && played.controls === controls;
+  const still = same ? unused.filter((u) => played.unused.some((p) => p.kind === u.kind)) : [];
+  played = still.length
+    ? { ...played, count: played.count + 1, unused: still }
+    : { key: draft.key, controls, count: unused.length ? 1 : 0, unused };
+  if (played.count < UNUSED_PLAYS || !fewerControls()) {
+    $("unused-box").hidden = true;
+    return;
+  }
+  const { names, inCode } = fewerControls();
+  $("unused-text").textContent =
+    `この作品の操作は「${controlsText(controls)}」ですが、` +
+    (inCode
+      ? `${played.count}回続けて、${names}を使わずに最後まで遊べました。`
+      : `ゲームの中で${names}は使われていません。`) +
+    "使う操作の種類が多いと、文化祭の作品に選ばれにくくなることがあります。";
+  $("unused-box").hidden = false;
+}
+
+/** 使われていない操作をはずしたテンプレートと、はずす操作の名前。減らせなければ null */
+function fewerControls() {
+  const next = controlsWithout(
+    played.controls,
+    played.unused.map((u) => u.kind),
+  );
+  if (!next) return null;
+  const gone = played.unused.filter((u) => !CONTROLS[next].includes(u.kind));
+  return {
+    next,
+    names: gone.map((u) => CONTROL_KINDS[u.kind]).join("と"),
+    inCode: gone.some((u) => u.inCode),
+  };
+}
+
+function unusedTextForAi() {
+  const { next, names, inCode } = fewerControls();
+  return (
+    `controls は "${played.controls}" ですが、` +
+    (inCode
+      ? `${names}を使わなくても最後まで遊べました。${names}がなくてもおもしろさが変わらないなら、controls を "${next}" に変えて、${names}を使うコードと説明を消してください。ゲームに必要なら、そのままにして、理由を教えてください。`
+      : `ゲームの中で${names}を使っていません。controls を "${next}" に変えて、説明に${names}があれば消してください。`) +
+    "\n\n直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。"
+  );
 }
 
 const PHASE_NAMES = {
@@ -3947,6 +4015,16 @@ async function init() {
     () => lastRequest && copyText(requestText(lastRequest), "request"),
   );
   $("request-close").addEventListener("click", hideRequest);
+  $("unused-copy").addEventListener("click", () => {
+    copyText(unusedTextForAi(), "error");
+    played.count = 0; // 直らなければ、また3回遊び終えたときに知らせる
+    $("unused-box").hidden = true;
+  });
+  $("unused-ok").addEventListener("click", () => {
+    draft.controlsOk = played.controls;
+    $("unused-box").hidden = true;
+    scheduleSave();
+  });
   $("input-hint").addEventListener("click", openInputDialog);
   $("input-close").addEventListener("click", () => $("input-dialog").close());
   $("input-copy").addEventListener("click", async () => {

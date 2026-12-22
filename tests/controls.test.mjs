@@ -8,6 +8,7 @@ import {
   controlKinds,
   controlsText,
   controlsWith,
+  controlsWithout,
   readMeta,
 } from "../apps/studio/rules.js";
 import * as engine from "../packages/engine/src/controls.ts";
@@ -30,6 +31,13 @@ assert.equal(controlsText("space-mouse"), "スペース・マウス・タッチ"
 assert.equal(controlsWith("move", "space"), "move-space");
 assert.equal(controlsWith("space", "shift"), "space-shift");
 assert.equal(controlsWith("move-space", "mouse"), "all");
+
+// 使っていない操作をはずす。そのテンプレートがなければ減らさない
+assert.equal(controlsWithout("move-space-shift", ["shift"]), "move-space");
+assert.equal(controlsWithout("all", ["space", "shift"]), "move-mouse");
+assert.equal(controlsWithout("all", ["shift"]), "");
+assert.equal(controlsWithout("move", ["move"]), "");
+assert.equal(controlsWithout("move-space", []), "");
 
 // 提出のチェック
 const check = (line) => {

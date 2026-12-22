@@ -90,6 +90,16 @@ export function controlsWith(controls, kind) {
     .sort((a, b) => CONTROLS[a].length - CONTROLS[b].length)[0];
 }
 
+/** 使っていない操作 unused をはずせる、いちばん少ないテンプレート。減らせなければ "" */
+export function controlsWithout(controls, unused) {
+  const need = controlKinds(controls).filter((k) => !unused.includes(k));
+  if (!need.length) return "";
+  const next = Object.keys(CONTROLS)
+    .filter((name) => need.every((k) => CONTROLS[name].includes(k)))
+    .sort((a, b) => CONTROLS[a].length - CONTROLS[b].length)[0];
+  return CONTROLS[next].length < controlKinds(controls).length ? next : "";
+}
+
 /** game.js から title・author・作品ID（gameId）・slug・controls・ver を読み取る（実行はしない） */
 export function readMeta(code) {
   code = metaPart(stripNotes(String(code ?? ""))).meta;
