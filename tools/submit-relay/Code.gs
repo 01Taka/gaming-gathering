@@ -1,7 +1,7 @@
 // ワンクリック提出の中継（Google Apps Script のウェブアプリ）。
 // 制作ページの「🚀 提出する」と作品の移動を受け、作品の鍵を確かめてから、
 // GitHub に作品を置き、GitHub Actions の「作品の提出」を動かす（action: submit / move / status / report）。
-// GitHub のトークンを持つので、改善案のシート（tools/feedback-sheet）とは別の、管理者だけが開けるスプレッドシートに付ける。
+// GitHub には GitHub App として入る。その秘密鍵を持つので、改善案のシート（tools/feedback-sheet）とは別の、管理者だけが開けるスプレッドシートに付ける。
 // 使い方は同じフォルダの README.md を見てください。
 
 const SHEET_KEYS = "作品の鍵";
@@ -354,14 +354,16 @@ function moveKey(from, to, gameId) {
 /** スクリプトのプロパティ（プロジェクトの設定 → スクリプト プロパティ）から読む */
 function config() {
   const p = PropertiesService.getScriptProperties();
-  const token = p.getProperty("GITHUB_TOKEN") || "";
-  const repo = p.getProperty("GITHUB_REPO") || "";
+  const appId = (p.getProperty("GITHUB_APP_ID") || "").trim();
+  const privateKey = (p.getProperty("GITHUB_APP_PRIVATE_KEY") || "").trim();
+  const repo = (p.getProperty("GITHUB_REPO") || "").trim();
   return {
-    token,
+    appId,
+    privateKey,
     repo,
     secret: p.getProperty("RELAY_SECRET") || "",
     passphrase: (p.getProperty("SUBMIT_PASSPHRASE") || "").trim(),
-    ready: Boolean(token && /^[\w.-]+\/[\w.-]+$/.test(repo)),
+    ready: Boolean(appId && privateKey && /^[\w.-]+\/[\w.-]+$/.test(repo)),
   };
 }
 
@@ -384,11 +386,51 @@ function rateLimit(memberId) {
   return null;
 }
 
+// ---------------- GitHub ----------------
+
+const GITHUB_API = "https://api.github.com";
+
+/**
+ * 設定を確かめる: Apps Script のエディタで選んで「実行」し、実行ログを見る（GitHub には何も書き込まない）。
+ * スクリプト プロパティを入れたあと・変えたあとに使う
+ */
+function checkGitHub() {
+  const conf = config();
+  if (!conf.ready)
+    throw new Error(
+      "スクリプト プロパティの GITHUB_APP_ID・GITHUB_APP_PRIVATE_KEY・GITHUB_REPO（持ち主/リポジトリ名）を入れてください",
+    );
+  CacheService.getScriptCache().remove(tokenCacheKey(conf));
+  // Contents と Actions の書き込みの権限が足りなければ、ここで止まる
+  appToken(conf);
+  console.log("GitHub App: 入れました（Contents と Actions の書き込み）");
+  const repo = gh(conf, "get", `/repos/${conf.repo}`);
+  console.log(`リポジトリ: ${repo.full_name}（既定のブランチ: ${repo.default_branch}）`);
+  gh(conf, "get", "/actions/workflows/submission.yml");
+  console.log("ワークフロー「作品の提出」: 見つかりました");
+  if (!conf.secret)
+    throw new Error("RELAY_SECRET が空です。このままだと、チェックの結果を受け取れません");
+  console.log("OK: 提出を受け付けられます");
+}
+
+/** このリポジトリの API を呼ぶ */
 function gh(conf, method, path, body) {
+  const full = path.startsWith("/repos/") ? path : `/repos/${conf.repo}${path}`;
+  try {
+    return ghFetch(appToken(conf), method, full, body);
+  } catch (err) {
+    // 覚えていたトークンが使えなくなっていたら（App を入れ直したなど）、もらい直して1回だけやり直す
+    if (err.status !== 401) throw err;
+    CacheService.getScriptCache().remove(tokenCacheKey(conf));
+    return ghFetch(appToken(conf), method, full, body);
+  }
+}
+
+function ghFetch(token, method, path, body) {
   const options = {
     method,
     headers: {
-      Authorization: `Bearer ${conf.token}`,
+      Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
     },
@@ -398,14 +440,105 @@ function gh(conf, method, path, body) {
     options.contentType = "application/json";
     options.payload = JSON.stringify(body);
   }
-  const url = path.startsWith("/repos/")
-    ? `https://api.github.com${path}`
-    : `https://api.github.com/repos/${conf.repo}${path}`;
-  const res = UrlFetchApp.fetch(url, options);
+  const res = UrlFetchApp.fetch(GITHUB_API + path, options);
   const status = res.getResponseCode();
   const text = res.getContentText();
-  if (status >= 300) throw new Error(`${method} ${path}: ${status} ${text.slice(0, 300)}`);
+  if (status >= 300) {
+    const err = new Error(`${method} ${path}: ${status} ${text.slice(0, 300)}`);
+    err.status = status;
+    throw err;
+  }
   return text ? JSON.parse(text) : null;
+}
+
+/** App やリポジトリを変えたら、前のトークンを使わない */
+function tokenCacheKey(conf) {
+  return `appToken:${conf.appId}:${conf.repo}`;
+}
+
+/**
+ * GitHub App のトークン。このリポジトリだけ・提出に要る権限だけに絞ってもらう。
+ * 1時間で切れるので、50分まで使い回す
+ */
+function appToken(conf) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get(tokenCacheKey(conf));
+  if (cached) return cached;
+
+  const jwt = appJwt(conf);
+  const installation = explain(
+    {
+      401: "GITHUB_APP_ID か GITHUB_APP_PRIVATE_KEY が違います",
+      404: `GitHub App が ${conf.repo} にインストールされていないか、GITHUB_REPO が違います`,
+    },
+    () => ghFetch(jwt, "get", `/repos/${conf.repo}/installation`),
+  );
+  const { token } = explain(
+    {
+      403: "GitHub App が止められています（Suspended）。App の Install 画面を見てください",
+      422: "GitHub App の権限が足りません。Contents と Actions を Read and write にして、インストール先で承認してください",
+    },
+    () =>
+      ghFetch(jwt, "post", `/app/installations/${installation.id}/access_tokens`, {
+        repositories: [conf.repo.split("/")[1]],
+        permissions: { contents: "write", actions: "write" },
+      }),
+  );
+  cache.put(tokenCacheKey(conf), token, 50 * 60);
+  return token;
+}
+
+/** 設定の間違いでよく出るエラーに、直し方を付ける（実行ログで管理者が読む） */
+function explain(hints, call) {
+  try {
+    return call();
+  } catch (err) {
+    if (hints[err.status]) err.message = `${hints[err.status]}\n${err.message}`;
+    throw err;
+  }
+}
+
+/** GitHub App として名乗るための署名（JWT、RS256）。期限は GitHub の決まりで10分まで */
+function appJwt(conf) {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (v) => Utilities.base64EncodeWebSafe(v).replace(/=+$/, "");
+  const head = encode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  // 時計のずれにそなえて、1分前に作ったことにする
+  const claims = encode(JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: conf.appId }));
+  const input = `${head}.${claims}`;
+  return `${input}.${encode(Utilities.computeRsaSha256Signature(input, pkcs8Pem(conf.privateKey)))}`;
+}
+
+/**
+ * GitHub の秘密鍵（.pem）を、Apps Script が読める形にする。
+ * GitHub の鍵は PKCS#1（BEGIN RSA PRIVATE KEY）、Apps Script が読むのは PKCS#8（BEGIN PRIVATE KEY）なので、外側の入れ物を足す。
+ * スクリプト プロパティに貼ると改行が消えることがあるので、改行も付け直す
+ */
+function pkcs8Pem(pem) {
+  const m = /-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (?:RSA )?PRIVATE KEY-----/.exec(
+    pem.replace(/\\n/g, "\n"),
+  );
+  if (!m)
+    throw new Error(
+      "GITHUB_APP_PRIVATE_KEY は、.pem の中身を -----BEGIN から -----END 〜 KEY----- まで丸ごと貼ってください",
+    );
+  let base64 = m[2].replace(/\s/g, "");
+  if (m[1]) {
+    const key = Utilities.base64Decode(base64);
+    // SEQUENCE { INTEGER 0, SEQUENCE { OID rsaEncryption, NULL }, OCTET STRING { もとの鍵 } }
+    const rsa = [0x30, 13, 0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0];
+    const der = derBlock(0x30, [0x02, 1, 0, ...rsa, ...derBlock(0x04, key)]);
+    // Apps Script のバイトは -128〜127
+    base64 = Utilities.base64Encode(der.map((b) => (b > 127 ? b - 256 : b)));
+  }
+  return `-----BEGIN PRIVATE KEY-----\n${base64.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
+}
+
+/** DER の1かたまり: 種類・長さ・中身 */
+function derBlock(tag, content) {
+  const n = content.length;
+  const length = n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff];
+  return [tag, ...length, ...content];
 }
 
 function defaultBranch(conf) {
@@ -420,6 +553,8 @@ function defaultBranch(conf) {
 function dispatch(conf, ref, inputs) {
   gh(conf, "post", "/actions/workflows/submission.yml/dispatches", { ref, inputs });
 }
+
+// ---------------- シート ----------------
 
 function keySheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_KEYS);
