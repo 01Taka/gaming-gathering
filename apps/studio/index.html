@@ -104,11 +104,6 @@
             <span class="spacer"></span>
             <button type="button" id="clear-form">フォームをすべてクリア</button>
           </div>
-          <!-- 素材エディタの変更が、まだコードに入っていないとき -->
-          <div class="asset-notice" id="asset-notice" hidden>
-            <span>素材の変更が、まだ AI に伝わっていない可能性があります。</span>
-            <button type="button" id="asset-notice-open">素材エディタを開く</button>
-          </div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
             <details class="ai-menu" id="open-ai">
@@ -159,22 +154,23 @@
           <p class="note" id="work-assets-empty" hidden></p>
           <div id="work-assets"></div>
           <!-- まだコードに入っていない変更（取り込み・入れ替え・代わり） -->
+          <!-- 開発エディタでも同じものを出す（showTab で移す） -->
           <div class="asset-pending" id="asset-pending" hidden>
             <!-- 閉じているあいだは、1行目とボタンだけ -->
             <details id="asset-pending-more">
               <summary>
-                <b>⚠ AI が素材の変更を知らない可能性があります。</b>
+                <b>⚠ 素材の変更が、まだゲームに入っていません</b>
                 <span class="toggle" id="asset-pending-toggle"></span>
               </summary>
               <div class="more">
-                <p>
-                  下の文章をコピーして AI
-                  に送り、出てきたコードを「貼り付けて実行」してください。変更が入ったと確認できたら、この警告は消えます。
-                </p>
                 <div>
                   <span id="asset-pending-count"></span>
                   <ul id="asset-pending-list"></ul>
                 </div>
+                <p>
+                  下のボタンで文章をコピーして AI
+                  に送り、返ってきたコードを「貼り付けて実行」してください。全部入ると、この警告は消えます。
+                </p>
                 <label class="field">
                   ついでに頼みたいこと（なくてもよい）
                   <textarea
@@ -186,7 +182,9 @@
               </div>
             </details>
             <div class="row">
-              <button type="button" class="primary" id="asset-copy">📋 AIへの文章をコピー</button>
+              <button type="button" class="primary" id="asset-copy">
+                📋 素材の変更をAIに頼む文章をコピー
+              </button>
               <button type="button" id="asset-discard">変更をすべてやめる</button>
             </div>
           </div>
