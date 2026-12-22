@@ -46,4 +46,18 @@ export default defineConfig([
       "simple-import-sort/exports": "error",
     },
   },
+  {
+    // 制作ページ・サイト・ビルド・テストの JavaScript。書き忘れた import などを見つける
+    extends: [js.configs.recommended],
+    files: ["apps/**/*.js", "scripts/**/*.mjs", "tests/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      globals: { ...globals.browser, ...globals.node },
+    },
+    rules: {
+      "no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "no-irregular-whitespace": ["error", { skipTemplates: true }], // 画面の文では全角の空白を使う
+      "no-useless-assignment": "off", // try の前に初期値を書く形を使う
+    },
+  },
 ]);

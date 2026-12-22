@@ -26,12 +26,22 @@ export function usedAssets(code, catalog) {
   return { library, builtin, own, all: new Set([...library, ...builtin, ...own]) };
 }
 
+/** imports に書いてよい素材か。AI が内蔵の音や、ない素材 ID を書いてしまうことがある（一覧を読めていなければ、ない ID とは決めない） */
+function isLibraryId(id, catalog) {
+  if (OWN_ID_RE.test(id) || Object.hasOwn(BUILTIN_SE, id)) return false;
+  return !catalog.assets.length || catalog.assets.some((a) => a.id === id);
+}
+
 /**
- * コードの状態。使っているのに書いていないものは、取り込んであるとみなす
+ * コードの状態。使っているのに書いていないものは、取り込んであるとみなす。書いてあっても、素材でないものは数えない
  *   used: 使っている素材 / unwritten: 使っているのに standIns にないもの / order: 使っている素材を、出てくる順に並べたもの
  */
 export function assetsInCode(code, catalog) {
-  const { imports, standIns } = readAssets(code);
+  const written = readAssets(code);
+  const imports = written.imports.filter((id) => isLibraryId(id, catalog));
+  const standIns = Object.fromEntries(
+    Object.entries(written.standIns).filter(([id]) => OWN_ID_RE.test(id)),
+  );
   const used = usedAssets(code, catalog);
   const unwritten = used.own.filter((id) => !Object.hasOwn(standIns, id));
   return {
@@ -126,12 +136,15 @@ export function unmetWishes(base, wishes, before) {
   return { imports, standIns, swaps };
 }
 
-export function countWishes({ imports, standIns, swaps }) {
-  // 取り込む素材の代わりは、取り込みと合わせて1件に数える
-  const alone = Object.keys(standIns).filter(
-    (id) => !imports[id] && !Object.values(swaps).includes(id),
-  );
-  return Object.keys(imports).length + alone.length + Object.keys(swaps).length;
+/** 代わりだけの変更。これから取り込む素材の代わりは、取り込みや入れ替えと合わせて1件に数える */
+export function standInOnly({ imports, standIns, swaps }) {
+  const incoming = Object.values(swaps);
+  return Object.keys(standIns).filter((id) => !imports[id] && !incoming.includes(id));
+}
+
+export function countWishes(wishes) {
+  const { imports, swaps } = wishes;
+  return Object.keys(imports).length + standInOnly(wishes).length + Object.keys(swaps).length;
 }
 
 // ---------------- 変更を足す・やめる ----------------
@@ -160,14 +173,13 @@ export function dropWish(wishes, kind, id) {
   return { ...wishes, [kind]: without(wishes[kind], id) };
 }
 
-/** ファイルを消した素材についての変更をなくす */
-export function forgetAsset(wishes, id) {
+/** ファイルを消した素材についての変更を除く（ほかの作品で消したときも、残らないように） */
+export function dropMissing(wishes, exists) {
+  const keep = (map, ok) => Object.fromEntries(Object.entries(map).filter(ok));
   return {
-    imports: without(wishes.imports, id),
-    standIns: without(wishes.standIns, id),
-    swaps: Object.fromEntries(
-      Object.entries(wishes.swaps).filter(([from, to]) => from !== id && to !== id),
-    ),
+    imports: keep(wishes.imports, ([id]) => exists(id)),
+    standIns: keep(wishes.standIns, ([id]) => exists(id)),
+    swaps: keep(wishes.swaps, ([from, to]) => exists(from) && exists(to)),
   };
 }
 

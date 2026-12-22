@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { readZip } from "../apps/studio/zip.js";
+import { makeZip, readZip } from "../apps/studio/zip.js";
 import { findChrome } from "../scripts/find-chrome.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -573,6 +573,7 @@ try {
   await page.click("#export-work");
   const zip = join(tmpdir(), `gg-studio-test-${process.pid}.zip`);
   await (await waiting).saveAs(zip);
+  const single = await readZip(readFileSync(zip));
   assert.deepEqual(
     (await readZip(readFileSync(zip)))
       .map((f) => f.name)
@@ -799,7 +800,6 @@ try {
   assert.match(messages[0], /足した作品: 3/);
   const after = await readAll(other);
   const byKey = (list) => Object.fromEntries(list.map((p) => [p.key, p]));
-  const plain = (v) => JSON.parse(JSON.stringify(v));
   for (const [key, p] of Object.entries(byKey(before.projects))) {
     const q = byKey(after.projects)[key];
     assert.equal(q.code, p.code);
@@ -844,6 +844,46 @@ try {
   assert.ok(!(await other.isVisible("#backup-remind")));
 
   console.log("全作品のバックアップ: OK");
+
+  // 1作品の ZIP を別のブラウザで読み込む: 素材の名前・フォルダ、作品の鍵、まだ入っていない変更も戻る
+  const info = JSON.parse(new TextDecoder().decode(single.find((f) => f.name === "gg.json").data));
+  assert.ok(info.wishes && info.assetMeta[jump]);
+  info.assetMeta[jump].folder = "敵の音";
+  info.submitKey = "a".repeat(64);
+  info.submittedAs = { memberId: "2026-maple-otter", gameId: "k7q2xm4p" };
+  // ファイルのない素材（ほかの作品で消したものなど）についての変更は、数えない
+  info.wishes = {
+    imports: { [second.id]: true, "se-mine-gone": true },
+    swaps: { coin: "se-mine-gone" },
+  };
+  const moved = makeZip(
+    single.map((f) => (f.name === "gg.json" ? { ...f, data: JSON.stringify(info) } : f)),
+  );
+  const fresh = await (await browser.newContext()).newPage();
+  fresh.on("pageerror", (e) => pageErrors.push(e.message));
+  fresh.on("dialog", (d) => d.accept());
+  await fresh.goto(`${base}/studio/`);
+  await fresh.click("#student-dialog-later");
+  await fresh.setInputFiles("#import-zip", {
+    name: "work.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(moved instanceof Blob ? await moved.arrayBuffer() : moved),
+  });
+  await until(async () => (await readAll(fresh)).projects.length === 1, "1作品の ZIP の読み込み");
+  const got = await readAll(fresh);
+  assert.deepEqual(
+    got.own.map((a) => [a.label, a.folder]).sort(),
+    [
+      ["新しい名前", "敵の音"],
+      ["爆発", ""],
+    ].sort(),
+  );
+  assert.equal(got.projects[0].submitKey, info.submitKey);
+  await fresh.click('[data-tab="library"]');
+  await fresh.click("#asset-pending summary");
+  assert.match(await fresh.innerText("#asset-pending"), /まだ入っていない変更（1 件）/);
+  await fresh.context().close();
+  console.log("1作品の ZIP: OK");
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
   const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));

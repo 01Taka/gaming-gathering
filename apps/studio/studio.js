@@ -7,7 +7,6 @@ import {
   controlsText,
   controlsWith,
   dropSetup,
-  extOf,
   formatSize,
   GAME_ID_RE,
   hideMeta,
@@ -23,15 +22,14 @@ import {
   titleColors,
   workFolderName,
 } from "./rules.js";
+import { GENRES } from "./library.js";
 import { enqueue, feedbackEnabledBySite, flush, makeItem } from "./feedback.js";
 import {
   addHistory,
-  deleteOwnAsset,
   deleteProject,
   getSetting,
   giveOwnIds,
   listHistory,
-  listOwnAssets,
   putHistory,
   listProjects,
   readEverything,
@@ -70,20 +68,17 @@ import {
 import { absorbAssets } from "./own-assets.js";
 import { readWishes } from "./asset-work.js";
 import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
+import { initAssets, renderAssets, renderImported } from "./asset-editor.js";
 import {
   assetChecks,
   codeAssets,
   hasWishes,
   importedAssetsText,
-  initAssets,
   ownIdsOf,
   playAssets,
-  renderAssets,
-  renderImported,
-  renderWishes,
   takePastedAssets,
   warnUnknownAssets,
-} from "./asset-editor.js";
+} from "./asset-state.js";
 import {
   $,
   ask,
@@ -1063,7 +1058,6 @@ const PROMPT_WARN_CHARS = 30000;
 
 function updatePromptPreview() {
   if (!$("prompt-preview")) return;
-  renderWishes();
   const { text, problems } = promptResult();
   const { id } = currentPurpose();
   const values = promptValues(id);
@@ -1261,8 +1255,14 @@ async function startNewDraft() {
   await openProject({ key: "", purpose: "new" });
 }
 
-async function createProject({ code = "", gameId = "", submitKey = "", submittedAs = null } = {}) {
-  const p = { key: newProjectKey(), code, submitKey, submittedAs };
+async function createProject({
+  code = "",
+  gameId = "",
+  submitKey = "",
+  submittedAs = null,
+  wishes,
+} = {}) {
+  const p = { key: newProjectKey(), code, submitKey, submittedAs, wishes: readWishes(wishes) };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
   projects = await listProjects();
@@ -2047,6 +2047,7 @@ function packageFiles(work, { forSubmit = false } = {}) {
     info.assetMeta = Object.fromEntries(
       own.map((a) => [a.id, { genre: a.genre, folder: a.folder }]),
     );
+    info.wishes = readWishes(work.wishes); // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
     if (work.submitKey) {
       info.submitKey = work.submitKey;
@@ -2335,7 +2336,7 @@ function renderSubmitResult() {
     const steps = document.createElement("ol");
     steps.className = "submit-steps";
     const at = STAGES.findIndex(([id]) => id === stage);
-    STAGES.forEach(([id, label], i) => {
+    STAGES.forEach(([, label], i) => {
       const li = document.createElement("li");
       li.textContent = label;
       if (stage !== "failed") {
@@ -2653,11 +2654,13 @@ async function importZip(file) {
   let gameId = "";
   let submitKey = "";
   let submittedAs = null;
+  let wishes;
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
       const meta = JSON.parse(new TextDecoder().decode(metaFile.data));
       if (typeof meta.id === "string") gameId = meta.id;
+      wishes = meta.wishes;
       const labels =
         meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
       const metas = meta.assetMeta && typeof meta.assetMeta === "object" ? meta.assetMeta : {};
@@ -2686,7 +2689,7 @@ async function importZip(file) {
   await refreshOwnAssets();
   for (const a of absorbAssets(assets, ownAssets)) await saveOwnAsset(a);
   await refreshOwnAssets();
-  await createProject({ code: result.code, gameId, submitKey, submittedAs });
+  await createProject({ code: result.code, gameId, submitKey, submittedAs, wishes });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));

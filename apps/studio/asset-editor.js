@@ -1,77 +1,34 @@
 // 素材エディタのトップ画面: この作品の素材と、「こうしたい」という変更（wishes）を扱うところ。
 // 変更はコードに直接入れず、AI に頼む。貼り付けたコードが合うまで、違うところを目立たせる。
 // 計算は asset-work.js、素材を選ぶモーダルは asset-picker.js
-import {
-  assetName,
-  describeAsset,
-  importedText,
-  lib,
-  libDataUrl,
-  libraryReady,
-  ownById,
-  promptName,
-  refreshOwnAssets,
-  standInOf,
-} from "./asset-store.js";
+import { describeAsset, refreshOwnAssets, standInOf } from "./asset-store.js";
 import { assetLine, copyButton, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
-  assetsInCode,
-  countWishes,
-  desiredAssets,
+  changeLines,
+  connect,
+  current,
+  exists,
+  hasCode,
+  host,
+  ownIdsOf,
+  wishedAssets,
+} from "./asset-state.js";
+import {
   dropWish,
-  forgetAsset,
   importsOf,
   isImported,
   readWishes,
-  takeCode,
   unmetWishes,
-  usedAssets,
   wishImport,
   wishStandIn,
   wishSwap,
 } from "./asset-work.js";
-import { GENRES, libraryIdsIn, OWN_ID_RE, ownIdsIn, unknownLibraryIdsIn } from "./library.js";
-import { buildAssetSyncPrompt, swapsText } from "./prompts.js";
-import {
-  defaultStandIn,
-  hideAssets,
-  hideImports,
-  LIMITS,
-  nullImagesIn,
-  readAssets,
-  readMeta,
-  setAssets,
-} from "./rules.js";
+import { GENRES, OWN_ID_RE } from "./library.js";
+import { buildAssetSyncPrompt } from "./prompts.js";
+import { defaultStandIn, LIMITS, readMeta } from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
 import { $, copyText, makeButton, makeText, toast } from "./ui.js";
-
-/**
- * 制作ページ本体とのつなぎ
- *   work(): 今の作品（code を読み、wishes を読み書きする） / works(): 全作品
- *   saved(): 保存する / rendered(): 描き直したとき
- *   extra: 「ついでに頼みたいこと」 { get(), set(text), copied(text) }
- */
-let host = null;
-
-const hasCode = () => Boolean(host.work().code.trim());
-/** ファイルを消したオリジナル素材は、コードで使っているときだけ数える */
-const exists = (id, used) => !OWN_ID_RE.test(id) || Boolean(ownById(id)) || used.has(id);
-
-/** コードに書いてある状態（使っていなくて、ファイルも消した素材は除く） */
-function stateOf(code) {
-  const base = assetsInCode(code, lib);
-  const standIns = Object.entries(base.standIns).filter(([id]) => exists(id, base.used));
-  return { ...base, standIns: Object.fromEntries(standIns) };
-}
-
-/** 今の状態: base = コード、wishes = まだコードに入っていない変更、now = 変更が全部入ったときの状態 */
-function current() {
-  const work = host.work();
-  const base = stateOf(work.code);
-  const wishes = unmetWishes(base, readWishes(work.wishes));
-  return { base, wishes, now: desiredAssets(base, wishes) };
-}
 
 // ---------------- 変更を覚える ----------------
 
@@ -88,35 +45,17 @@ function change(edit) {
 }
 
 function importAsset(id) {
-  const own = Object.keys(current().now.standIns).filter((o) => ownById(o));
-  if (OWN_ID_RE.test(id) && own.length >= LIMITS.assetCount) {
-    alert(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
-    return false;
-  }
-  change((w) => wishImport(w, id, true));
-  return true;
+  if (hasRoom(id)) change((w) => wishImport(w, id, true));
 }
 
-/** まだコードに入っていない変更の説明（1件につき1行） */
-function changeLines({ wishes, now } = current()) {
-  const incoming = Object.values(wishes.swaps);
-  const standIn = (id) => `代わりは${standInOf(id, now.standIns[id]).text}`;
-  return [
-    ...Object.entries(wishes.imports).map(([id, wanted]) => {
-      if (!wanted) return `${assetName(id)}の取り込みをやめる`;
-      return `${assetName(id)}を取り込む${OWN_ID_RE.test(id) ? `（${standIn(id)}）` : ""}`;
-    }),
-    ...Object.keys(wishes.standIns)
-      .filter((id) => !wishes.imports[id] && !incoming.includes(id))
-      .map((id) => `${assetName(id)}の${standIn(id)}`),
-    ...Object.entries(wishes.swaps).map(
-      ([from, to]) => `${assetName(from)}を${assetName(to)}に入れ替える`,
-    ),
-  ];
+/** もう1つ取り込めるか（入れ替えで使う素材も取り込むので、同じように数える）。だめなら知らせる */
+function hasRoom(id) {
+  const { now } = current();
+  if (!OWN_ID_RE.test(id) || isImported(now, id)) return true;
+  if (Object.keys(now.standIns).length < LIMITS.assetCount) return true;
+  alert(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
+  return false;
 }
-
-/** まだコードに入っていない変更があるか */
-export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
 
 // ---------------- トップ画面 ----------------
 
@@ -293,7 +232,7 @@ function renderToggle() {
 }
 
 /** 変更が残っているあいだの警告 */
-export function renderWishes(state = current()) {
+function renderWishes(state) {
   const lines = changeLines(state);
   $("asset-pending").hidden = !hasCode() || !lines.length;
   $("asset-pending-count").textContent = `まだ入っていない変更（${lines.length} 件）`;
@@ -323,156 +262,10 @@ async function deleteOwn(a) {
     alert("削除できませんでした。ページを再読み込みして、もう一度試してください");
     return;
   }
-  work.wishes = forgetAsset(readWishes(work.wishes), a.id);
-  host.saved();
   renderAssets();
 }
 
-/** 作品のオリジナル素材の ID: 使っているもの・取り込んだもの・これから取り込むもの（ファイルを消したものは、使っているときだけ） */
-export function ownIdsOf(work) {
-  const used = new Set(ownIdsIn(hideAssets(work.code)));
-  const imported = Object.keys(readAssets(work.code).standIns);
-  const { imports, swaps } = readWishes(work.wishes);
-  const coming = [...Object.keys(imports).filter((id) => imports[id]), ...Object.values(swaps)];
-  return [...new Set([...used, ...imported, ...coming.filter((id) => OWN_ID_RE.test(id))])]
-    .filter((id) => exists(id, used))
-    .sort();
-}
-
-// ---------------- コードと素材 ----------------
-
-const names = (ids) => ids.map(assetName).join("");
-
-/**
- * 貼り付けたコードの素材を、今の作品に合わせて整える。合った変更は忘れる
- * @param {string} code 貼り付けたコード
- * @param {string | null} before 前のコード（「前のバージョンに戻して作る」なら戻る版。新しい作品なら null）
- * @param {string[]} notices 知らせることがあれば足す
- * @returns {Promise<{ code: string, wishes: ReturnType<typeof readWishes> }>}
- */
-export async function takePastedAssets(code, before, notices) {
-  await libraryReady();
-  const written = assetsInCode(code, lib);
-  if (before === null) {
-    const assets = { imports: written.library, standIns: written.standIns };
-    return { code: setAssets(code, assets), wishes: readWishes() };
-  }
-  const { assets, wishes, restored, kept, changed, added } = takeCode(
-    written,
-    stateOf(before),
-    readWishes(host.work().wishes),
-    nullImagesIn(code),
-  );
-  if (restored.length)
-    notices.push(`コードから抜けていた取り込みを補いました（${names(restored)}）`);
-  if (kept.length)
-    notices.push(`画像の代わりに null は使えないので、前の代わりにしました（${names(kept)}）`);
-  for (const { id, from, to } of changed)
-    notices.push(
-      `${assetName(id)}の代わりが、${standInOf(id, from).text}から${standInOf(id, to).text}に変わりました`,
-    );
-  const left = countWishes(wishes);
-  if (left) notices.push(`頼んだ素材の変更が、まだ ${left} 件コードに入っていません`);
-  if (added.length) {
-    const rest = added.length > 3 ? `ほか ${added.length - 3} 個` : "";
-    toast(`コードで使われている素材を取り込みました: ${names(added.slice(0, 3))}${rest}`);
-  }
-  return { code: setAssets(code, assets), wishes };
-}
-
-/** ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる */
-export async function warnUnknownAssets(code) {
-  await libraryReady();
-  if (lib.failed) return;
-  const { own } = usedAssets(code, lib);
-  const unknown = [...unknownLibraryIdsIn(code, lib), ...own.filter((id) => !ownById(id))];
-  if (unknown.length) {
-    toast(
-      `素材一覧にない素材ID があります: ${unknown.join(", ")}。この音や画像は出ません。AI に「素材一覧にある素材IDだけを使って」と伝えてください`,
-      8000,
-      { warn: true },
-    );
-  }
-}
-
-/** ゲーム画面に渡す素材: コードに出てくるライブラリ・オリジナルの素材（代わりも入れる） */
-export async function playAssets(code) {
-  await libraryReady();
-  const assets = {};
-  for (const id of libraryIdsIn(hideImports(code), lib)) {
-    const url = await libDataUrl(id);
-    if (url) assets[id] = url;
-  }
-  for (const id of ownIdsIn(code)) {
-    const a = ownById(id);
-    if (a) assets[id] = a.dataUrl;
-  }
-  return assets;
-}
-
-/** 提出の前の確認に出す、オリジナル素材の項目。代わりが使えないものと、初期値のままのものを知らせる */
-export function assetChecks() {
-  const { code } = host.work();
-  if (!hasCode()) return [];
-  const { standIns } = readAssets(code);
-  const items = [];
-  let covered = 0;
-  for (const id of usedAssets(code, lib).own) {
-    const value = standIns[id] ?? defaultStandIn(id);
-    const { ok, kind, text } = standInOf(id, value);
-    if (ok && value !== defaultStandIn(id)) {
-      covered++;
-      continue;
-    }
-    const why = ok ? "代わりが初期値のままな" : `代わりの「${value}」が使えない`;
-    const after = kind === "silent" ? "鳴りません" : `色（${text}）だけになります`;
-    items.push({
-      state: "warn",
-      text: `オリジナル素材${assetName(id)}は、${why}ので、提出した作品では${after}（素材エディタで選べます）`,
-    });
-  }
-  const lines = changeLines();
-  if (lines.length)
-    items.push({
-      state: "warn",
-      text: `まだコードに入っていない素材の変更があります（${lines.join("、")}）。このまま提出すると、今のコードのとおりになります`,
-    });
-  if (covered) {
-    items.unshift({
-      state: "ok",
-      text: `オリジナル素材 ${covered} 個は、提出した作品では代わりの素材になります`,
-    });
-  }
-  return items;
-}
-
-// ---------------- AI に送る文章 ----------------
-
-/** 今のコードに取り込んである素材の一覧（なければ ""） */
-export const importedAssetsText = () => importedText(importsOf(current().base));
-
-/** 今のコードの素材（AI に送る形） */
-export function codeAssets() {
-  const { library, standIns } = current().base;
-  return { imports: library, standIns, fixed: [] };
-}
-
-/** 素材の理想の状態を伝える材料（一覧・imports と standIns・入れ替え） */
-function wishedAssets() {
-  const { wishes, now } = current();
-  const named = (id) => ({ id, name: promptName(id) });
-  return {
-    assetsText: importedText(importsOf(now)),
-    assets: {
-      imports: now.library,
-      standIns: now.standIns,
-      fixed: Object.keys(wishes.standIns).filter((id) => now.standIns[id] === defaultStandIn(id)),
-    },
-    swapsText: swapsText(
-      Object.entries(wishes.swaps).map(([from, to]) => ({ from: named(from), to: named(to) })),
-    ),
-  };
-}
+// ---------------- 警告のボタン ----------------
 
 /** 変更を全部やめる。元に戻せないので、中身を見せて確かめる */
 function discardAll() {
@@ -499,13 +292,13 @@ export function openImport() {
   openPicker("import");
 }
 
-/** @param {NonNullable<typeof host>} app */
+/** @param {Parameters<typeof connect>[0]} app 制作ページ本体とのつなぎ（asset-state.js） */
 export function initAssets(app) {
-  host = app;
+  connect(app);
   initPicker({
     isImported: (id) => isImported(current().now, id),
     onImport: importAsset,
-    onSwap: (from, to) => change((w) => wishSwap(w, from, to)),
+    onSwap: (from, to) => hasRoom(to) && change((w) => wishSwap(w, from, to)),
     onStandIn: (id, value) => change((w) => wishStandIn(w, id, value)),
     onDelete: deleteOwn,
     onEdit: renderAssets,
