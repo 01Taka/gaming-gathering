@@ -42,7 +42,7 @@ export const PURPOSES = [
         key: "usage",
         label: "素材をどう使う？（なくてもよい）",
         placeholder:
-          "例: 星を取ったら「衝撃（ガラス・弱） 1」を鳴らす。空にすると、AIがゲームに合う素材を選びます",
+          "例: 星を取ったら「衝撃（ガラス・弱） 1」を鳴らす。「ジャンプ」の代わりを「コイン」にする。空にすると、AIがゲームに合う素材を選びます",
       },
     ],
   },
@@ -195,6 +195,9 @@ export function timelineText(history, engineVersion) {
  * @param {AssetState} assets
  */
 function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
+  const builtins = Object.entries(BUILTIN_SE)
+    .map(([id, name]) => `${id}（${name}）`)
+    .join("・");
   return [
     "## 素材の決まり",
     "",
@@ -207,7 +210,7 @@ function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
     "- `imports` は、私が素材ライブラリから取り込んだ素材。`standIns` の左は、私が自分で用意した素材（自分の素材）。どちらも使っていなくても残す。ライブラリの素材を新しく使ったら、`imports` に足す。",
     "- 自分の素材は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
     "- `standIns` の右は、提出した作品での代わり。自分の素材のファイルは、提出した作品には入らないため。効果音と BGM は素材ID、背景は色（`#7b3fe4` のような形）か素材ID、アイコンは絵文字1つか色か素材ID。`null` は無音という意味で、効果音と BGM だけに使える（画像には必ず色・絵文字・素材ID を書く）。",
-    `- コードで使う自分の素材の代わりが、初期値（音は \`null\`、背景は \`#ffffff\`、アイコンは \`#000000\`）のままなら、仮のものでよいので、場面に合う代わりを書く。背景は合う色、アイコンは似た絵文字、効果音は似た音にする。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。合う音がなければ \`null\` のままにする。`,
+    `- コードで使う自分の素材の代わりが、初期値（音は \`null\`、背景は \`#ffffff\`、アイコンは \`#000000\`）のままなら、仮のものでよいので、場面に合う代わりを書く。背景は合う色、アイコンは似た絵文字、効果音は似た音にする。効果音には、内蔵の音（${builtins}）も使える。合う音がなければ \`null\` のままにする。`,
     ...(fixed.length
       ? [
           `- ただし、次の代わりは私が選んだので、上のとおりにする（初期値でも変えない）: ${fixed.map((id) => `\`${id}\``).join("、")}`,
@@ -283,8 +286,8 @@ export function buildAssetSyncPrompt(assets, { assetsText = "", swapsText = "", 
  *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
- *   assets?: AssetState,    // 素材の理想の状態（素材に関する依頼で使う）
- *   swapsText?: string,     // まだコードに入っていない入れ替え（素材に関する依頼で使う。なければ ""）
+ *   assets?: AssetState,    // 今のコードの素材（素材に関する依頼で使う）
+ *   assetsPending?: boolean, // まだコードに入っていない素材の変更がある（あいだは、素材に関する依頼を送れない）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
@@ -484,7 +487,9 @@ export function buildPrompt(purposeId, ctx) {
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       // チェックを外したら、取り込んだ素材だけを渡して、それだけを使わせる
       const auto = v.auto !== "off";
-      if (!auto && ctx.catalogText && !ctx.assetsText)
+      if (ctx.assetsPending)
+        problems.push("この依頼は、下に出ている素材の変更がゲームに入ってから送れます。");
+      else if (!auto && ctx.catalogText && !ctx.assetsText)
         problems.push(
           "取り込んだ素材がまだありません。「🎨 素材エディタを開く」から取り込むか、「足りない素材は、AIがライブラリから選ぶ」にチェックを入れてください。",
         );
@@ -497,7 +502,6 @@ export function buildPrompt(purposeId, ctx) {
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
         ...assetRules(ctx.assets),
         "",
-        ...(ctx.swapsText ? [ctx.swapsText, ""] : []),
         "## 素材についてやりたいこと",
         "",
         usage ||

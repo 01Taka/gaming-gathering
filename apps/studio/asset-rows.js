@@ -24,6 +24,7 @@ const ICONS = {
   play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3"/>',
   remove: '<path d="M6 6l12 12M18 6 6 18"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
   undo: '<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
 };
 
@@ -94,6 +95,12 @@ export function assetLine(item, { meta = item.meta, pick, buttons = [] } = {}) {
   line.append(info, ...buttons);
   return line;
 }
+
+/** 素材の名前をコピーするボタン */
+export const copyButton = (item) =>
+  iconButton("copy", "名前をコピー", `${item.name}: 名前をコピー`, () =>
+    copyText(item.name, "asset"),
+  );
 
 /** ボタンや入力欄のほかの場所を押すと、素材の名前をコピーする */
 export function copyOnClick(el, item) {

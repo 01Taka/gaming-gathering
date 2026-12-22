@@ -93,7 +93,11 @@
               <span class="spacer"></span>
               <button type="button" id="goto-library">🎨 素材エディタを開く</button>
             </div>
-            <p class="meta" id="imported-names"></p>
+            <details class="imported" id="imported">
+              <summary id="imported-title"></summary>
+              <p class="note" id="imported-empty" hidden>取り込んだ素材は、まだありません。</p>
+              <div id="imported-list"></div>
+            </details>
           </div>
           <div class="purpose-form" id="purpose-form"></div>
           <div class="row form-tools">
@@ -104,6 +108,7 @@
             <span class="spacer"></span>
             <button type="button" id="clear-form">フォームをすべてクリア</button>
           </div>
+          <p class="prompt-problem" id="prompt-problem" hidden></p>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
             <details class="ai-menu" id="open-ai">
@@ -117,7 +122,6 @@
             <span class="spacer"></span>
             <span class="meta" id="prompt-length"></span>
           </div>
-          <p class="prompt-problem" id="prompt-problem" hidden></p>
           <details>
             <summary>送る文章を見る</summary>
             <pre id="prompt-preview" class="guide-text"></pre>

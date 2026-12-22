@@ -13,7 +13,7 @@ import {
   refreshOwnAssets,
   standInOf,
 } from "./asset-store.js";
-import { assetLine, copyOnClick, iconButton } from "./asset-rows.js";
+import { assetLine, copyButton, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
   assetsInCode,
@@ -44,7 +44,7 @@ import {
   setAssets,
 } from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
-import { $, copyText, makeText, toast } from "./ui.js";
+import { $, copyText, makeButton, makeText, toast } from "./ui.js";
 
 /**
  * 制作ページ本体とのつなぎ
@@ -115,6 +115,9 @@ function changeLines({ wishes, now } = current()) {
   ];
 }
 
+/** まだコードに入っていない変更があるか */
+export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
+
 // ---------------- トップ画面 ----------------
 
 /** 素材エディタを描き直す */
@@ -127,7 +130,20 @@ export function renderAssets() {
   for (const to of Object.values(wishes.swaps)) if (!used.has(to)) ids.delete(to);
   for (const from of Object.keys(wishes.swaps)) ids.add(from);
   const list = $("work-assets");
-  list.textContent = "";
+  const count = listByGenre(list, ids, used, (item) => workCard(item, state));
+  $("work-assets-empty").hidden = count > 0;
+  $("work-assets-empty").textContent = hasCode()
+    ? "この作品の素材は、まだありません。"
+    : "作品ができると、使っている素材がここに並びます。";
+  $("work-assets-total").textContent = count ? `（${count} 個）` : "";
+  renderWishes(state);
+  renderPicker();
+  host.rendered();
+}
+
+/** 素材をジャンルごとに並べる（使っている素材が先）。並べた数を返す */
+function listByGenre(box, ids, used, makeCard) {
+  box.textContent = "";
   let count = 0;
   for (const [genre, { label }] of Object.entries(GENRES)) {
     const items = [...ids]
@@ -139,18 +155,46 @@ export function renderAssets() {
     count += items.length;
     const ul = document.createElement("ul");
     ul.className = "asset-list";
-    ul.append(...items.map((item) => workCard(item, state)));
-    list.append(makeText("h3", `${label}（${items.length}）`), ul);
+    ul.append(...items.map(makeCard));
+    box.append(makeText("h3", `${label}（${items.length}）`), ul);
   }
-  $("work-assets-empty").hidden = count > 0;
-  $("work-assets-empty").textContent = hasCode()
-    ? "この作品の素材は、まだありません。"
-    : "作品ができると、使っている素材がここに並びます。";
-  $("work-assets-total").textContent = count ? `（${count} 個）` : "";
-  renderWishes(state);
-  renderPicker();
-  host.rendered();
+  return count;
 }
+
+/**
+ * 今のコードに取り込んである素材と代わりを、見るだけの形で並べる（「素材に関する依頼」で名前を確かめるため）。
+ * 編集はできず、ID も出さない。並べた数を返す
+ */
+export function renderImported(box) {
+  const { base } = current();
+  return listByGenre(box, importsOf(base), base.used, (item) => {
+    const card = document.createElement("li");
+    card.className = "asset";
+    card.dataset.id = item.id;
+    const buttons = [copyButton(item)];
+    card.append(assetLine(item, { meta: withoutId(item), buttons }));
+    if (!OWN_ID_RE.test(item.id)) return card;
+    // 代わりは、押したときだけ出す
+    const { item: standIn } = standInOf(item.id, base.standIns[item.id]);
+    const line = standInLine(standIn, {
+      meta: withoutId(standIn),
+      buttons: [copyButton(standIn)],
+    });
+    line.hidden = true;
+    const toggle = makeButton("代わり ▾", () => {
+      line.hidden = !line.hidden;
+      toggle.textContent = line.hidden ? "代わり ▾" : "代わり ▴";
+      toggle.setAttribute("aria-expanded", String(!line.hidden));
+    });
+    toggle.className = "toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    card.firstChild.lastChild.before(toggle);
+    card.append(line);
+    return card;
+  });
+}
+
+const withoutId = ({ id, meta }) => (meta === id ? "" : meta);
 
 /** 今のコードに合わせるボタン（変更をやめる） */
 function undoButton(name, kind, id, title = "やめて、今のコードに合わせる") {
@@ -223,16 +267,21 @@ function addStandIn(part, id, { base, wishes, now }) {
   const title = changed
     ? `やめて、今のコードの代わり（${standInOf(id, base.standIns[id]).text}）に合わせる`
     : "";
-  const line = assetLine(item, {
+  const line = standInLine(item, {
     pick: { title: "代わりを選ぶ", onClick: () => openPicker("standin", { id, value }) },
     buttons: changed
       ? [undoButton(`${describeAsset(id).name}の代わり`, "standIns", id, title)]
       : [],
   });
-  line.classList.add("stand-in");
   line.classList.toggle("changed", changed);
-  line.prepend(makeText("span", "代わり:", "stand-in-label"));
   part.append(line);
+}
+
+function standInLine(item, options) {
+  const line = assetLine(item, options);
+  line.classList.add("stand-in");
+  line.prepend(makeText("span", "代わり:", "stand-in-label"));
+  return line;
 }
 
 /** 警告を開く・閉じるの文字。閉じていても、書いたお願いが文章に入ることが分かるようにする */
@@ -402,11 +451,14 @@ export function assetChecks() {
 /** 今のコードに取り込んである素材の一覧（なければ ""） */
 export const importedAssetsText = () => importedText(importsOf(current().base));
 
-/** これから取り込むものも入れた、取り込んだ素材の名前 */
-export const importedNames = () => importsOf(current().now).map(assetName);
+/** 今のコードの素材（AI に送る形） */
+export function codeAssets() {
+  const { library, standIns } = current().base;
+  return { imports: library, standIns, fixed: [] };
+}
 
 /** 素材の理想の状態を伝える材料（一覧・imports と standIns・入れ替え） */
-export function wishedAssets() {
+function wishedAssets() {
   const { wishes, now } = current();
   const named = (id) => ({ id, name: promptName(id) });
   return {

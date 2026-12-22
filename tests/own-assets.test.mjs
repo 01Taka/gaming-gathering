@@ -224,10 +224,17 @@ const more = buildAssetSyncPrompt({ ...assets, fixed: ["se-mine-b"] }, { wish: "
 assert.ok(more.includes("## 一緒に頼みたいこと\n\n敵を増やす\n"));
 assert.match(more, /私が選んだので.*`se-mine-b`/);
 const ctx = { values: {}, guide: "", assetsText: "", catalogText: "一覧", code: bare };
-const request = buildPrompt("assets", { ...ctx, assets, swapsText: swaps }).text;
-assert.ok(request.includes('"se-pop",') && request.includes(swaps));
-const bug = buildPrompt("bug", { ...ctx, assets, swapsText: swaps, values: { problem: "x" } }).text;
-assert.ok(!bug.includes("standIns") && !bug.includes(swaps), "ほかの依頼には入れない");
+const request = buildPrompt("assets", { ...ctx, assets });
+assert.ok(request.text.includes('"se-pop",') && !request.problems.length);
+// 変更が残っているあいだ、素材に関する依頼は送れない。ほかの依頼は送れる
+assert.ok(
+  request.text.includes("coin（コイン）"),
+  "代わりを名前で頼めるように、内蔵の音の名前も書く",
+);
+const pending = { ...ctx, assets, assetsPending: true, values: { problem: "x" } };
+assert.match(buildPrompt("assets", pending).problems.join(), /ゲームに入ってから送れます/);
+const bug = buildPrompt("bug", pending);
+assert.ok(!bug.text.includes("standIns") && !bug.problems.length, "ほかの依頼には入れない");
 
 // ---------------- 代わりに書ける値 ----------------
 const find = (id) => ({ "se-coin": { genre: "se" }, "icon-x": { genre: "icon" } })[id];

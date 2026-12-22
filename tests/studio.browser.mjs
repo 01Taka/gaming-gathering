@@ -329,7 +329,7 @@ try {
   assert.equal(await codeNow(), start, "コードは変わらない");
   await shot("top-import");
 
-  // 開発エディタにも同じ警告が出て、そこからもコピーできる。「素材に関する依頼」には、名前と ID、理想の状態が入る
+  // 開発エディタにも同じ警告が出て、そこからもコピーできる。変更が残っているあいだ、素材に関する依頼は送れない
   await openPurpose("bug");
   assert.ok(await bar.isVisible());
   assert.equal(await copied("#asset-copy"), news);
@@ -341,18 +341,13 @@ try {
   assert.ok(await page.isHidden("#asset-discard"), "全部やめるのは素材エディタだけ");
   await page.click("#asset-open");
   assert.ok((await page.isVisible("#work-assets")) && (await page.isHidden("#asset-open")));
+  assert.ok(await page.isEnabled("#copy-prompt"), "ほかの依頼は送れる");
   await openPurpose("assets");
-  assert.ok(await bar.isVisible());
-  assert.match(await page.innerText("#imported-names"), /「ジャンプ」/);
-  const ask1 = await page.textContent("#prompt-preview");
-  assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`) && ask1.includes(`"${jump}": null`));
-  assert.ok(!ask1.includes("爆発」"), "取り込んでいない素材は伝えない");
-  const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
-  assert.match(ask1, /## 素材一覧（素材ライブラリ）/);
-  await auto.uncheck();
-  const only = await page.textContent("#prompt-preview");
-  assert.ok(!only.includes("## 素材一覧（素材ライブラリ）") && only.includes(`- ${jump}: `));
-  await auto.check();
+  assert.ok((await bar.isVisible()) && (await page.isDisabled("#copy-prompt")));
+  assert.match(await page.innerText("#prompt-problem"), /ゲームに入ってから送れます/);
+  await more.click();
+  await shot("assets-blocked");
+  await more.click();
 
   // AI のコード: ID を直接書き、代わりの素材も書いてある
   const aiGame = (n, head) =>
@@ -375,6 +370,47 @@ try {
   assert.ok((await bar.isHidden()) && !(await staged(jump)));
   assert.equal(await page.inputValue("#asset-extra"), "");
   await until(async () => !Object.keys((await work("p1")).wishes.imports).length, "変更を忘れる");
+  // 「素材に関する依頼」が送れるようになり、取り込んだ素材の名前と ID、今の状態が入る
+  await openPurpose("assets");
+  assert.ok((await page.isEnabled("#copy-prompt")) && (await page.isHidden("#prompt-problem")));
+  // 取り込んだ素材と代わりを、その場で見て、名前をコピーできる。編集はできず、ID は出さない
+  const list = page.locator("#imported");
+  assert.match(await list.locator("summary").innerText(), /取り込んだ素材（2 個）/);
+  await list.locator("summary").click();
+  const card = list.locator(`li[data-id="${jump}"]`);
+  assert.ok(!(await card.innerText()).includes(second.name), "代わりは、はじめは閉じておく");
+  const lineHeight = (await card.boundingBox()).height;
+  assert.ok(lineHeight < 44, `1行に収める: ${lineHeight}`);
+  await shot("imported-closed");
+  await card.getByText("代わり ▾").click();
+  const shown = await card.innerText();
+  assert.ok(shown.includes("ジャンプ") && shown.includes("代わり:") && shown.includes(second.name));
+  assert.ok(!/se-(mine|[a-z]+)-/.test(await list.innerText()), await list.innerText());
+  const buttons = await list
+    .locator("li button.icon")
+    .evaluateAll((all) => all.map((b) => b.title));
+  assert.deepEqual([...new Set(buttons)].sort(), ["名前をコピー", "聞いてみる"].sort());
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const name of ["ジャンプ", second.name]) {
+    await card.getByLabel(`${name}: 名前をコピー`).click();
+    await until(
+      async () => (await page.evaluate(() => navigator.clipboard.readText())) === name,
+      "一覧からの名前のコピー",
+    );
+  }
+  await context.clearPermissions();
+  await shot("imported-list");
+  const ask1 = await page.textContent("#prompt-preview");
+  assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`));
+  assert.ok(ask1.includes(`"${jump}": "${second.id}"`));
+  assert.ok(!ask1.includes("爆発」"), "取り込んでいない素材は伝えない");
+  const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
+  assert.match(ask1, /## 素材一覧（素材ライブラリ）/);
+  await auto.uncheck();
+  const only = await page.textContent("#prompt-preview");
+  assert.ok(!only.includes("## 素材一覧（素材ライブラリ）") && only.includes(`- ${jump}: `));
+  await auto.check();
+  await openLibrary();
   console.log("取り込みと AI のコード: OK");
 
   // 代わりを変える: 想定と違う代わりのコードを貼っても、目立たせたまま。↩ は今のコードに合わせる

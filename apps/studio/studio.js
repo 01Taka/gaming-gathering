@@ -72,16 +72,17 @@ import { readWishes } from "./asset-work.js";
 import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
 import {
   assetChecks,
+  codeAssets,
+  hasWishes,
   importedAssetsText,
-  importedNames,
   initAssets,
   ownIdsOf,
   playAssets,
   renderAssets,
+  renderImported,
   renderWishes,
   takePastedAssets,
   warnUnknownAssets,
-  wishedAssets,
 } from "./asset-editor.js";
 import {
   $,
@@ -1026,8 +1027,9 @@ function promptResult() {
   return buildPrompt(purpose.id, {
     values,
     guide: personalGuide(),
-    // 素材の話をする依頼だけは、まだコードに入っていない変更も合わせて伝える
-    ...(purpose.id === "assets" ? wishedAssets() : { assetsText: importedAssetsText() }),
+    assetsText: importedAssetsText(),
+    assets: codeAssets(),
+    assetsPending: hasWishes(),
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,
@@ -1081,12 +1083,11 @@ function updatePromptPreview() {
   $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
 }
 
-/** 「素材に関する依頼」に、頼むときに使える素材の名前を出す */
-function renderImportedNames() {
-  const names = importedNames();
-  $("imported-names").textContent = names.length
-    ? `取り込んだ素材: ${names.join("")}`
-    : "取り込んだ素材はまだありません。";
+/** 「素材に関する依頼」に、取り込んだ素材と代わりの一覧を出す（見る・聞く・名前をコピーするだけ） */
+function renderImportedList() {
+  const count = renderImported($("imported-list"));
+  $("imported-title").textContent = `取り込んだ素材（${count} 個）`;
+  $("imported-empty").hidden = count > 0;
 }
 
 function copyPrompt() {
@@ -2708,7 +2709,7 @@ async function init() {
       copied: (wish) => setLastCopied({ id: SYNC_FORM, key: draft.key, values: { wish } }),
     },
     rendered: () => {
-      renderImportedNames();
+      renderImportedList();
       updatePromptPreview();
     },
   });
