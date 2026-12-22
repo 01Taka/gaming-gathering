@@ -12,6 +12,8 @@ import {
   gridSize,
   libraryIdsIn,
   nextOwnSlot,
+  OWN_SLOT_RE,
+  ownSlotsIn,
   unknownLibraryIdsIn,
   validateCatalog,
 } from "../apps/studio/library.js";
@@ -105,12 +107,20 @@ assert.deepEqual(
   unknownLibraryIdsIn(`g.sound.play("se-mine-2"); g.add.image({ name: "icon-mine-1" })`, cat),
   [],
 );
-assert.ok(ok([{ ...good, id: "se-mine-1" }]).some((e) => /自分の素材の枠/.test(e)));
+assert.ok(ok([{ ...good, id: "se-mine-1" }]).some((e) => /オリジナル素材の ID/.test(e)));
 assert.equal(nextOwnSlot("se", []), "se-mine-1");
 assert.equal(
   nextOwnSlot("se", ["se-mine-1", "se-mine-3", "icon-mine-7", "se-coin", ""]),
   "se-mine-4",
 );
+// 自分で付けた ID（se-mine-jump）は番号に数えない
+assert.equal(nextOwnSlot("se", ["se-mine-jump", "se-mine-2"]), "se-mine-3");
+assert.ok(OWN_SLOT_RE.test("icon-mine-player-2") && !OWN_SLOT_RE.test("icon-mine--x"));
+assert.deepEqual(
+  ownSlotsIn(`g.sound.play("se-mine-jump"); const a = ["bg-mine-1", "se-coin", 'se-mine-jump'];`),
+  ["bg-mine-1", "se-mine-jump"],
+);
+assert.deepEqual(unknownLibraryIdsIn(`g.sound.play("se-mine-jump")`, cat), []);
 
 // builtin はなくなった
 assert.ok(ok([{ ...good, builtin: true }]).some((e) => /builtin/.test(e)));

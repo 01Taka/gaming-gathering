@@ -464,14 +464,6 @@ button.big {
   max-height: 100%;
   object-fit: contain;
 }
-.asset .asset-label {
-  flex: 1;
-  min-width: 0;
-}
-.asset .asset-label.bad {
-  border-color: var(--danger);
-  background: #fff4f4;
-}
 .asset .meta {
   flex: none;
   font-size: 12px;
@@ -1104,12 +1096,6 @@ button.link:hover {
   gap: 6px;
   align-items: center;
 }
-.asset-hint {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 12px;
-  color: #555;
-}
 .sites {
   margin: 0;
   padding-left: 20px;
@@ -1154,8 +1140,87 @@ button.link:hover {
 #own-view .asset.replaced {
   border-color: var(--accent);
 }
-#own-view .asset-list {
-  margin-bottom: 6px;
+.asset-opts label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+}
+.asset-opts input {
+  width: 11em;
+}
+
+/* オリジナル素材を追加する・割り当てる */
+#own-dialog,
+#assign-dialog {
+  width: min(560px, 94vw);
+  border: none;
+  border-radius: 12px;
+  padding: 20px;
+}
+#own-dialog::backdrop,
+#assign-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#own-dialog h2,
+#assign-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+#own-dialog .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+#own-dialog .row,
+#assign-dialog > .row {
+  margin-top: 14px;
+}
+#assign-remove[hidden],
+#assign-search[hidden],
+#assign-new[hidden],
+#own-sheet-row[hidden] {
+  display: none;
+}
+#own-list {
+  margin: 10px 0 6px;
+}
+.assign-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#assign-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#assign-list {
+  height: 40vh;
+  overflow: auto;
+}
+#assign-list > * {
+  flex-shrink: 0;
+}
+#assign-new {
+  margin-bottom: 8px;
+  background: #eef4ff;
+}
+.new-slot {
+  padding-bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.new-slot .error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
 }
 
 /* パネルの中身は縮めない（長い一覧があっても、上の切り替えがつぶれないように） */

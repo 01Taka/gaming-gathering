@@ -23,6 +23,8 @@ export const LIMITS = {
   sound: 5 * 1024 * 1024,
   total: 15 * 1024 * 1024,
   assetCount: 40,
+  // オリジナル素材（全作品で共有）の数。1つの作品に取り込めるのは assetCount まで
+  ownCount: 300,
 };
 
 export function extOf(fileName) {
