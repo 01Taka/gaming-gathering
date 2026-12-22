@@ -238,6 +238,14 @@ function addStandIn(part, id, { base, wishes, now }) {
   part.append(line);
 }
 
+/** 警告を開く・閉じるの文字。閉じていても、書いたお願いが文章に入ることが分かるようにする */
+function renderToggle() {
+  const asked = host.extra.get().trim() ? "（お願いあり）" : "";
+  $("asset-pending-toggle").textContent = $("asset-pending-more").open
+    ? "とじる ▴"
+    : `くわしく${asked} ▾`;
+}
+
 /** 変更が残っているあいだの警告 */
 function renderWishes(state) {
   const lines = changeLines(state);
@@ -245,6 +253,7 @@ function renderWishes(state) {
   $("asset-pending-count").textContent = `コードと違うところ ${lines.length} 件`;
   $("asset-pending-list").replaceChildren(...lines.map((text) => makeText("li", text)));
   if ($("asset-extra") !== document.activeElement) $("asset-extra").value = host.extra.get();
+  renderToggle();
 }
 
 // ---------------- オリジナル素材の削除 ----------------
@@ -448,5 +457,6 @@ export function initAssets(app) {
   $("open-picker").addEventListener("click", openImport);
   $("asset-copy").addEventListener("click", copySync);
   $("asset-extra").addEventListener("input", (e) => host.extra.set(e.target.value));
+  $("asset-pending-more").addEventListener("toggle", renderToggle);
   $("asset-discard").addEventListener("click", () => change(() => readWishes()));
 }

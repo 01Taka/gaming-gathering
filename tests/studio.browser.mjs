@@ -257,6 +257,13 @@ try {
   await shot("picker-own");
   await close();
   assert.match(await bar.innerText(), /AI が素材の変更を知らない可能性/);
+  // 警告は、押すまで1行目とボタンだけ
+  const more = bar.locator("summary");
+  const height = async () => (await bar.boundingBox()).height;
+  assert.ok((await page.isHidden("#asset-extra")) && (await page.isVisible("#asset-copy")));
+  assert.ok(!/違うところ/.test(await bar.innerText()) && (await height()) < 100);
+  await shot("warning-closed");
+  await more.click();
   assert.match(await bar.innerText(), /違うところ 1 件/);
   assert.match(await standIn(jump).innerText(), /代わり:(?:\s|🔊)*無音/);
   assert.ok(await staged(jump));
@@ -299,7 +306,11 @@ try {
   await openOwn();
   await row("ジャンプ").getByText("この作品に取り込む").click();
   await close();
+  await more.click();
   await page.fill("#asset-extra", "ゴールで「ジャンプ」を鳴らして");
+  await more.click();
+  await more.getByText("お願いあり").waitFor(); // 閉じていても、お願いが入ると分かる
+  await more.click();
   const news = await copied("#asset-copy");
   assert.match(news, new RegExp(`imports: \\[\\n {4}"${first.id}",\\n {2}\\],`));
   assert.match(news, new RegExp(`standIns: \\{\\n {4}"${jump}": null,`));
@@ -455,7 +466,6 @@ try {
   await standIn(jump).locator(".pic").click();
   await pick(third.id);
   assert.match(await bar.innerText(), /違うところ 3 件/);
-  await page.click("#asset-pending summary");
   await shot("top");
   const swap = await copied("#asset-copy");
   assert.ok(swap.includes(`"coin"（「コイン」（内蔵の音）） を、使っているところ全部で "${boom}"`));

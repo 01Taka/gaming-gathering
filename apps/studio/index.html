@@ -160,22 +160,31 @@
           <div id="work-assets"></div>
           <!-- まだコードに入っていない変更（取り込み・入れ替え・代わり） -->
           <div class="asset-pending" id="asset-pending" hidden>
-            <p>
-              <b>⚠ AI が素材の変更を知らない可能性があります。</b><br />下の文章をコピーして AI
-              に送り、出てきたコードを「貼り付けて実行」してください。変更が入ったと確認できたら、この警告は消えます。
-            </p>
-            <details>
-              <summary id="asset-pending-count"></summary>
-              <ul id="asset-pending-list"></ul>
+            <!-- 閉じているあいだは、1行目とボタンだけ -->
+            <details id="asset-pending-more">
+              <summary>
+                <b>⚠ AI が素材の変更を知らない可能性があります。</b>
+                <span class="toggle" id="asset-pending-toggle"></span>
+              </summary>
+              <div class="more">
+                <p>
+                  下の文章をコピーして AI
+                  に送り、出てきたコードを「貼り付けて実行」してください。変更が入ったと確認できたら、この警告は消えます。
+                </p>
+                <div>
+                  <span id="asset-pending-count"></span>
+                  <ul id="asset-pending-list"></ul>
+                </div>
+                <label class="field">
+                  ついでに頼みたいこと（なくてもよい）
+                  <textarea
+                    id="asset-extra"
+                    rows="2"
+                    placeholder="例: ゴールしたときの音を「チャリン」にして"
+                  ></textarea>
+                </label>
+              </div>
             </details>
-            <label class="field">
-              ついでに頼みたいこと（なくてもよい）
-              <textarea
-                id="asset-extra"
-                rows="2"
-                placeholder="例: ゴールしたときの音を「チャリン」にして"
-              ></textarea>
-            </label>
             <div class="row">
               <button type="button" class="primary" id="asset-copy">📋 AIへの文章をコピー</button>
               <button type="button" id="asset-discard">変更をすべてやめる</button>
