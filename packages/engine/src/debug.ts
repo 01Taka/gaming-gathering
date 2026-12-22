@@ -3,6 +3,7 @@ import type Phaser from "phaser";
 
 import { type Area, areaBounds, outline } from "./hitbox";
 import type { GGObject } from "./objects";
+import { DIRECTIONS } from "./physics";
 
 const W = 1280;
 const H = 720;
@@ -41,6 +42,33 @@ export function describeArea(a: Area): string {
   return `${SHAPE_NAMES[a.shape]} ${Math.round(a.w)}×${Math.round(a.h)}`;
 }
 
+const SIDE_NAMES = { up: "上", down: "下", left: "左", right: "右" };
+
+/** 物理の状態を人が読める短い文にする（壁でも、壁で止まる物でもなければ空） */
+function describePhysics(o: GGObject): string {
+  if (o.solid) return "壁（solid）";
+  if (!o.blocked) return "";
+  const sides = DIRECTIONS.filter((d) => o.contactsOn(d).length > 0).map((d) => SIDE_NAMES[d]);
+  return `壁で止まる（blocked）・${sides.length ? `${sides.join("と")}が壁に触れている` : "壁に触れていない"}`;
+}
+
+/** 書き方のせいで、壁が思ったとおりに働かないときの注意 */
+function physicsNotes(o: GGObject): string[] {
+  const notes: string[] = [];
+  if (!o.solid && !o.blocked) return notes;
+  const a = o._area();
+  if (a.shape === "none") {
+    notes.push('hitbox が "none" なので、solid / blocked が効きません');
+  } else if (a.shape !== "circle" && Math.abs(Math.sin(a.angle * 2)) > 0.01) {
+    notes.push(
+      "回した物は、壁の計算では回っていない外側の四角として扱われます（斜めの床は作れません）",
+    );
+  }
+  if (o.solid && o.blocked)
+    notes.push("solid と blocked の両方があるので、壁（solid）として扱います");
+  return notes;
+}
+
 export class DebugView {
   private gfx: Phaser.GameObjects.Graphics;
   /** 「当たり判定だけ」のとき、見た目を隠す幕 */
@@ -73,13 +101,42 @@ export class DebugView {
       const faint = only && (!o.visible || o.alpha < 0.05);
       const hot = now - o._hitAt < HIT_GLOW_MS;
       const color = hot ? 0xff1744 : 0x00e676;
-      this.gfx.lineStyle(hot ? 4 : 2, color, faint ? 0.35 : 1);
+      // 壁（solid）は太い線にする
+      this.gfx.lineStyle(o.solid ? 6 : hot ? 4 : 2, color, faint ? 0.35 : 1);
       if (only) this.gfx.fillStyle(color, faint ? 0.08 : 0.3);
       this.shape(a, only);
+      if (o.blocked && !o.solid) this.physics(o, a);
       const b = areaBounds(a);
       const name = o.kind === "emoji" ? `${o.text} ` : "";
       this.label(i++, b.left + 2, b.top + 2, `${name}L${o.layer}`, color);
     }
+  }
+
+  /** 壁で止まる物: 進む向き（青）と、触れている壁からの向き normal（黄） */
+  private physics(o: GGObject, a: Area) {
+    const speed = Math.hypot(o.vx, o.vy);
+    if (speed > 1) {
+      const length = Math.min(80, 20 + speed * 0.1);
+      this.arrow(a.x, a.y, o.vx / speed, o.vy / speed, length, 0x40c4ff);
+    }
+    const b = areaBounds(a);
+    for (const { normal } of o.contacts) {
+      // 触れている側のはしから、物の中へ向けて描く
+      const x = a.x - (normal.x * (b.right - b.left)) / 2;
+      const y = a.y - (normal.y * (b.bottom - b.top)) / 2;
+      this.arrow(x, y, normal.x, normal.y, 26, 0xffea00);
+    }
+  }
+
+  private arrow(x: number, y: number, dx: number, dy: number, length: number, color: number) {
+    const g = this.gfx;
+    const ex = x + dx * length;
+    const ey = y + dy * length;
+    const head = 8;
+    g.lineStyle(4, color, 1);
+    g.lineBetween(x, y, ex, ey);
+    g.lineBetween(ex, ey, ex - (dx + dy) * head, ey - (dy - dx) * head);
+    g.lineBetween(ex, ey, ex - (dx - dy) * head, ey - (dy + dx) * head);
   }
 
   private shape(a: Area, fill: boolean) {
@@ -136,6 +193,7 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
     if (!o.visible) notes.push("visible が false なので表示されていません");
     else if (o.alpha < 0.05) notes.push("alpha がほぼ0なので見えません");
     if (b.right < 0 || b.left > W || b.bottom < 0 || b.top > H) notes.push("画面の外にいます");
+    notes.push(...physicsNotes(o));
     if (o.w < 2 || o.h < 2) notes.push("大きさがほぼ0です");
     if (o.visible && o.alpha >= 0.05) {
       const cover = alive.find((c) => {
@@ -160,6 +218,7 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
       w: Math.round(o.w),
       h: Math.round(o.h),
       hitbox: describeArea(o._area()),
+      physics: describePhysics(o),
       layer: o.layer,
       visible: o.visible,
       alpha: Math.round(o.alpha * 100) / 100,

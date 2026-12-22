@@ -107,25 +107,34 @@ GG.defineGame({
 
 **当たり判定のためだけに透明な box を作って重ねない**（`hitbox` で足りる）。判定は見た目といっしょに回転（angle）する。
 
+`solid`（壁）と `blocked`（壁で止まる）も、どの `g.add.〇〇` にも書ける。くわしくは下の「壁・床・ジャンプ」:
+
+| 書き方          | 意味                                                                      |
+| --------------- | ------------------------------------------------------------------------- |
+| `solid: true`   | 壁・床・足場。`blocked` の物が通りぬけられなくなる                        |
+| `blocked: true` | 壁（`solid`）で止まる物。プレイヤー・歩く敵など。めり込まず、すり抜けない |
+
 ### オブジェクトのプロパティ（読み書きできる）
 
-| プロパティ                | 説明                                                            |
-| ------------------------- | --------------------------------------------------------------- |
-| `obj.x`, `obj.y`          | 位置（中心）                                                    |
-| `obj.vx`, `obj.vy`        | 速度（1秒あたりのピクセル）。入れておくとエンジンが自動で動かす |
-| `obj.w`, `obj.h`, `obj.r` | 大きさ（幅・高さ・半径）                                        |
-| `obj.color`               | 色（box / circle / text）                                       |
-| `obj.text`                | 表示する文字（text / emoji）                                    |
-| `obj.angle`               | 回転（度）                                                      |
-| `obj.scale`               | 拡大率（1 が等倍）                                              |
-| `obj.alpha`               | 透明度（0〜1）                                                  |
-| `obj.visible`             | 表示するか（true / false）                                      |
-| `obj.layer`               | 重なり順（大きいほど手前）                                      |
-| `obj.hitbox`              | 当たり判定の形と大きさ（書き方は上の hitbox と同じ）            |
-| `obj.flip`                | 左右反転（true / false）                                        |
-| `obj.data`                | 自由に使えるメモ欄。例: `obj.data.hp = 3`                       |
-| `obj.alive`               | まだ消えていなければ true                                       |
-| `obj.destroy()`           | 画面から消す                                                    |
+| プロパティ                 | 説明                                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `obj.x`, `obj.y`           | 位置（中心）                                                                                          |
+| `obj.vx`, `obj.vy`         | 速度（1秒あたりのピクセル）。入れておくとエンジンが自動で動かす                                       |
+| `obj.w`, `obj.h`, `obj.r`  | 大きさ（幅・高さ・半径）                                                                              |
+| `obj.color`                | 色（box / circle / text）                                                                             |
+| `obj.text`                 | 表示する文字（text / emoji）                                                                          |
+| `obj.angle`                | 回転（度）                                                                                            |
+| `obj.scale`                | 拡大率（1 が等倍）                                                                                    |
+| `obj.alpha`                | 透明度（0〜1）                                                                                        |
+| `obj.visible`              | 表示するか（true / false）                                                                            |
+| `obj.layer`                | 重なり順（大きいほど手前）                                                                            |
+| `obj.hitbox`               | 当たり判定の形と大きさ（書き方は上の hitbox と同じ）                                                  |
+| `obj.solid`, `obj.blocked` | 壁か・壁で止まるか（true / false）。とちゅうで変えてもよい                                            |
+| `obj.touching`             | 壁に触れている側（読むだけ）。`obj.touching.down` は床に立っていれば true。ほかに `up` `left` `right` |
+| `obj.flip`                 | 左右反転（true / false）                                                                              |
+| `obj.data`                 | 自由に使えるメモ欄。例: `obj.data.hp = 3`                                                             |
+| `obj.alive`                | まだ消えていなければ true                                                                             |
+| `obj.destroy()`            | 画面から消す                                                                                          |
 
 ### 入力
 
@@ -141,15 +150,52 @@ GG.defineGame({
 
 ### 当たり判定・計算
 
-| 書き方                             | 説明                                         |
-| ---------------------------------- | -------------------------------------------- |
-| `g.hit(a, b)`                      | a と b が重なっていたら true                 |
-| `g.offscreen(obj, margin)`         | 画面の外に出ていたら true（margin は省略可） |
-| `g.distance(a, b)`                 | 2つの距離（`g.input.pointer` も渡せる）      |
-| `g.moveToward(obj, target, speed)` | obj の vx, vy を target に向かう速度にする   |
-| `g.random(min, max)`               | min〜max の小数の乱数（省略すると 0〜1）     |
-| `g.randomInt(min, max)`            | min〜max の整数の乱数（max も含む）          |
-| `g.pick([a, b, c])`                | 配列からランダムに1つ選ぶ                    |
+| 書き方                             | 説明                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| `g.hit(a, b)`                      | a と b が重なっていたら true。`blocked` の物が壁で止まって触れているときも true |
+| `g.touching(a, b)`                 | `blocked` の物と壁が触れていたら true（どの壁かを調べるとき）                   |
+| `g.offscreen(obj, margin)`         | 画面の外に出ていたら true（margin は省略可）                                    |
+| `g.distance(a, b)`                 | 2つの距離（`g.input.pointer` も渡せる）                                         |
+| `g.moveToward(obj, target, speed)` | obj の vx, vy を target に向かう速度にする                                      |
+| `g.random(min, max)`               | min〜max の小数の乱数（省略すると 0〜1）                                        |
+| `g.randomInt(min, max)`            | min〜max の整数の乱数（max も含む）                                             |
+| `g.pick([a, b, c])`                | 配列からランダムに1つ選ぶ                                                       |
+
+### 壁・床・ジャンプ
+
+壁・床・足場に `solid: true`、壁で止まる物に `blocked: true` を書くと、エンジンが毎フレーム、めり込まないように止める。
+
+```js
+setup(g) {
+  // 床と足場
+  g.add.box({ x: 640, y: 690, w: 1280, h: 60, color: "#555555", layer: 10, solid: true });
+  g.add.box({ x: 700, y: 540, w: 240, h: 24, color: "#555555", layer: 10, solid: true });
+  this.player = g.add.emoji({ x: 200, y: 500, emoji: "🐱", size: 64, layer: 30, hitbox: 0.8, blocked: true });
+},
+
+update(g, dt) {
+  const p = this.player;
+  p.vx = g.input.isDown("left") ? -300 : g.input.isDown("right") ? 300 : 0;
+  p.vy += 1500 * dt; // 重力。床に立っているあいだは、エンジンが vy を 0 に戻す
+  if (g.input.pressed("a") && p.touching.down) p.vy = -650; // 床に立っているときだけジャンプ
+},
+```
+
+- `blocked` の物は `vx`・`vy` で動かす（`x`・`y` を直接足して動かすと、速いときに壁をすり抜ける）。上から見た迷路も、同じように `vx`・`vy` を入れるだけで壁で止まる。
+- 壁に当たると、壁に向かう速度だけが 0 になる。壁にそってすべる速度は残る。
+- **動く床**は、`solid` の物に `vx`・`vy` を入れる。上に乗った `blocked` の物もいっしょに動く。行ったり来たりさせるときは、はしまで来たら `vx` の向きを変える。
+- `blocked` の物どうしはぶつからない（重なる）。敵に当たったかは `g.hit` で調べる。
+- 弾を壁で消すときは、弾に `blocked: true` を付けて `if (bullet.contacts.length > 0) bullet.destroy();`。
+- 斜めの床はまだ作れない（回した `solid` は、回っていない外側の四角として扱う）。回る物を `blocked` にするときは `hitbox: "circle"` にする。
+
+くわしい向きが要るとき（壁ジャンプ・はね返りなど）だけ使う:
+
+| 書き方                   | 説明                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `obj.contacts`           | 触れている壁の配列。1つずつ `{ other, normal: { x, y }, depth }`。`other` は壁、`normal` は壁から自分へ向かう長さ1の向き（床の上なら `{ x: 0, y: -1 }`） |
+| `obj.contactsOn("left")` | その側（`"up"` `"down"` `"left"` `"right"`）の接触だけの配列。触れていなければ空の配列なので、触れているかを調べるだけなら `obj.touching.left` を使う    |
+
+- 壁ジャンプの例: `if (g.input.pressed("a") && p.touching.left) { p.vy = -600; p.vx = 400; }`（毎フレーム `p.vx` を入れ直していると、横の速さはすぐ消えるので、少しのあいだ入れ直さないようにする）
 
 ### 時間
 
@@ -184,6 +230,8 @@ GG.defineGame({
 - 敵や落下物は配列に入れて管理し、消えたものは `this.items = this.items.filter((o) => o.alive);` で取り除く。
 - 画面の端から出ないようにするには `obj.x = Math.max(40, Math.min(g.width - 40, obj.x));`。
 - **当たり判定**: `g.hit` は `hitbox` の形どうしで判定する（四角・円・カプセルの組み合わせも正しく判定する）。「見た目より大きい・小さい」と言われたら、`hitbox` の `size` や形を変えて直す。
+- **壁で止める**: 壁に入ったかを `g.hit` で調べて、自分で位置を戻すコードを書かない（埋まったり、角で飛ばされたりする）。`solid` と `blocked` を使う。
+- **ジャンプ**: 必ず `touching.down` を見る。見ないと空中で何度もジャンプできてしまう。
 - 点数表示は `this.scoreText = g.add.text({...})` で作り、`update` で `this.scoreText.text = "点数 " + this.score;` と更新する。
 
 ## お手本（このとおりに動く完成品）

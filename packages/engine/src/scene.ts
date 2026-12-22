@@ -6,6 +6,7 @@ import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
 import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
+import { isTouching, stepPhysics } from "./physics";
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
@@ -39,6 +40,16 @@ interface Timer {
   every?: number;
   fn: () => void;
   stopped: boolean;
+}
+
+/** どの g.add.〇〇 にも書ける項目 */
+interface CommonOptions {
+  x?: number;
+  y?: number;
+  layer?: number;
+  hitbox?: HitboxInput;
+  solid?: boolean;
+  blocked?: boolean;
 }
 
 interface PointerState {
@@ -259,7 +270,7 @@ export class GGScene extends Phaser.Scene {
     this.safely(() => this.def.update?.call(this.def, this.api, dt));
     if (this.phase !== "play") return;
 
-    for (const o of this.objects) o._step(dt);
+    stepPhysics(this.objects, dt);
     this.objects = this.objects.filter((o) => o.alive);
 
     this.elapsed += dt;
@@ -398,9 +409,11 @@ export class GGScene extends Phaser.Scene {
     // g の各関数から scene を参照するため（g は生徒のコードに渡す普通のオブジェクト）
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const scene = this;
-    const track = (o: GGObject, opts: { layer?: unknown; hitbox?: unknown }) => {
+    const track = (o: GGObject, opts: CommonOptions) => {
       scene.objects.push(o);
-      if (opts.hitbox !== undefined) o.hitbox = opts.hitbox as HitboxInput;
+      if (opts.hitbox !== undefined) o.hitbox = opts.hitbox;
+      if (opts.solid !== undefined) o.solid = opts.solid;
+      if (opts.blocked !== undefined) o.blocked = opts.blocked;
       // 重なり順。書かなければ 0（説明書では必ず書くようAIに頼んでいる）
       if (typeof opts.layer === "number" && Number.isFinite(opts.layer)) o.layer = opts.layer;
       return o;
@@ -421,14 +434,10 @@ export class GGScene extends Phaser.Scene {
       },
       add: {
         box(
-          o: {
-            x?: number;
-            y?: number;
+          o: CommonOptions & {
             w?: number;
             h?: number;
             color?: string | number;
-            layer?: number;
-            hitbox?: HitboxInput;
           } = {},
         ) {
           const color = o.color ?? "white";
@@ -442,13 +451,9 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("box", shape, color), o);
         },
         circle(
-          o: {
-            x?: number;
-            y?: number;
+          o: CommonOptions & {
             r?: number;
             color?: string | number;
-            layer?: number;
-            hitbox?: HitboxInput;
           } = {},
         ) {
           const color = o.color ?? "white";
@@ -461,14 +466,10 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("circle", shape, color), o);
         },
         text(
-          o: {
-            x?: number;
-            y?: number;
+          o: CommonOptions & {
             text?: string | number;
             size?: number;
             color?: string;
-            layer?: number;
-            hitbox?: HitboxInput;
           } = {},
         ) {
           const color = o.color ?? "white";
@@ -488,13 +489,9 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("text", shape, color), o);
         },
         emoji(
-          o: {
-            x?: number;
-            y?: number;
+          o: CommonOptions & {
             emoji?: string;
             size?: number;
-            layer?: number;
-            hitbox?: HitboxInput;
           } = {},
         ) {
           const size = num(o.size, 64);
@@ -509,14 +506,10 @@ export class GGScene extends Phaser.Scene {
           return track(new GGObject("emoji", shape, "white"), o);
         },
         image(
-          o: {
-            x?: number;
-            y?: number;
+          o: CommonOptions & {
             name?: string;
             w?: number;
             h?: number;
-            layer?: number;
-            hitbox?: HitboxInput;
           } = {},
         ) {
           const name = String(o.name ?? "");
@@ -562,6 +555,9 @@ export class GGScene extends Phaser.Scene {
       },
       hit(a: GGObject, b: GGObject) {
         return hit(a, b);
+      },
+      touching(a: GGObject, b: GGObject) {
+        return isTouching(a, b);
       },
       offscreen(o: GGObject, margin = 0) {
         if (!o || !o.alive) return true;

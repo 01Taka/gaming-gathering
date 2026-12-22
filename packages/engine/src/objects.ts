@@ -9,6 +9,7 @@ import {
   type HitboxSpec,
   parseHitbox,
 } from "./hitbox";
+import { type Contact, contactsOn, type Direction, directionOf, isTouching } from "./physics";
 
 export type ObjectKind = "box" | "circle" | "text" | "emoji" | "image";
 
@@ -28,6 +29,10 @@ export class GGObject {
   vy = 0;
   /** 自由に使えるメモ欄（例: obj.data.hp = 3） */
   data: Record<string, unknown> = {};
+  /** エンジン内部用: 今触れている壁（物理が毎フレーム作り直す） */
+  _contacts: Contact<GGObject>[] = [];
+  private _solid = false;
+  private _blocked = false;
   private shape: Shape;
   private _alive = true;
   /** エンジン内部用: 最後に g.hit で当たった時刻（当たり判定の表示に使う） */
@@ -58,6 +63,39 @@ export class GGObject {
   /** エンジン内部用: 今の当たり判定の範囲（見た目の大きさ・scale に合わせて伸び縮みし、angle で回る） */
   _area(): Area {
     return areaOf(this._hitbox, this.x, this.y, this.w, this.h, this.shape.angle);
+  }
+
+  /** 壁・床・足場。blocked の物はめり込めない */
+  get solid(): boolean {
+    return this._solid;
+  }
+  set solid(v: boolean) {
+    this._solid = Boolean(v);
+  }
+
+  /** 壁（solid）で止まる */
+  get blocked(): boolean {
+    return this._blocked;
+  }
+  set blocked(v: boolean) {
+    this._blocked = Boolean(v);
+  }
+
+  /** 触れている壁の一覧。normal は壁から自分へ向かう長さ1のベクトル */
+  get contacts(): Contact<GGObject>[] {
+    return this._contacts;
+  }
+
+  /** どの側で壁に触れているか（例: 床に立っていれば touching.down が true） */
+  get touching(): Record<Direction, boolean> {
+    const t = { up: false, down: false, left: false, right: false };
+    for (const c of this._contacts) t[directionOf(c.normal)] = true;
+    return t;
+  }
+
+  /** その側の接触だけを返す */
+  contactsOn(direction: Direction): Contact<GGObject>[] {
+    return contactsOn(this._contacts, direction);
   }
 
   get alive(): boolean {
@@ -242,20 +280,15 @@ export class GGObject {
   destroy(): void {
     if (!this._alive) return;
     this._alive = false;
+    this._contacts = [];
     this.shape.destroy();
-  }
-
-  /** エンジン内部用: 速度を位置に反映する */
-  _step(dt: number): void {
-    if (!this._alive) return;
-    if (this.vx !== 0) this.shape.x += this.vx * dt;
-    if (this.vy !== 0) this.shape.y += this.vy * dt;
   }
 }
 
+/** 重なっているか、押し戻されて触れているか（押し戻すと重ならなくなるので、両方を見る） */
 export function hit(a: GGObject, b: GGObject): boolean {
   if (!a || !b || !a.alive || !b.alive || a === b) return false;
-  const result = areasHit(a._area(), b._area());
+  const result = isTouching(a, b) || areasHit(a._area(), b._area());
   if (result) {
     const now = performance.now();
     a._hitAt = now;

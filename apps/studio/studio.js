@@ -1472,8 +1472,9 @@ function snapshotBody(data) {
   ];
   for (const o of objects) {
     const hidden = !o.visible ? "・非表示" : o.alpha < 1 ? `・alpha ${o.alpha}` : "";
+    const physics = o.physics ? ` ${o.physics}` : "";
     lines.push(
-      `#${o.no} ${o.label}  位置(${o.x}, ${o.y}) 大きさ ${o.w}×${o.h} 当たり判定 ${o.hitbox ?? "-"} layer ${o.layer}${hidden}`,
+      `#${o.no} ${o.label}  位置(${o.x}, ${o.y}) 大きさ ${o.w}×${o.h} 当たり判定 ${o.hitbox ?? "-"} layer ${o.layer}${hidden}${physics}`,
     );
   }
   if ((data.objects || []).length > objects.length) {
