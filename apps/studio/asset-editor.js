@@ -115,9 +115,6 @@ function changeLines({ wishes, now } = current()) {
   ];
 }
 
-/** まだコードに入っていない変更があるか */
-export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
-
 // ---------------- トップ画面 ----------------
 
 /** 素材エディタを描き直す */
@@ -247,10 +244,10 @@ function renderToggle() {
 }
 
 /** 変更が残っているあいだの警告 */
-function renderWishes(state) {
+export function renderWishes(state = current()) {
   const lines = changeLines(state);
   $("asset-pending").hidden = !hasCode() || !lines.length;
-  $("asset-pending-count").textContent = `コードと違うところ ${lines.length} 件`;
+  $("asset-pending-count").textContent = `まだ入っていない変更（${lines.length} 件）`;
   $("asset-pending-list").replaceChildren(...lines.map((text) => makeText("li", text)));
   if ($("asset-extra") !== document.activeElement) $("asset-extra").value = host.extra.get();
   renderToggle();
@@ -326,10 +323,7 @@ export async function takePastedAssets(code, before, notices) {
       `${assetName(id)}の代わりが、${standInOf(id, from).text}から${standInOf(id, to).text}に変わりました`,
     );
   const left = countWishes(wishes);
-  if (left)
-    notices.push(
-      `頼んだ素材の変更が、まだ ${left} 件コードに入っていません（素材エディタで見られます）`,
-    );
+  if (left) notices.push(`頼んだ素材の変更が、まだ ${left} 件コードに入っていません`);
   if (added.length) {
     const rest = added.length > 3 ? `ほか ${added.length - 3} 個` : "";
     toast(`コードで使われている素材を取り込みました: ${names(added.slice(0, 3))}${rest}`);
@@ -428,6 +422,16 @@ export function wishedAssets() {
   };
 }
 
+/** 変更を全部やめる。元に戻せないので、中身を見せて確かめる */
+function discardAll() {
+  const lines = changeLines();
+  const message = `まだゲームに入っていない変更（${lines.length} 件）を、すべてやめますか？ 元に戻せません。\n\n${lines
+    .slice(0, 10)
+    .map((text) => `・${text}`)
+    .join("\n")}${lines.length > 10 ? `\nほか ${lines.length - 10} 件` : ""}`;
+  if (confirm(message)) change(() => readWishes());
+}
+
 function copySync() {
   const { assets, ...texts } = wishedAssets();
   const wish = host.extra.get();
@@ -458,5 +462,5 @@ export function initAssets(app) {
   $("asset-copy").addEventListener("click", copySync);
   $("asset-extra").addEventListener("input", (e) => host.extra.set(e.target.value));
   $("asset-pending-more").addEventListener("toggle", renderToggle);
-  $("asset-discard").addEventListener("click", () => change(() => readWishes()));
+  $("asset-discard").addEventListener("click", discardAll);
 }

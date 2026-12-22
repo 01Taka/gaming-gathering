@@ -158,6 +158,9 @@ button,
   cursor: pointer;
   text-decoration: none;
 }
+button[hidden] {
+  display: none;
+}
 button:hover,
 .button:hover {
   border-color: var(--accent);
@@ -1425,25 +1428,6 @@ button.quiet {
   padding-left: 1.4em;
   font-size: 13px;
 }
-.asset-notice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  border: 1px solid #f59e0b;
-  border-radius: 8px;
-  background: #fffbeb;
-  padding: 8px 10px;
-  font-size: 13px;
-}
-.asset-notice[hidden] {
-  display: none;
-}
-.asset-notice > span {
-  flex: 1;
-  min-width: 12em;
-}
-
 /* パネルの中身は縮めない（長い一覧があっても、上の切り替えがつぶれないように） */
 .panel > * {
   flex-shrink: 0;

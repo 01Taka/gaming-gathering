@@ -98,8 +98,10 @@ page.setDefaultTimeout(10000);
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
 const dialogs = [];
+let refuse = false; // true なら、確認の質問に「いいえ」と答える
 page.on("dialog", (d) => {
   dialogs.push(d.message());
+  if (refuse) return d.dismiss();
   d.accept();
 });
 
@@ -256,15 +258,15 @@ try {
   assert.ok(await row("ジャンプ").getByText("取り込み済み").isDisabled());
   await shot("picker-own");
   await close();
-  assert.match(await bar.innerText(), /AI が素材の変更を知らない可能性/);
+  assert.match(await bar.innerText(), /素材の変更が、まだゲームに入っていません/);
   // 警告は、押すまで1行目とボタンだけ
   const more = bar.locator("summary");
   const height = async () => (await bar.boundingBox()).height;
   assert.ok((await page.isHidden("#asset-extra")) && (await page.isVisible("#asset-copy")));
-  assert.ok(!/違うところ/.test(await bar.innerText()) && (await height()) < 100);
+  assert.ok(!/まだ入っていない変更/.test(await bar.innerText()) && (await height()) < 100);
   await shot("warning-closed");
   await more.click();
-  assert.match(await bar.innerText(), /違うところ 1 件/);
+  assert.match(await bar.innerText(), /まだ入っていない変更（1 件）/);
   assert.match(await standIn(jump).innerText(), /代わり:(?:\s|🔊)*無音/);
   assert.ok(await staged(jump));
   assert.ok(!(await isButton(picOf(jump))), "使っていない素材は入れ替えられない");
@@ -299,6 +301,12 @@ try {
   await openLibrary();
   await mine(second.id).waitFor();
   assert.ok(await staged(second.id));
+  // 全部やめるときは、中身を見せて確かめる
+  refuse = true;
+  await page.click("#asset-discard");
+  refuse = false;
+  assert.ok(dialogs.at(-1).includes(`「${second.name}」を取り込む`), dialogs.at(-1));
+  assert.ok(await staged(second.id), "いいえなら、そのまま");
   await page.click("#asset-discard");
   assert.ok((await bar.isHidden()) && !(await mine(second.id).count()));
 
@@ -321,15 +329,20 @@ try {
   assert.equal(await codeNow(), start, "コードは変わらない");
   await shot("top-import");
 
-  // 開発エディタにもお知らせが出る。「素材に関する依頼」には、名前と ID、理想の状態が入る
+  // 開発エディタにも同じ警告が出て、そこからもコピーできる。「素材に関する依頼」には、名前と ID、理想の状態が入る
   await openPurpose("bug");
-  assert.ok(await page.isVisible("#asset-notice"));
+  assert.ok(await bar.isVisible());
+  assert.equal(await copied("#asset-copy"), news);
   assert.ok(!(await page.textContent("#prompt-preview")).includes("standIns"), "混ぜない");
   await shot("notice");
-  await page.click("#asset-notice-open");
-  assert.ok(await page.isVisible("#work-assets"));
+  await more.click();
+  await shot("notice-closed");
+  await more.click();
+  assert.ok(await page.isHidden("#asset-discard"), "全部やめるのは素材エディタだけ");
+  await page.click("#asset-open");
+  assert.ok((await page.isVisible("#work-assets")) && (await page.isHidden("#asset-open")));
   await openPurpose("assets");
-  assert.ok(await page.isHidden("#asset-notice"));
+  assert.ok(await bar.isVisible());
   assert.match(await page.innerText("#imported-names"), /「ジャンプ」/);
   const ask1 = await page.textContent("#prompt-preview");
   assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`) && ask1.includes(`"${jump}": null`));
@@ -455,7 +468,7 @@ try {
   assert.ok(await row("爆発").getByText("選んである素材").isDisabled());
   await row("前の枠").getByText("これと入れ替える").click();
   assert.equal(await part(boom).count(), 0);
-  assert.match(await bar.innerText(), /違うところ 1 件/);
+  assert.match(await bar.innerText(), /まだ入っていない変更（1 件）/);
   await undoOf("coin").click();
   assert.ok((await bar.isHidden()) && !(await part("se-mine-obbb").count()));
   await picOf("coin").click();
@@ -465,7 +478,7 @@ try {
   await close();
   await standIn(jump).locator(".pic").click();
   await pick(third.id);
-  assert.match(await bar.innerText(), /違うところ 3 件/);
+  assert.match(await bar.innerText(), /まだ入っていない変更（3 件）/);
   await shot("top");
   const swap = await copied("#asset-copy");
   assert.ok(swap.includes(`"coin"（「コイン」（内蔵の音）） を、使っているところ全部で "${boom}"`));
@@ -474,7 +487,7 @@ try {
   // 一部だけのコード: できたところだけ消える。取り込みの書き落としは、頼んだものなら残す
   await pasteCode(aiGame(5, heads(third.id).replace("},", ', "se-mine-zzz": "coin" },')));
   await codeIs("this.n = 5");
-  assert.match(await bar.innerText(), /違うところ 2 件/);
+  assert.match(await bar.innerText(), /まだ入っていない変更（2 件）/);
   assert.ok(!(await codeNow()).includes("se-mine-zzz"), "AI が足した取り込みは入れない");
   assert.ok(!(await codeNow()).includes("se-mine-oaaa"));
   const withBoom = (n, extra = "") =>

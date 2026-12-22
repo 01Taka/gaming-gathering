@@ -72,13 +72,13 @@ import { readWishes } from "./asset-work.js";
 import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
 import {
   assetChecks,
-  hasWishes,
   importedAssetsText,
   importedNames,
   initAssets,
   ownIdsOf,
   playAssets,
   renderAssets,
+  renderWishes,
   takePastedAssets,
   warnUnknownAssets,
   wishedAssets,
@@ -185,6 +185,13 @@ function showTab(name) {
   }
   for (const panel of document.querySelectorAll(".panel")) {
     panel.hidden = panel.id !== `tab-${name}`;
+  }
+  // 素材の警告は、開発エディタと素材エディタの両方に出す
+  if (name === "prompt" || name === "library") {
+    $(`tab-${name}`).append($("asset-pending"));
+    // 全部やめるのは、変更を目で見られる素材エディタだけにする
+    $("asset-discard").hidden = name === "prompt";
+    $("asset-open").hidden = name === "library";
   }
   if (name === "submit") {
     renderChecks();
@@ -1054,7 +1061,7 @@ const PROMPT_WARN_CHARS = 30000;
 
 function updatePromptPreview() {
   if (!$("prompt-preview")) return;
-  renderAssetNotice();
+  renderWishes();
   const { text, problems } = promptResult();
   const { id } = currentPurpose();
   const values = promptValues(id);
@@ -1072,12 +1079,6 @@ function updatePromptPreview() {
       ? `約 ${len.toLocaleString()} 文字（長いので、貼れないときは部員に相談してください）`
       : `約 ${len.toLocaleString()} 文字`;
   $("prompt-length").classList.toggle("warn", len > PROMPT_WARN_CHARS);
-}
-
-/** 素材の変更がまだコードに入っていないことのお知らせ。変更を伝える「素材に関する依頼」では出さない */
-function renderAssetNotice() {
-  const told = $("error-box").hidden && currentPurpose().id === "assets";
-  $("asset-notice").hidden = told || !hasWishes();
 }
 
 /** 「素材に関する依頼」に、頼むときに使える素材の名前を出す */
@@ -1671,7 +1672,6 @@ function showError(err) {
   $("error-message").textContent = err.message;
   $("goto-line").hidden = !err.line;
   $("error-box").hidden = false;
-  renderAssetNotice();
   showTab("prompt");
   // ゲーム画面のエラー表示の「修正依頼をコピー」でも、同じ文章（版の番号つき）をコピーできるようにする
   runState.frame?.contentWindow?.postMessage(
@@ -1683,7 +1683,6 @@ function showError(err) {
 function hideError() {
   runState.error = null;
   $("error-box").hidden = true;
-  renderAssetNotice();
 }
 
 function errorTextForAi() {
@@ -2924,7 +2923,7 @@ async function init() {
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
   $("backup-all").addEventListener("click", backupAll);
-  $("asset-notice-open").addEventListener("click", () => showTab("library"));
+  $("asset-open").addEventListener("click", () => showTab("library"));
   $("remind-backup").addEventListener("click", backupAll);
   $("remind-later").addEventListener("click", async () => {
     await setSetting("backupLater", Date.now()).catch(() => {});
