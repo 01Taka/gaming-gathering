@@ -11,6 +11,7 @@ import {
   formatSize,
   GAME_ID_RE,
   hideMeta,
+  linesAround,
   LIMITS,
   newGameId,
   parseNotes,
@@ -1462,7 +1463,9 @@ const NO_TITLE = "名前のないゲーム";
  */
 function fillMeta(code, { id, setup, prev, ver, notice = "" }) {
   const pasted = readMeta(code);
-  if (prev.title === NO_TITLE) prev = { ...prev, title: "" };
+  // 仮の名前のままなら、安全な名前も仮の "game" なので、あとから来た値を使う
+  if (prev.title === NO_TITLE)
+    prev = { ...prev, title: "", slug: prev.slug === "game" ? "" : prev.slug };
   const first = (key) => prev[key] || setup[key] || pasted[key];
   const colors = [prev, setup, pasted].find((o) => o.colorTop && o.colorBottom) ?? {};
   const title = first("title");
@@ -1576,6 +1579,7 @@ window.addEventListener("message", (e) => {
       lead: `${msg.line} 行目のくり返しが終わらないので、ゲームを止めました。AIに修正を依頼しましょう。`,
       title: `くり返しが終わりません（${msg.line} 行目）`,
       message: loopMessage(msg.line, msg.loop),
+      messageForAi: loopMessage(null, msg.loop),
       line: msg.line,
     });
     return;
@@ -1750,12 +1754,13 @@ function hideError() {
 function errorTextForAi() {
   const err = runState.error;
   if (!err) return "";
-  const lines = ["game.js を実行したら次のエラーが出ました。", "", `エラー: ${err.message}`];
-  if (err.line) {
-    lines.push(`場所: ${err.line} 行目`);
-    const text = (runState.code || draft.code).split("\n")[err.line - 1];
-    if (text !== undefined) lines.push(`その行: ${text.trim()}`);
-  }
+  const lines = [
+    "game.js を実行したら次のエラーが出ました。",
+    "",
+    `エラー: ${err.messageForAi ?? err.message}`,
+  ];
+  const around = err.line ? linesAround(runState.code || draft.code, err.line) : "";
+  if (around) lines.push("", "場所（→ の行。前後の行も付けています）:", "```js", around, "```");
   lines.push(
     "",
     "エラーの原因を直して、game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
@@ -3276,9 +3281,11 @@ function renderThumb() {
   if (document.activeElement !== $("thumb-wish"))
     $("thumb-wish").value = promptValues("thumb").wish ?? "";
   $("thumb-undo-row").hidden = !thumbUndo;
-  $("thumb-show-author").textContent = `作: ${readMeta(draft.code).author}`;
-  const limit = /\btimeLimit\s*:\s*(\d+)/.exec(draft.code)?.[1] ?? 30;
-  $("thumb-show-time").textContent = `制限時間 ${Math.min(90, limit)}秒`;
+  const { author, timeLimit } = readMeta(draft.code);
+  $("thumb-show-author").textContent = `作: ${author}`;
+  // エンジンの clampTimeLimit と同じ
+  const limit = Math.max(5, Math.min(90, Math.round(timeLimit ?? 30)));
+  $("thumb-show-time").textContent = `制限時間 ${limit}秒`;
   renderThumbPreview();
 }
 
