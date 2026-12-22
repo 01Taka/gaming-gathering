@@ -24,13 +24,23 @@ import {
   listOwnAssets,
   putHistory,
   listProjects,
+  readEverything,
+  writeRestored,
   moveAssetsToShared,
   newProjectKey,
   saveOwnAsset,
   saveProject,
   setSetting,
 } from "./store.js";
-import { makeZip, readZip } from "./zip.js";
+import {
+  BACKUP_MARK,
+  BACKUP_MAX_BYTES,
+  backupDue,
+  backupFiles,
+  planRestore,
+  readBackup,
+} from "./backup.js";
+import { makeSmallZip, makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
 import {
@@ -178,7 +188,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, own, library, gameId, requests, purpose, prompts } = draft;
-    const { submitKey, submittedAs, lastSubmit, basedOn } = draft;
+    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -193,6 +203,7 @@ async function saveNow() {
       submittedAs,
       lastSubmit,
       basedOn,
+      ...(copyOf ? { copyOf } : {}),
       // 共有への引っ越しに失敗したときだけ残っている、前の形の素材
       ...(draft.assets ? { assets: draft.assets } : {}),
     });
@@ -201,7 +212,8 @@ async function saveNow() {
     renderProjects();
   } catch (err) {
     console.error(err);
-    $("save-status").textContent = "保存できませんでした（ZIPで保存してください）";
+    $("save-status").textContent =
+      "保存できませんでした（「保存・提出」からバックアップしてください）";
   }
 }
 function scheduleSave() {
@@ -224,7 +236,10 @@ function showTab(name) {
   for (const panel of document.querySelectorAll(".panel")) {
     panel.hidden = panel.id !== `tab-${name}`;
   }
-  if (name === "submit") renderChecks();
+  if (name === "submit") {
+    renderChecks();
+    refreshBackupInfo();
+  }
   if (name === "prompt") renderPrompt();
   if (name === "library") {
     renderLibrary();
@@ -770,6 +785,8 @@ async function rememberVersion() {
     }
     if (added) {
       await refreshHistory();
+      refreshBackupInfo();
+      askPersist();
       // 新しいメッセージが来たら、メッセージのタブに印を付ける（画面は切り替えない）
       const tab = document.querySelector('[data-view="message"]');
       const onMessage = tab?.getAttribute("aria-selected") === "true";
@@ -1081,6 +1098,7 @@ function renderProjects() {
     const parts = [];
     if (meta.ver !== null) parts.push(`ver ${meta.ver}`);
     parts.push(`オリジナル素材 ${Object.keys(p.own ?? {}).length} 個`, `更新 ${when}`);
+    if (p.copyOf) parts.push("バックアップから足した別の版");
     sub.textContent = parts.join("・");
     info.append(name, sub);
 
@@ -1108,6 +1126,16 @@ function renderProjects() {
       e.stopPropagation();
       removeProject(p);
     });
+    const out = document.createElement("button");
+    out.type = "button";
+    out.className = "quiet";
+    out.textContent = "この作品だけ書き出す";
+    out.hidden = !p.code.trim();
+    out.addEventListener("click", (e) => {
+      e.stopPropagation();
+      exportWork(current ? draft : p);
+    });
+    sub.append(out);
     actions.append(openBtn, del);
     li.append(info, actions);
     list.append(li);
@@ -1133,6 +1161,7 @@ async function openProject(p) {
     submittedAs: p.submittedAs ?? null,
     lastSubmit: p.lastSubmit ?? null,
     basedOn: p.basedOn ?? null,
+    copyOf: p.copyOf,
     studentId: draft.studentId,
     memberId: draft.memberId,
   };
@@ -1185,7 +1214,7 @@ async function removeProject(p) {
   const title = readMeta(p.code).title || "この作品";
   if (
     !confirm(
-      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先に「ZIPで保存」してください。`,
+      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先に「この作品だけ書き出す」でファイルに残してください。`,
     )
   ) {
     return;
@@ -2034,9 +2063,9 @@ function ownById(id) {
 }
 
 /** この作品でオリジナル素材を割り当てている素材ID → その素材 */
-function overrides() {
+function overrides(own = draft.own) {
   const map = new Map();
-  for (const [slot, id] of Object.entries(draft.own)) {
+  for (const [slot, id] of Object.entries(own)) {
     const a = ownById(id);
     if (a) map.set(slot, a);
   }
@@ -3001,8 +3030,8 @@ async function loadGuide() {
 // ---------------- 提出・バックアップ ----------------
 
 /** 提出するフォルダ・ZIP の名前（ID-安全な名前） */
-function folderNameOf() {
-  return workFolderName(draft.gameId, readMeta(draft.code).slug);
+function folderNameOf(work = draft) {
+  return workFolderName(work.gameId, readMeta(work.code).slug);
 }
 
 /** 作品の欄（タイトル・安全な名前）をコードに合わせる */
@@ -3033,12 +3062,12 @@ function applyNames(fields) {
 /**
  * ZIP に入れるファイル。
  * 提出用（forSubmit）にはオリジナル素材を入れない（作品で使えるのはライブラリの素材だけ）。
- * バックアップには、この作品に取り込んだものだけを入れて、読み込んだときに戻せるようにする
+ * 1作品の書き出しには、その作品に取り込んだものだけを入れて、読み込んだときに戻せるようにする
  */
-function packageFiles({ forSubmit = false } = {}) {
-  const meta = readMeta(draft.code);
-  const files = [{ name: "game.js", data: draft.code }];
-  const own = [...overrides()];
+function packageFiles(work, { forSubmit = false } = {}) {
+  const meta = readMeta(work.code);
+  const files = [{ name: "game.js", data: work.code }];
+  const own = [...overrides(work.own ?? {})];
   if (!forSubmit) {
     for (const [, a] of own) {
       files.push({ name: `assets/${a.id}.${a.ext}`, data: dataUrlToBytes(a.dataUrl) });
@@ -3048,9 +3077,9 @@ function packageFiles({ forSubmit = false } = {}) {
     format: 1,
     title: meta.title,
     author: draft.memberId,
-    id: draft.gameId,
+    id: work.gameId,
     // 取り込んだライブラリ素材の ID
-    library: draft.library ?? [],
+    library: work.library ?? [],
   };
   if (!forSubmit) {
     // オリジナル素材の名前・ジャンル・割り当てた素材ID・フォルダ（ファイルそのものは assets/ に入る）
@@ -3059,9 +3088,9 @@ function packageFiles({ forSubmit = false } = {}) {
       own.map(([slot, a]) => [a.id, { genre: a.genre, fallback: slot, folder: a.folder }]),
     );
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
-    if (draft.submitKey) {
-      info.submitKey = draft.submitKey;
-      info.submittedAs = draft.submittedAs;
+    if (work.submitKey) {
+      info.submitKey = work.submitKey;
+      info.submittedAs = work.submittedAs;
     }
   }
   files.push({ name: "gg.json", data: JSON.stringify(info, null, 2) });
@@ -3131,7 +3160,7 @@ function downloadSubmission() {
   }
   download(
     `${draft.memberId}-${folderNameOf()}.zip`,
-    makeZip(packageFiles({ forSubmit: true })),
+    makeZip(packageFiles(draft, { forSubmit: true })),
     "application/zip",
   );
 }
@@ -3155,13 +3184,111 @@ function openForm() {
   window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
 }
 
-function downloadBackup() {
-  const date = new Date().toISOString().slice(0, 10);
+/** 1つの作品だけを ZIP にする（今のコードと、取り込んだオリジナル素材。前のバージョンは入らない） */
+function exportWork(work) {
   download(
-    `backup-${draft.gameId ? folderNameOf() : "game"}-${date}.zip`,
-    makeZip(packageFiles()),
+    `work-${work.gameId ? folderNameOf(work) : "game"}-${today()}.zip`,
+    makeZip(packageFiles(work)),
     "application/zip",
   );
+}
+
+/** ファイル名に付ける日付（このPCの時刻） */
+function today() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+// ---------------- 全作品のバックアップ ----------------
+
+/** 全作品・これまでのバージョン・オリジナル素材を、1つの ZIP で保存する */
+async function backupAll() {
+  const buttons = [$("backup-all"), $("remind-backup")];
+  for (const b of buttons) b.disabled = true;
+  try {
+    if (savePending) await saveNow();
+    const at = Date.now();
+    const everything = await readEverything();
+    const zip = await makeSmallZip(backupFiles(everything, at));
+    download(`gaming-gathering-backup-${today()}.zip`, zip, "application/zip");
+    await setSetting("lastBackup", { at, size: zip.length });
+    toast(
+      `${everything.projects.length} 作品をまとめて保存しました（${formatSize(zip.length)}）。ダウンロードのフォルダを確かめてください`,
+      5000,
+    );
+  } catch (err) {
+    console.error(err);
+    alert(`バックアップを作れませんでした: ${err.message}`);
+  } finally {
+    for (const b of buttons) b.disabled = false;
+    refreshBackupInfo();
+  }
+}
+
+/** バックアップの大きさの見込みと前に保存した日、すすめるお知らせを出し直す */
+async function refreshBackupInfo() {
+  try {
+    const { projects: works, history, own } = await readEverything();
+    const last = (await getSetting("lastBackup")) ?? null;
+    const laterAt = (await getSetting("backupLater")) ?? 0;
+    // コードはよく縮む（実測でおよそ10分の1以下）。画像と音はほとんど縮まない
+    const text = [...works, ...history].reduce((n, o) => n + (o.code ?? "").length, 0);
+    const size = own.reduce((n, a) => n + a.size, 0) + text / 10;
+    $("backup-all").disabled = !works.length;
+    $("backup-info").textContent = works.length
+      ? [
+          `${works.length} 作品・バージョン ${history.length} 個・オリジナル素材 ${own.length} 個（約 ${formatSize(size)}）`,
+          last
+            ? `前に保存した日: ${new Date(last.at).toLocaleDateString("ja-JP")}`
+            : "まだ保存していません",
+        ].join("。")
+      : "まだ作品がありません。";
+    const due = backupDue(history, { lastAt: last?.at, laterAt });
+    $("backup-remind").hidden = !due;
+    $("backup-remind-text").textContent =
+      `まだバックアップしていない更新が ${due} 回分あります。ブラウザのデータが消えると、作品も消えます。`;
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+/** 空き容量が足りないときなどに、ブラウザが作品を自動で消さないように頼む（断られても今までどおり動く） */
+async function askPersist() {
+  try {
+    if (!projects.length || !navigator.storage?.persist) return;
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {
+    // 頼めないブラウザでは何もしない
+  }
+}
+
+/** 全作品のバックアップを読み込む。今ある作品は消さずに合流させる */
+async function restoreAll(files) {
+  const incoming = readBackup(files);
+  if (savePending) await saveNow();
+  const plan = planRestore(await readEverything(), incoming);
+  await writeRestored(plan);
+  await refreshOwnAssets();
+  projects = await listProjects();
+  // 開いている作品が新しくなったら、開き直す
+  const reopen = plan.projects.find((p) => p.key === draft.key);
+  if (reopen) await openProject(reopen);
+  else if (!draft.key && projects[0]) await openProject(projects[0]);
+  else renderProjects();
+  refreshHistory();
+  renderLibrary();
+  refreshBackupInfo();
+  showTab("projects");
+  const { added, updated, kept, both, own } = plan.counts;
+  const lines = [
+    added && `足した作品: ${added}`,
+    updated && `バックアップのほうが新しかったので、置き換えた作品: ${updated}`,
+    kept && `今のほうが新しいか同じなので、そのままの作品: ${kept}`,
+    both && `両方で別々に変わっていたので、両方残した作品: ${both}`,
+    own && `足したオリジナル素材: ${own}`,
+  ].filter(Boolean);
+  alert(`バックアップを読み込みました。\n${lines.map((l) => `・${l}`).join("\n")}`);
 }
 
 // ---------------- ワンクリック提出・作品の移動 ----------------
@@ -3527,10 +3654,17 @@ async function oneClickSubmit() {
 }
 
 async function importZip(file) {
+  let files;
   let result;
   try {
-    result = checkPackage(await readZip(await file.arrayBuffer()));
+    files = await readZip(await file.arrayBuffer(), { maxTotal: BACKUP_MAX_BYTES });
+    if (files.some((f) => f.name === BACKUP_MARK)) {
+      await restoreAll(files);
+      return;
+    }
+    result = checkPackage(files);
   } catch (err) {
+    console.error(err);
     alert(`ZIPを読み込めませんでした: ${err.message}`);
     return;
   }
@@ -3552,7 +3686,6 @@ async function importZip(file) {
   let library = [];
   let submitKey = "";
   let submittedAs = null;
-  const files = await readZip(await file.arrayBuffer());
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
@@ -3824,7 +3957,14 @@ async function init() {
   renderSubmitResult();
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
-  $("backup-zip").addEventListener("click", downloadBackup);
+  $("backup-all").addEventListener("click", backupAll);
+  $("remind-backup").addEventListener("click", backupAll);
+  $("remind-later").addEventListener("click", async () => {
+    await setSetting("backupLater", Date.now()).catch(() => {});
+    $("backup-remind").hidden = true;
+  });
+  refreshBackupInfo();
+  askPersist();
   $("import-zip").addEventListener("change", (e) => {
     const file = e.target.files[0];
     e.target.value = "";

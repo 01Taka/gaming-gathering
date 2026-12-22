@@ -634,6 +634,39 @@ button.big {
   gap: 6px;
 }
 
+/* 目立たせないボタン */
+button.quiet {
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: var(--quiet);
+  font-size: 13px;
+  text-decoration: underline;
+}
+.project .meta button.quiet {
+  display: block;
+  padding: 0;
+}
+.backup-remind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffbea;
+  font-size: 13px;
+}
+.backup-remind[hidden] {
+  display: none;
+}
+.backup-remind span {
+  flex: 1;
+}
+.backup-remind button {
+  flex: none;
+}
+
 /* 見出しと ⓘ を横に並べる */
 .head {
   display: flex;

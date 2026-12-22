@@ -1,8 +1,9 @@
-// 制作ページのオリジナル素材を、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
+// 制作ページのオリジナル素材とバックアップを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・素材を作品ごとに持っていた前の版のデータが、全作品で共有の形に移る
+//   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { readZip } from "../apps/studio/zip.js";
 import { findChrome } from "../scripts/find-chrome.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,7 +71,11 @@ const seed = {
       assets: [oldAsset(1, "同じ音", "se-mine-1")],
     },
   ],
-  settings: { "setting:memberId": "2026-maple-otter", "setting:lastProject": "p1" },
+  settings: {
+    "setting:memberId": "2026-maple-otter",
+    "setting:studentId": "A26123",
+    "setting:lastProject": "p1",
+  },
 };
 
 const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
@@ -94,8 +100,8 @@ page.on("dialog", (d) => {
 });
 
 /** ブラウザに保存されている中身 */
-const stored = () =>
-  page.evaluate(async () => {
+const readAll = (target) =>
+  target.evaluate(async () => {
     const db = await new Promise((ok, ng) => {
       const r = indexedDB.open("gg-studio");
       r.onsuccess = () => ok(r.result);
@@ -110,6 +116,7 @@ const stored = () =>
     db.close();
     return out;
   });
+const stored = () => readAll(page);
 const until = async (check, what) => {
   for (let i = 0; i < 50; i++) {
     if (await check()) return;
@@ -279,9 +286,12 @@ try {
   assert.equal((await stored()).own.length, 4);
 
   // ZIP で保存して読み込む: 取り込んだ素材だけが入り、もうある素材は増えない
-  await page.click('[data-tab="submit"]');
+  await page.click('[data-tab="projects"]');
   const waiting = page.waitForEvent("download");
-  await page.evaluate(() => document.getElementById("backup-zip").click());
+  await page
+    .locator("#project-list li", { hasText: "作品いち" })
+    .getByText("この作品だけ書き出す")
+    .click();
   const zip = join(tmpdir(), `gg-studio-test-${process.pid}.zip`);
   await (await waiting).saveAs(zip);
   await page.setInputFiles("#import-zip", zip);
@@ -301,7 +311,6 @@ try {
   await expectOwn("p1", { [third.id]: "爆発" });
   await expectOwn(imported.key, { [third.id]: "爆発" });
   assert.match(dialogs[0], /作品いち[^]*作品に/);
-  writeFileSync(zip, "");
 
   // スプライトシート: 追加するときにコマを選ぶ
   const sheet = await page.evaluate(() => {
@@ -339,8 +348,84 @@ try {
   await page.click(".new-slot button");
   await expectOwn(imported.key, { [third.id]: "爆発", "icon-mine-1": "敵" });
 
-  assert.deepEqual(pageErrors, []);
   console.log("追加・ZIP・削除・スプライトシート: OK");
+
+  // 全作品のバックアップ: 別のブラウザ（まっさらな状態）で読み込むと、同じ中身になる
+  await page.waitForTimeout(500); // 保存を待つ
+  await page.click('[data-tab="submit"]');
+  await page.locator("#backup-info").getByText("まだ保存していません").waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "backup.png") });
+  const downloading = page.waitForEvent("download");
+  await page.click("#backup-all");
+  await (await downloading).saveAs(zip);
+  await page.locator("#backup-info").getByText("前に保存した日").waitFor();
+  const before = await stored();
+  for (const f of await readZip(readFileSync(zip)))
+    assert.ok(!Buffer.from(f.data).includes("A26123"), `学籍番号は入らない（${f.name}）`);
+
+  const other = await (
+    await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  ).newPage();
+  other.on("pageerror", (e) => pageErrors.push(e.message));
+  const messages = [];
+  other.on("dialog", (d) => {
+    messages.push(d.message());
+    d.accept();
+  });
+  await other.goto(`${base}/studio/`);
+  await other.click("#student-dialog-later");
+  await other.setInputFiles("#import-zip", zip);
+  await until(() => messages.length === 1, "全作品の読み込み");
+  assert.match(messages[0], /足した作品: 3/);
+  const after = await readAll(other);
+  const byKey = (list) => Object.fromEntries(list.map((p) => [p.key, p]));
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  for (const [key, p] of Object.entries(byKey(before.projects))) {
+    const q = byKey(after.projects)[key];
+    assert.equal(q.code, p.code);
+    assert.deepEqual(plain(q.own), plain(p.own));
+  }
+  assert.deepEqual(
+    after.own.map((a) => [a.id, a.label, a.dataUrl]).sort(),
+    before.own.map((a) => [a.id, a.label, a.dataUrl]).sort(),
+  );
+  if (process.env.SHOTS) await other.screenshot({ path: join(process.env.SHOTS, "restored.png") });
+
+  // もう一度読み込んでも増えない
+  await other.setInputFiles("#import-zip", zip);
+  await until(() => messages.length === 2, "2回目の読み込み");
+  assert.match(messages[1], /そのままの作品: 3/);
+  assert.equal((await readAll(other)).projects.length, 3);
+
+  // しばらく保存していないと、お知らせが出る。「あとで」で消え、開き直しても出ない
+  await other.evaluate(async () => {
+    const db = await new Promise((ok) => {
+      const q = indexedDB.open("gg-studio");
+      q.onsuccess = () => ok(q.result);
+    });
+    const tx = db.transaction("history", "readwrite");
+    for (let i = 0; i < 10; i++)
+      tx.objectStore("history").add({
+        gameId: "p1",
+        ver: 1,
+        code: `// ${i}`,
+        savedAt: Date.now() + i,
+      });
+    await new Promise((ok) => (tx.oncomplete = ok));
+    db.close();
+  });
+  await other.reload();
+  await other.locator("#backup-remind").getByText("回分あります").waitFor();
+  if (process.env.SHOTS) await other.screenshot({ path: join(process.env.SHOTS, "remind.png") });
+  await other.click("#student-dialog-later");
+  await other.click("#remind-later");
+  await other.locator("#backup-remind").waitFor({ state: "hidden" });
+  await other.reload();
+  await other.locator("#project-list li").first().waitFor();
+  assert.ok(!(await other.isVisible("#backup-remind")));
+
+  assert.deepEqual(pageErrors, []);
+  console.log("全作品のバックアップ: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);

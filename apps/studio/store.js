@@ -1,5 +1,5 @@
 // 作品（下書き）とバージョンを、ブラウザの中（IndexedDB）に保存する。
-// 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップZIPを使う。
+// 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.js）。
 
 import { migrateProjects } from "./own-assets.js";
 
@@ -83,6 +83,43 @@ export async function deleteProject(key) {
 }
 
 // ---------------- オリジナル素材（全作品で共有） ----------------
+
+/** 全作品のバックアップに入れるもの。1回の読み取りでそろえる（途中で書き換わらないように） */
+export async function readEverything() {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([PROJECTS, HISTORY, OWN], "readonly");
+      const projects = tx.objectStore(PROJECTS).getAll();
+      const history = tx.objectStore(HISTORY).getAll();
+      const own = tx.objectStore(OWN).getAll();
+      tx.oncomplete = () =>
+        resolve({ projects: projects.result, history: history.result, own: own.result });
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** バックアップから合流するものを書き込む。途中で失敗したら、何も書き込まれない */
+export async function writeRestored({ projects, history, own }) {
+  const db = await open();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([PROJECTS, HISTORY, OWN], "readwrite");
+      for (const p of projects) tx.objectStore(PROJECTS).put(p);
+      for (const h of history) tx.objectStore(HISTORY).add(h);
+      for (const a of own) tx.objectStore(OWN).put(a);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
 
 /** 作品とオリジナル素材をまとめて書き換える（途中で止まっても片方だけにならないように） */
 async function updateOwn(change) {
