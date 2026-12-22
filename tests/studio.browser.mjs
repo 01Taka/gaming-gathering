@@ -485,6 +485,14 @@ try {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "loop.png") });
   // ゲーム画面は固まらず、エラーの画面が出ている
   await frameOf().locator('[role="alert"]').waitFor();
+  // AI に送る文章では、行番号のかわりにコードの行で場所を伝える（AI は meta を知らないので番号がずれる）
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("#copy-error");
+  const loopAsk = await page.evaluate(() => navigator.clipboard.readText());
+  await context.clearPermissions();
+  assert.match(loopAsk, /エラー: while のくり返しが/);
+  assert.match(loopAsk, /\n→ +while \(true\)/);
+  assert.ok(!/\d+ 行目|meta|author/.test(loopAsk), loopAsk);
   // 物を増やし続ける・catch で受け止める くり返しも止まる
   await play(
     "setup(g) { this.a = []; for (;;) { try { while (this.a.push({})) { this.b = 1; } } catch (e) { this.e = e; } } }",
@@ -653,7 +661,7 @@ try {
   const codeHas = (text) =>
     until(async () => (await page.inputValue("#code")).includes(text), `コードに ${text}`);
   const setup =
-    "/* #GG-NOTES\n変更点: なし\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\ncolorTop: #1e6f9f\ncolorBottom: #0b2545\n*/\n";
+    "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\ncolorTop: #1e6f9f\ncolorBottom: #0b2545\n*/\n";
   const thumbGame = (n, extra = "") =>
     `GG.defineGame({\n  api: 1,\n${extra}  controls: "move",\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
   await page.click('[data-tab="projects"]');
@@ -676,6 +684,7 @@ try {
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
   assert.equal(await page.inputValue("#game-bottom"), "#0b2545");
   assert.equal(await page.inputValue("#game-how"), "");
+  assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
   await page.click('[data-tab="submit"]');
   assert.match(await page.innerText("#checks"), /説明が空です/);
 
@@ -748,6 +757,7 @@ try {
   await page.locator("#play-status").getByText("「名前のないゲーム」を実行中").waitFor();
   await pasteCode(setup + thumbGame(6));
   await page.locator("#play-status").getByText("「ねこの魚キャッチ」を実行中").waitFor();
+  await codeHas('slug: "cat-fish"');
   assert.deepEqual(pageErrors, []);
   console.log("サムネイル: OK");
 } catch (err) {

@@ -51,7 +51,7 @@ export function guardLoops(code, parse) {
   return out + code.slice(from);
 }
 
-/** 画面と、AI に渡す文章に出す説明 */
+/** 画面と、AI に渡す文章に出す説明。AI には行番号を渡さない（line を null にする。linesAround を見る） */
 export function loopMessage(line, loop) {
-  return `${line} 行目の ${loop} のくり返しが、2秒たっても終わりませんでした。終わる条件を満たせないまま、ずっとくり返している可能性があります。`;
+  return `${line ? `${line} 行目の ` : ""}${loop} のくり返しが、2秒たっても終わりませんでした。終わる条件を満たせないまま、ずっとくり返している可能性があります。`;
 }

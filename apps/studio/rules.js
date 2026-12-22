@@ -96,16 +96,18 @@ function pickText(code, key) {
   return m ? m[2].replace(/\\(["'`\\n])/g, (_, c) => (c === "n" ? "\n" : c)) : "";
 }
 
-/** game.js から作品の情報（作品ID・使う操作と、meta の中身）を読み取る（実行はしない） */
+/** game.js から作品の情報（作品ID・使う操作・制限時間と、meta の中身）を読み取る（実行はしない） */
 export function readMeta(code) {
   code = stripNotes(code);
   const meta = META_RE.exec(code)?.[2] ?? "";
   // meta の外は、最初の setup( などの関数の前までを見る。ゲームの中の値を、作品の情報とまちがえないように
   const top = hideMeta(code).split(/\b(?:setup|update|onTimeUp)\s*[(:]/)[0];
+  const limit = /\btimeLimit\s*:\s*(\d+(?:\.\d+)?)/.exec(top);
   const ver = /\bver\s*:\s*(\d+)/.exec(meta);
   return {
     id: pickText(top, "gameId"),
     controls: pickText(top, "controls"),
+    timeLimit: limit ? Number(limit[1]) : null,
     ver: ver ? Number(ver[1]) : null,
     author: pickText(meta, "author"),
     title: pickText(meta, "title"),
@@ -119,6 +121,25 @@ export function readMeta(code) {
 /** meta を外したコード（AI に送るとき・中身が同じか比べるとき） */
 export function hideMeta(code) {
   return String(code ?? "").replace(META_RE, "$1");
+}
+
+/**
+ * AI に場所を伝えるための、line 行目（1から）とその前後の行。line 行目には → を付ける。
+ * 行番号は meta の分だけ AI の持っているコードとずれるので、番号ではなくコードそのもので伝える。
+ * 空の行と meta は入れない。line 行目がなければ ""
+ */
+export function linesAround(code, line) {
+  const lines = String(code ?? "")
+    .replace(META_RE, (_, before, meta) => before + meta.replace(/[^\n]/g, ""))
+    .split("\n")
+    .map((text, i) => ({ text, here: i === line - 1 }))
+    .filter((l) => l.text.trim());
+  const at = lines.findIndex((l) => l.here);
+  if (at < 0) return "";
+  return lines
+    .slice(Math.max(0, at - 2), at + 3)
+    .map((l) => (l.here ? "→ " : "  ") + l.text)
+    .join("\n");
 }
 
 // ---------------- 作品ID と安全な名前（制作ページが管理する） ----------------

@@ -66,6 +66,7 @@ assert.deepEqual(readMeta(filled), {
   id: "k7q2xm4p",
   slug: "cat-fish",
   controls: "",
+  timeLimit: null,
   howToPlay: "",
   colorTop: "",
   colorBottom: "",
@@ -91,6 +92,7 @@ assert.deepEqual(readMeta(again), {
   id: "zzzzzzzz",
   slug: "cat-fish",
   controls: "",
+  timeLimit: null,
   howToPlay: "",
   colorTop: "",
   colorBottom: "",
@@ -257,7 +259,8 @@ console.log("samples: ok");
   const oneLine = 'GG.defineGame({ api: 1, gameId: "k7q2xm4p", setup(g) {} });';
   for (const c of [memo + body, oneLine]) {
     const full = setMetaFields(c, fields);
-    const { id, controls, ...rest } = readMeta(full);
+    const { id, controls, timeLimit, ...rest } = readMeta(full);
+    assert.equal(timeLimit, null);
     assert.deepEqual(rest, fields);
     assert.equal(id + controls, "k7q2xm4p");
     new Function(full);
@@ -277,6 +280,7 @@ console.log("samples: ok");
     assert.ok(!/2026-kind-gull|meta|howToPlay|colorTop|slug/.test(text), id);
   }
   assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
+  assert.match(buildPrompt("new", promptCtx).text, /はじめて game\.js を出すときだけ/);
   const ask = buildThumbPrompt(readMeta(full), "");
   assert.match(ask, /上 #1e3c72、下 #2a5298/);
   assert.ok(!ask.includes("defineGame"));
@@ -302,3 +306,29 @@ console.log("setup: ok");
   assert.equal(hideMeta(inGame), inGame);
 }
 console.log("meta: ok");
+
+// 制限時間は、メモやゲームの中の値と取り違えない
+assert.equal(
+  readMeta(
+    "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\nGG.defineGame({ timeLimit: 30, setup() { f({ timeLimit: 9 }); } });",
+  ).timeLimit,
+  30,
+);
+
+// AI に伝える場所: 行番号のかわりに前後の行。meta は見せない
+{
+  const { linesAround } = await import("../apps/studio/rules.js");
+  const full = setMetaFields(
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: x,\n\n  setup(g) {\n    a();\n  },\n});',
+    { ver: 2, title: "t", author: "a" },
+  );
+  const lineOf = (text) => full.split("\n").findIndex((l) => l.includes(text)) + 1;
+  assert.equal(
+    linesAround(full, lineOf("controls")),
+    '    api: 1,\n    gameId: "k7q2xm4p",\n→   controls: x,\n    setup(g) {\n      a();',
+  );
+  assert.equal(linesAround(full, 1), '→ GG.defineGame({\n    api: 1,\n    gameId: "k7q2xm4p",');
+  assert.equal(linesAround(full, lineOf("title")), "");
+  assert.equal(linesAround(full, 99), "");
+}
+console.log("linesAround: ok");
