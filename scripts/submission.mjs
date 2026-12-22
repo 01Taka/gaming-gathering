@@ -19,7 +19,6 @@ import {
   checkPackage,
   GAME_ID_RE,
   LIMITS,
-  NEW_GAME_ID_RE,
   readMeta,
   workFolderName,
 } from "../apps/studio/rules.js";
@@ -59,35 +58,14 @@ function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** 提出した日の日本時間の年 */
 function jstYear() {
   return new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
 }
 
 /**
- * 作品のフォルダの名前が、この作品ID のものか。
- * 名前は <作品ID>（前の形）か <作品ID>-<安全な名前>（制作ページが作った ID）。
- * 安全な名前は変わることがあるので、ID の部分で照合する
- */
-function folderOf(name, gameId) {
-  if (name === gameId) return true;
-  return (
-    NEW_GAME_ID_RE.test(gameId) &&
-    /^-[a-z-]+$/.test(name.slice(gameId.length)) &&
-    name.startsWith(gameId)
-  );
-}
-
-/** 作品ID の部分で照合する正規表現の部分（PR のファイル一覧などで使う） */
-function folderRe(gameId) {
-  return NEW_GAME_ID_RE.test(gameId) ? `${escapeRe(gameId)}(?:-[a-z-]+)?` : escapeRe(gameId);
-}
-
-/**
- * 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>[-<安全な名前>]）を、年を問わず探す。今の作業ツリーの中で。
- * 名前が「ID-」で始まるだけのフォルダは、中の game.js の id も確かめる（前の形の作品ID とまちがえないように）
+ * 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>-<安全な名前>）を、年を問わず探す。今の作業ツリーの中で。
+ * 安全な名前は変わることがあるので、作品ID の部分で照合する
  */
 function findWorkFolder(memberId, gameId) {
   const gamesDir = join(root, "games");
@@ -96,15 +74,10 @@ function findWorkFolder(memberId, gameId) {
     if (!/^\d{4}$/.test(year)) continue;
     const dir = join(gamesDir, year, memberId);
     if (!existsSync(dir)) continue;
-    const names = readdirSync(dir)
-      .filter((n) => folderOf(n, gameId))
-      .sort();
-    for (const name of names) {
-      const file = join(dir, name, "game.js");
-      if (!existsSync(file)) continue;
-      if (name === gameId || readMeta(readFileSync(file, "utf8")).id === gameId)
-        return `games/${year}/${memberId}/${name}`;
-    }
+    const name = readdirSync(dir).find(
+      (n) => n.startsWith(`${gameId}-`) && existsSync(join(dir, n, "game.js")),
+    );
+    if (name) return `games/${year}/${memberId}/${name}`;
   }
   return null;
 }
@@ -207,15 +180,15 @@ function checkWork(files, memberId, formGameId) {
   if (meta.author && meta.author !== memberId) {
     warnings.push(`game.js の author（${meta.author}）がメンバーIDと違います`);
   }
-  // 作品IDは game.js の id（AIが決めたもの）を優先し、なければフォームの値を使う
+  // 作品IDは game.js の gameId を優先し、なければフォームの値を使う
   const gameId = GAME_ID_RE.test(meta.id) ? meta.id : formGameId;
   if (!gameId) {
     errors.push(
-      "作品IDがありません（game.js に id を書くか、フォームの「作品ID」に入れてください）",
+      "作品IDがありません（game.js に gameId を書くか、フォームの「作品ID」に入れてください）",
     );
   } else if (formGameId && formGameId !== gameId) {
     warnings.push(
-      `フォームの作品ID（${formGameId}）ではなく、game.js の id（${gameId}）を使いました`,
+      `フォームの作品ID（${formGameId}）ではなく、game.js の gameId（${gameId}）を使いました`,
     );
   }
   return { errors, warnings, code: result.code, gameId, meta };
@@ -331,7 +304,7 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
   // 鍵は「メンバーID＋作品ID」に付いているので、中継から来たものは作品IDが変わってはいけない
   if (origin.kind === "studio" && gameId && gameId !== formGameId) {
     errors.push(
-      `game.js の id（${gameId}）が、提出した作品ID（${formGameId}）と違います。制作ページで開き直してから提出してください。`,
+      `game.js の gameId（${gameId}）が、提出した作品ID（${formGameId}）と違います。制作ページで開き直してから提出してください。`,
     );
   }
   if (errors.length) return { state: "ng", errors, warnings };
@@ -348,17 +321,9 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
   }
 
   await checkoutWorkBranch(branch, mainSha);
-  // フォルダの名前は <作品ID>-<安全な名前>（前の形の作品ID は <作品ID> のまま）
   const found = findWorkFolder(memberId, gameId);
   const parent = found ? found.slice(0, found.lastIndexOf("/")) : `games/${jstYear()}/${memberId}`;
-  let folder = `${parent}/${workFolderName(gameId, work.meta.slug)}`;
-  // 名前が作品ID そのものの前のフォルダは、名前を変えない
-  if (found && found === `${parent}/${gameId}`) folder = found;
-  // ほかの作品のフォルダとぶつかるときは、作品ID だけの名前にする（ふつうは起きない）
-  if (folder !== found && existsSync(join(root, folder, "game.js"))) {
-    const other = readMeta(readFileSync(join(root, folder, "game.js"), "utf8")).id;
-    if (other !== gameId) folder = found ?? `${parent}/${gameId}`;
-  }
+  const folder = `${parent}/${workFolderName(gameId, work.meta.slug)}`;
   const paths = [folder];
   const notes = [];
   // 安全な名前が変わったときは、前のフォルダの名前を変える（文化祭のセットの場所も書き換える）
@@ -419,12 +384,12 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   // まだマージされていない、前のIDでの提出
   const fromPr = await openPr(fromBranch);
   let pending = null;
-  let pendingName = gameId; // まだマージされていない提出のフォルダの名前
+  let pendingName = ""; // まだマージされていない提出のフォルダの名前
   // 前のIDの PR が、さらに前のIDのフォルダを消すものだったとき（マージされないうちに2回移した）、その場所
   const earlier = [];
   if (fromPr) {
     const files = await api("GET", `/repos/${repo}/pulls/${fromPr.number}/files?per_page=100`);
-    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${folderRe(gameId)})/game\\.js$`);
+    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${gameId}-[a-z-]+)/game\\.js$`);
     for (const f of files) {
       const gone =
         f.status === "removed" ? f.filename : f.status === "renamed" ? f.previous_filename : "";
@@ -433,7 +398,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     }
 
     git("fetch", "--depth=1", "origin", `refs/heads/${fromBranch}`);
-    const re = new RegExp(`^games/\\d{4}/${escapeRe(from)}/(${folderRe(gameId)})/game\\.js$`);
+    const re = new RegExp(`^games/\\d{4}/${from}/(${gameId}-[a-z-]+)/game\\.js$`);
     const path = git("ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "games")
       .split("\n")
       .find((f) => re.test(f));
@@ -622,7 +587,9 @@ async function fromIssue(mainSha) {
       "メンバーIDが正しくありません。制作ページの「📦 保存・提出」にあるメンバーID（例: 2026-maple-otter）を書いてください（学籍番号は書かないでください）",
     );
   if (formGameId && !GAME_ID_RE.test(formGameId))
-    errors.push("作品IDは半角の小文字・数字・- で2〜30文字にしてください");
+    errors.push(
+      "作品IDが正しくありません。制作ページの「📦 保存・提出」にある作品ID（例: k7q2xm4p）を書いてください",
+    );
   if (errors.length) return issueComment(issue.number, failMessage(errors));
 
   const dl = await downloadZip(fields["ZIPファイル"] ?? "");

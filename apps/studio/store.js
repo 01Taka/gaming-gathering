@@ -2,11 +2,10 @@
 // 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップZIPを使う。
 
 const DB_NAME = "gg-studio";
-const SETTINGS = "drafts"; // 最初の版では下書きを入れていた場所。今は設定と、古い下書きの引っ越し元
+const SETTINGS = "drafts"; // 設定（setting:<名前>）を入れる場所
 const PROJECTS = "projects";
 const HISTORY = "history";
 const OUTBOX = "outbox";
-const LEGACY_KEY = "current";
 /** 1つの作品につき残すバージョンの数 */
 const HISTORY_LIMIT = 100;
 
@@ -64,7 +63,6 @@ export function setSetting(name, value) {
 
 /** @returns {Promise<object[]>} 新しく更新された順 */
 export async function listProjects() {
-  await migrateLegacy();
   const all = await run(PROJECTS, "readonly", (s) => s.getAll());
   return all.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
@@ -78,25 +76,6 @@ export async function deleteProject(key) {
   for (const h of await listHistory(key)) {
     await run(HISTORY, "readwrite", (s) => s.delete(h.seq));
   }
-}
-
-/** 下書きが1つだけだった版のデータを、作品の1つとして引っ越す */
-async function migrateLegacy() {
-  const legacy = await run(SETTINGS, "readonly", (s) => s.get(LEGACY_KEY));
-  if (!legacy || typeof legacy.code !== "string") return;
-  await run(PROJECTS, "readwrite", (s) =>
-    s.put({
-      key: newProjectKey(),
-      code: legacy.code,
-      assets: legacy.assets ?? [],
-      gameId: legacy.gameId ?? "",
-      updatedAt: legacy.updatedAt ?? Date.now(),
-    }),
-  );
-  if (legacy.studentId && !(await getSetting("studentId"))) {
-    await setSetting("studentId", legacy.studentId);
-  }
-  await run(SETTINGS, "readwrite", (s) => s.delete(LEGACY_KEY));
 }
 
 // ---------------- バージョン ----------------

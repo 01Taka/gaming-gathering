@@ -20,8 +20,8 @@ body:
     id: game-id
     attributes:
       label: 作品ID
-      description: 制作ページから開くと自動で入ります（game.js の id と同じ）。同じIDで出し直すと上書きになります。
-      placeholder: cat-fish
+      description: 制作ページから開くと自動で入ります（game.js の gameId と同じ）。同じIDで出し直すと上書きになります。
+      placeholder: k7q2xm4p
   - type: textarea
     id: zip
     attributes:

@@ -15,7 +15,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { libraryIdsIn, validateCatalog } from "../apps/studio/library.js";
-import { ASSET_NAME_RE, ASSET_TYPES, extOf, readMeta } from "../apps/studio/rules.js";
+import { ASSET_TYPES, extOf, readMeta } from "../apps/studio/rules.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -52,7 +52,7 @@ function findGames(dir = gamesDir) {
   const found = [];
   for (const name of readdirSync(dir).sort()) {
     const full = join(dir, name);
-    if (!statSync(full).isDirectory() || name === "assets") continue;
+    if (!statSync(full).isDirectory()) continue;
     if (existsSync(join(full, "game.js"))) found.push(full);
     found.push(...findGames(full));
   }
@@ -81,8 +81,7 @@ function dataUrl(file) {
 }
 
 /**
- * 作品の素材を1つの assets.js（data URL）にまとめる。
- * game.js が使っているライブラリの素材と、作品の assets/ にある画像・音（前からの作品向け）を入れる
+ * game.js が使っているライブラリの素材を、1つの assets.js（data URL）にまとめる
  */
 function assetsScript(gameFull) {
   const entries = {};
@@ -90,27 +89,9 @@ function assetsScript(gameFull) {
   for (const id of libraryIdsIn(code, catalog)) {
     entries[id] = dataUrl(join(libDir, libraryById.get(id).file));
   }
-  const dir = join(gameFull, "assets");
-  if (existsSync(dir)) {
-    for (const file of readdirSync(dir).sort()) {
-      const ext = extOf(file);
-      const type = ASSET_TYPES[ext];
-      const name = file.slice(0, file.length - ext.length - 1);
-      if (!type || !ASSET_NAME_RE.test(name)) {
-        console.warn(`  素材をとばしました: ${relative(root, join(dir, file))}`);
-        continue;
-      }
-      if (libraryById.has(name)) {
-        console.warn(
-          `  ライブラリと同じ名前なので作品の素材を使います: ${relative(root, join(dir, file))}`,
-        );
-      }
-      entries[name] = dataUrl(join(dir, file));
-    }
-  }
   if (!Object.keys(entries).length) return null;
   return (
-    "// ビルド時に、使っているライブラリの素材と assets/ から自動で作られるファイルです\n" +
+    "// ビルド時に、使っているライブラリの素材から自動で作られるファイルです\n" +
     `GG.addAssets(${JSON.stringify(entries)});\n`
   );
 }
