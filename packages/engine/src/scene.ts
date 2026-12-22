@@ -10,8 +10,8 @@ import { isTouching, stepPhysics } from "./physics";
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
-/** 自分の素材の枠の ID（ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
-const OWN_SLOT_RE = /^(icon|bg)-mine-\d+$/;
+/** オリジナル素材の ID（icon-mine-1 など。ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
+const OWN_SLOT_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
 const BLANK = "__gg-blank";
 
 export const WIDTH = 1280;
@@ -522,7 +522,7 @@ export class GGScene extends Phaser.Scene {
           } = {},
         ) {
           const name = String(o.name ?? "");
-          // 自分の素材の枠（icon-mine-1 など）は、ファイルがなければ透明な四角にする（提出した作品では見えない）
+          // オリジナル素材の ID（icon-mine-1 など）は、ファイルがなければ透明な四角にする（提出した作品では見えない）
           const slot = OWN_SLOT_RE.exec(name);
           if (slot && !scene.textures.exists(name)) {
             if (!scene.textures.exists(BLANK)) scene.textures.createCanvas(BLANK, 2, 2)?.refresh();

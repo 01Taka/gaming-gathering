@@ -11,6 +11,7 @@
 | 2   | [decisions.md](./decisions.md)     | 設計の意図。なぜそうしたか、採らなかった案と理由                                                                                                                                                 |
 | 3   | [pr-history.md](./pr-history.md)   | PR #1〜#19 の一覧。どんな問題があり、どう解決し、どの改善案を取り入れたか                                                                                                                        |
 | 4   | [open-issues.md](./open-issues.md) | 残っている課題、未実装の機能、運用の注意                                                                                                                                                         |
+| -   | [own-assets.md](./own-assets.md)   | オリジナル素材（部員が用意した音や画像）の使い方と作り                                                                                                                                           |
 | -   | [plans/](./plans/)                 | これから作るものの設計（未実装）。素材ライブラリ（asset-library.md）、物理付きの物（physics.md。物どうしの衝突と斜めの床などのほかは実装済み）、作品IDとバージョンの管理（studio-managed-id.md） |
 | -   | [know-how/](./know-how/README.md)  | Phaser とブラウザの音まわりの技術メモ（エンジン開発者向け）                                                                                                                                      |
 

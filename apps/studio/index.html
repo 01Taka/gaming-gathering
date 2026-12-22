@@ -118,7 +118,7 @@
           <h2>素材エディタ</h2>
           <div class="seg" id="lib-mode" role="radiogroup" aria-label="素材エディタ">
             <button type="button" role="radio" data-libmode="library">ライブラリ</button>
-            <button type="button" role="radio" data-libmode="own">自分だけの素材を追加</button>
+            <button type="button" role="radio" data-libmode="own">オリジナル素材</button>
           </div>
           <div class="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル"></div>
 
@@ -134,24 +134,28 @@
             <p class="note" id="lib-empty" hidden></p>
           </div>
 
-          <!-- 自分だけの素材: このブラウザの中で試すだけ。提出には入らない -->
+          <!-- オリジナル素材: 全作品で共有。このブラウザの中で試すだけで、提出には入らない -->
           <div id="own-view" hidden>
             <div class="row">
-              <button type="button" id="own-add">＋ 新しく追加</button>
+              <button type="button" class="primary" id="own-add">＋ 新しく追加</button>
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  <b>自分の素材で置き換える</b>:
-                  この作品に取り込んだ素材を、自分の素材で上書きして試せます。AIと提出には元の素材として伝わり、提出した作品では元の素材に戻ります。<br /><b
-                    >＋ 新しく追加</b
-                  >: 置き換えずに入れます。<code>se-mine-1</code>
+                  追加した素材は、このブラウザのどの作品からも使えます。使いたい作品で「この作品に取り込む」を押して、どの素材に割り当てるかを選びます。<br /><b
+                    >ライブラリの素材に割り当てる</b
+                  >:
+                  その素材の代わりに、自分の素材が出ます。AIには元の素材として伝わり、提出した作品では元の素材に戻ります。<br /><b
+                    >新しいIDを作る</b
+                  >:
+                  <code>se-mine-1</code>
                   などの専用の素材IDになり、AIには付けた名前で伝わります。提出した作品では、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
                   png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
                 </div>
               </details>
             </div>
             <p class="note" id="own-empty" hidden></p>
-            <ul class="asset-list" id="asset-list"></ul>
+            <div class="lib-groups" id="own-list"></div>
+            <datalist id="own-folders"></datalist>
             <p class="meta" id="asset-total"></p>
             <details class="sites-box">
               <summary>おすすめのサイト（CC0 の素材）</summary>
@@ -266,7 +270,7 @@
             <details class="info">
               <summary aria-label="説明を見る" title="説明">i</summary>
               <div class="info-body">
-                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（自分だけの素材も入ります）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
+                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（この作品に取り込んだオリジナル素材も入ります）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
               </div>
             </details>
           </div>
@@ -454,9 +458,53 @@
       <div class="choices" id="choice-buttons"></div>
     </dialog>
 
+    <!-- オリジナル素材を追加する -->
+    <dialog id="own-dialog">
+      <form method="dialog" id="own-form">
+        <h2 id="own-dialog-title">素材を追加する</h2>
+        <label class="field">
+          ファイル（まとめて選べます）
+          <input type="file" id="own-files" multiple />
+        </label>
+        <label class="field">
+          フォルダ（なくてもかまいません。新しい名前を書くとフォルダができます）
+          <input id="own-folder" list="own-folders" maxlength="30" autocomplete="off" />
+        </label>
+        <label class="inline" id="own-sheet-row">
+          <input type="checkbox" id="own-sheet" />
+          スプライトシートから1コマだけ使う
+        </label>
+        <div class="row">
+          <button type="submit" class="primary" id="own-dialog-ok">追加する</button>
+          <button type="button" id="own-dialog-cancel">やめる</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- オリジナル素材を、どの素材ID に割り当てるか -->
+    <dialog id="assign-dialog">
+      <div class="assign-head">
+        <h2 id="assign-title"></h2>
+        <span class="asset" id="assign-preview"></span>
+      </div>
+      <div class="genre-tabs" id="assign-tabs" role="tablist" aria-label="素材ID"></div>
+      <input
+        type="search"
+        id="assign-search"
+        placeholder="名前やタグでさがす"
+        aria-label="割り当てる素材をさがす"
+      />
+      <div class="lib-groups" id="assign-list"></div>
+      <div class="row">
+        <button type="button" class="danger" id="assign-remove">この作品から外す</button>
+        <button type="button" id="assign-cancel">やめる</button>
+      </div>
+    </dialog>
+
     <!-- スプライトシートを分けて、使うコマを選ぶ -->
     <dialog id="sheet-dialog">
       <h2>スプライトシートを分ける</h2>
+      <p class="meta" id="sheet-name"></p>
       <p class="note">
         1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
       </p>
@@ -471,7 +519,8 @@
       <p class="meta" id="sheet-info"></p>
       <div class="row">
         <button type="button" class="primary" id="sheet-ok">このコマを使う</button>
-        <button type="button" id="sheet-cancel">やめる</button>
+        <button type="button" id="sheet-whole">分けずに、画像全体を使う</button>
+        <button type="button" id="sheet-cancel">追加しない</button>
       </div>
     </dialog>
 

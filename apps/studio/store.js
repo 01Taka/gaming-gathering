@@ -1,17 +1,20 @@
 // 作品（下書き）とバージョンを、ブラウザの中（IndexedDB）に保存する。
 // 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップZIPを使う。
 
+import { migrateProjects } from "./own-assets.js";
+
 const DB_NAME = "gg-studio";
 const SETTINGS = "drafts"; // 設定（setting:<名前>）を入れる場所
 const PROJECTS = "projects";
 const HISTORY = "history";
 const OUTBOX = "outbox";
+const OWN = "ownAssets"; // オリジナル素材（全作品で共有）
 /** 1つの作品につき残すバージョンの数 */
 const HISTORY_LIMIT = 100;
 
 function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 4);
+    const req = indexedDB.open(DB_NAME, 5);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SETTINGS)) db.createObjectStore(SETTINGS);
@@ -24,6 +27,7 @@ function open() {
       if (!db.objectStoreNames.contains(OUTBOX)) {
         db.createObjectStore(OUTBOX, { keyPath: "fp" });
       }
+      if (!db.objectStoreNames.contains(OWN)) db.createObjectStore(OWN, { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -76,6 +80,59 @@ export async function deleteProject(key) {
   for (const h of await listHistory(key)) {
     await run(HISTORY, "readwrite", (s) => s.delete(h.seq));
   }
+}
+
+// ---------------- オリジナル素材（全作品で共有） ----------------
+
+/** 作品とオリジナル素材をまとめて書き換える（途中で止まっても片方だけにならないように） */
+async function updateOwn(change) {
+  const db = await open();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([PROJECTS, OWN], "readwrite");
+      const projectStore = tx.objectStore(PROJECTS);
+      const ownStore = tx.objectStore(OWN);
+      const projects = projectStore.getAll();
+      const assets = ownStore.getAll();
+      assets.onsuccess = () => change({ projectStore, ownStore }, projects.result, assets.result);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** @returns {Promise<object[]>} 追加した順 */
+export async function listOwnAssets() {
+  const all = await run(OWN, "readonly", (s) => s.getAll());
+  return all.sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0));
+}
+
+export function saveOwnAsset(asset) {
+  return run(OWN, "readwrite", (s) => s.put(asset));
+}
+
+/** 素材を消し、どの作品の割り当てからも外す */
+export function deleteOwnAsset(id) {
+  return updateOwn(({ projectStore, ownStore }, projects) => {
+    ownStore.delete(id);
+    for (const p of projects) {
+      const own = Object.entries(p.own ?? {});
+      const left = own.filter(([, assetId]) => assetId !== id);
+      if (left.length !== own.length) projectStore.put({ ...p, own: Object.fromEntries(left) });
+    }
+  });
+}
+
+/** 素材を作品ごとに持っていた前の版のデータを、共有の素材に移す（はじめて開いたときに1回だけ動く） */
+export function moveAssetsToShared() {
+  return updateOwn(({ projectStore, ownStore }, projects, assets) => {
+    const moved = migrateProjects(projects, assets);
+    for (const a of moved.added) ownStore.put(a);
+    for (const p of moved.projects) projectStore.put(p);
+  });
 }
 
 // ---------------- バージョン ----------------

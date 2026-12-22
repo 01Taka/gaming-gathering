@@ -45,7 +45,7 @@ export function validateCatalog(catalog, fileExists) {
     if (!LIBRARY_ID_RE.test(a.id || ""))
       bad("id は「ジャンル-英小文字」の形にしてください（例 se-coin）");
     else if (/^[a-z]+-mine-/.test(a.id))
-      bad("「〇〇-mine-」で始まる id は自分の素材の枠なので使えません");
+      bad("「〇〇-mine-」で始まる id はオリジナル素材の ID なので使えません");
     if (ids.has(a.id)) bad("同じ id がほかにもあります");
     ids.add(a.id);
     const genre = GENRES[a.genre];
@@ -97,17 +97,26 @@ export function libraryIdsIn(code, catalog) {
 }
 
 /**
- * 自分の素材の枠（se-mine-1・icon-mine-2 など）。ライブラリにはなく、部員が自分の素材を仮に入れるための ID。
+ * オリジナル素材の ID（se-mine-1・icon-mine-player など）。ライブラリにはなく、部員が自分の素材を仮に入れるための ID。
  * 提出した作品ではファイルがないので、音は鳴らず、画像は透明になる（エンジンがそう扱う）
  */
-export const OWN_SLOT_RE = /^(se|bgm|icon|bg)-mine-(\d+)$/;
+export const OWN_SLOT_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
 
-/** そのジャンルで、まだ使っていない枠の ID（使っている番号の次） */
+/** コードの中の文字列に出てくるオリジナル素材の ID */
+export function ownSlotsIn(code) {
+  const used = new Set();
+  for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-mine-[a-z0-9-]+)["'`]/g)) {
+    if (OWN_SLOT_RE.test(m[1])) used.add(m[1]);
+  }
+  return [...used].sort();
+}
+
+/** そのジャンルで、まだ使っていないオリジナル素材の ID（使っている番号の次） */
 export function nextOwnSlot(genre, usedIds) {
   let max = 0;
   for (const id of usedIds) {
     const m = OWN_SLOT_RE.exec(id);
-    if (m && m[1] === genre) max = Math.max(max, Number(m[2]));
+    if (m && m[1] === genre && /^\d{1,6}$/.test(m[2])) max = Math.max(max, Number(m[2]));
   }
   return `${genre}-mine-${max + 1}`;
 }
