@@ -203,7 +203,9 @@ function recorder(isHidden) {
     watch();
   });
   addEventListener("message", (e) => {
-    if (e.data?.source === "gg" && e.data.type !== "alive") add(e.data.type);
+    if (e.data?.source !== "gg") return;
+    window.__lastSign = performance.now(); // 作品が最後に動いていた時刻
+    if (e.data.type !== "alive") add(e.data.type);
   });
   const warn = console.warn;
   console.warn = (...args) => {
@@ -237,6 +239,11 @@ const has = (page, what, count = 1, timeout = 45000) =>
   until(`${what} ${count}回`, timeout, () =>
     page.evaluate((w, n) => window.__log.filter((l) => l[1] === w).length >= n, what, count),
   );
+/** 作品が固まる（1秒ごとの合図が途切れる）まで待つ */
+const hung = (page) =>
+  until("作品が固まる", 45000, () =>
+    page.evaluate(() => performance.now() - window.__lastSign > 2500),
+  );
 const log = (page) => page.evaluate(() => window.__log);
 async function final(page) {
   await has(page, "final");
@@ -256,9 +263,10 @@ const tests = {
         const page = await start(kind, "hang");
         await has(page, "swap", 2);
         const list = await log(page);
-        const skipped = list.filter((l) => l[1] === "swap")[1][0] - timeOf(list, "ready");
-        // タイトル6秒 + カウントダウン2秒 + 1秒で固まり、10〜12秒で飛ばす
-        assert.ok(skipped > 15000 && skipped < 26000, `飛ばすまで ${skipped}ms`);
+        // 絵を描くのが遅い環境では、固まる場面までの時間が延びるので、最後の合図から数える
+        const skipped = list.filter((l) => l[1] === "swap")[1][0];
+        const silence = skipped - (await page.evaluate(() => window.__lastSign));
+        assert.ok(silence > 9500 && silence < 13000, `合図が途切れてから飛ばすまで ${silence}ms`);
         assert.ok((await page.evaluate(() => window.__maxGap)) < 3000, "プレイヤーが固まった");
         await space(page);
         assert.deepEqual(await final(page), { stars: "3 / 6", rows: ["", "stars"] });
@@ -283,7 +291,7 @@ const tests = {
   "固まった直後に管理者がスキップしても、次の作品が動く（file）": async () => {
     const page = await start("file", "hang");
     await has(page, "ready");
-    await sleep(12000); // タイトル・カウントダウンのあと、固まっている
+    await hung(page);
     // 固まった枠にはキーが届かないので、外側のページに直接送る
     await page.evaluate(() => {
       const keys = { code: "KeyS", ctrlKey: true, shiftKey: true };
@@ -304,7 +312,8 @@ const tests = {
   "画面が隠れているあいだは飛ばさない（http）": async () => {
     const page = await start("http", "hang", { hidden: true });
     await has(page, "ready");
-    await sleep(23000);
+    await hung(page);
+    await sleep(13000);
     assert.equal((await log(page)).at(-1)[1], "ready");
     await page.evaluate(() => (window.__hidden = false));
     await has(page, "swap", 2, 15000);

@@ -1,0 +1,72 @@
+# PR の自動チェック。main に入る前に、テスト・lint・書式・ビルドと、文化祭プレイヤーの動きを確かめる
+# （生徒の提出で Actions が作る PR では、GitHub の決まりで動かない。そちらは submission.yml がチェックする）
+name: PR のチェック
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: テスト・lint・書式・ビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npx prettier --check .
+      - run: npm run build
+
+  festival:
+    name: 文化祭プレイヤー（ブラウザ）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:browser
+
+  games:
+    name: 全作品の起動テスト（エンジンを変えたとき）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # PR を main に合わせたコミットと、その1つ前（main）を比べる
+      - id: changed
+        name: 作品の動きに関わる変更があるか
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- packages/engine library package-lock.json scripts/launch-all.mjs scripts/launch-test.mjs; then
+            echo "変更がないので、起動テストはしません"
+          else
+            echo "engine=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.engine
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.changed.outputs.engine
+        run: npm ci
+      - if: steps.changed.outputs.engine
+        run: npm run gg:engine
+      - if: steps.changed.outputs.engine
+        run: npm run test:games
