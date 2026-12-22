@@ -154,7 +154,7 @@ function engineTag(entry, engineVersion) {
 
 /** 古いエンジンのときの記録が混ざっているときに付ける注意 */
 function oldEngineNote(engineVersion, what) {
-  return `※ ［エンジン ○○ のとき］が付いた${what}は、今のエンジン（${engineVersion || "不明"}）より前、API のアップデート前の情報にもとづいている可能性があります。今はできるようになっていたり、やり方が変わっていたりするかもしれません。「# ゲーム制作の説明書（AI向け）」の内容が、いつも最新で正しい情報です。食い違うときは説明書に従ってください。`;
+  return `※ ［エンジン ○○ のとき］が付いた${what}は、今のエンジン（${engineVersion || "不明"}）になる前の記録です。今は、できることややり方が変わっているかもしれません。上の説明書と食い違うときは、説明書に従ってください。`;
 }
 
 /** これまでの流れに、古いエンジンのときの版が入っているか */
@@ -171,7 +171,7 @@ export function timelineText(history, engineVersion) {
     // 版の番号（ver）は AI に見せない。前の版に戻して作り直した版だけ、そう書く
     const back = n.prev !== null && n.prev !== undefined && prevVer !== null && n.prev !== prevVer;
     prevVer = h.ver ?? prevVer;
-    const head = `- ${engineTag(h, engineVersion)}${back ? "（それより前の版に戻して作り直した版）: " : ""}`;
+    const head = `- ${engineTag(h, engineVersion)}${back ? "（ここで、もっと前の版に戻して作り直した）" : ""}`;
     const parts = [];
     if (n.changes.length) parts.push(`変更: ${n.changes.join(" / ")}`);
     if (n.bugfixes?.length) parts.push(`バグ修正: ${n.bugfixes.join(" / ")}`);
@@ -210,7 +210,7 @@ export function buildPrompt(purposeId, ctx) {
   const problems = [];
   // どの状況でも最後は「全文をメモ付きで」。後ろに状況ごとの一言を足す
   const answer = (extra = "") =>
-    `直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。${extra}`;
+    `game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。${extra}`;
   // 説明書のあとに置く区切り（ここから先が今回のお願い）
   const afterGuide = ["", "---", "", "ここまでが説明書です。ここからが今回のお願いです。", ""];
   const out = [];
@@ -224,7 +224,7 @@ export function buildPrompt(purposeId, ctx) {
         "## この作品の情報",
         "",
         `- 作品ID（gameId）: "${ctx.newGameId ?? ""}"（このまま写す）`,
-        ...(ctx.memberId ? [`- 作者（author）: "${ctx.memberId}"`] : []),
+        ...(ctx.memberId ? [`- 作者（author）: "${ctx.memberId}"（このまま写す）`] : []),
         "",
         "## 作りたいゲーム",
         "",
@@ -233,7 +233,7 @@ export function buildPrompt(purposeId, ctx) {
         "## お願い",
         "",
         "上の説明書のルールを守って、このゲームの game.js を作ってください。",
-        "- 1回目なので、title と slug はゲームの内容から決め、メモの「変更点」と「バグ修正」は「なし」にしてください（改善案はあれば書く）。",
+        "- 1回目なので、title と slug はゲームの内容から決め、メモの「変更点」と「バグ修正」は「なし」にしてください（「メッセージ」と「改善案」は、あれば書く）。",
         "- 素材はまだないので、絵文字・図形・内蔵の効果音で作ってください。",
       );
       break;
@@ -244,7 +244,7 @@ export function buildPrompt(purposeId, ctx) {
       const expect = String(v.expect ?? "").trim();
       const snapshot = String(v.snapshot ?? "").trim();
       out.push(
-        "さっきの game.js を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。",
+        "あなたが最後に出した game.js を動かしてみたら、思ったとおりに動きません。原因を考えて直してください。",
         "",
         "## おかしいところ",
         "",
@@ -255,7 +255,7 @@ export function buildPrompt(purposeId, ctx) {
         "## お願い",
         "",
         answer(
-          "直したところはメモの「バグ修正」に書いてください。頼んだところ以外は変えないでください。",
+          "直したところはメモの「バグ修正」に書いてください。上の「おかしいところ」に関係ない部分は変えないでください。",
         ),
       );
       break;
@@ -280,7 +280,7 @@ export function buildPrompt(purposeId, ctx) {
       const hasOld = (ctx.requests ?? []).some((r) => fromOldEngine(r, ctx.engineVersion));
       if (purpose.id === "unstable") {
         out.push(
-          "これまでの会話の内容と食い違うところがあれば、**この文章の内容を正しいもの**として扱ってください。",
+          "これまでの会話と、この文章の内容が食い違うときは、**この文章のほうが正しい**ものとして扱ってください。",
           "",
         );
       }
@@ -289,7 +289,7 @@ export function buildPrompt(purposeId, ctx) {
         guideBody(ctx.guide, { withoutSample: Boolean(ctx.codeParses) }),
         ...afterGuide,
         purpose.id === "unstable"
-          ? "前の会話では話がうまく通じなくなったので、ここまでの内容を整理して渡します。"
+          ? "これまでの会話で話がうまく通じなくなったので、今の状態をまとめ直して渡します。会話に出てきた古いコードは使わず、下の「今の game.js（最新）」をもとにしてください。"
           : "別のチャットで作っていたゲームの続きを、ここから作ります。これまでの流れと今のコードを渡します。",
         "",
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
@@ -330,14 +330,18 @@ export function buildPrompt(purposeId, ctx) {
           "",
           "## お願い",
           "",
-          "上のことをふまえて直してください。" +
-            answer("変えたところはメモの「変更点」に書いてください。"),
+          (purpose.id === "unstable"
+            ? "上の「今の game.js（最新）」をもとに、「困っていること」を直してください。"
+            : "上の「今の game.js（最新）」をもとに、「続きでやりたいこと」を作ってください。") +
+            answer(
+              "おかしかったところを直した分はメモの「バグ修正」に、それ以外に変えた分は「変更点」に書いてください。",
+            ),
         );
       } else {
         out.push(
           "## お願い",
           "",
-          `今はまだコードを出さないでください。内容を読んだら「今のコードから再開します。どう直しますか？」とだけ返事してください。そのあと私が頼んだら、${answer()}`,
+          `今はまだコードを出さないでください。内容を読んだら「今のコードから再開します。どう直しますか？」とだけ返事してください。そのあと私が頼んだら、いちばん新しい game.js（1回目は上の「今の game.js（最新）」）をもとに直し、${answer()}`,
         );
       }
       break;
@@ -374,7 +378,7 @@ export function buildPrompt(purposeId, ctx) {
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       const usage = String(v.usage ?? "").trim();
       out.push(
-        "さっきの game.js に、素材（効果音など）を入れたいです。使える素材の一覧を渡します。",
+        "あなたが最後に出した game.js に、素材（効果音など）を入れたいです。使える素材の一覧を渡します。",
         "",
         ctx.catalogText,
         ...(ctx.assetsText ? ["", ctx.assetsText] : []),
@@ -382,11 +386,11 @@ export function buildPrompt(purposeId, ctx) {
         "## 素材についてやりたいこと",
         "",
         usage ||
-          "このゲームに合う効果音を、上の素材一覧から名前を見て選び、合う場面で鳴らしてください。鳴らしすぎず、操作したときやイベントが起きたときを中心にしてください。",
+          "このゲームに合う効果音を、上の一覧から名前を見て選び、合う場面で鳴らしてください。鳴らしすぎず、操作したときやイベントが起きたときを中心にしてください。",
         "",
         "## お願い",
         "",
-        "素材一覧にない素材IDは使わないでください（番号付きの素材は、一覧にある範囲の番号だけ使えます）。",
+        "上の一覧にない素材IDは使わないでください（番号付きの素材は、一覧にある範囲の番号だけ使えます）。",
         answer("使った素材は、メモの「変更点」に素材名で書いてください。"),
       );
       break;
