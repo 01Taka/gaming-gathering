@@ -273,6 +273,14 @@ try {
   const text = await page.textContent("#prompt-preview");
   assert.match(text, /- se-mine-old: 自分の素材「前の音」/);
   assert.ok(!text.includes("爆発"), "ライブラリの素材への割り当ては AI に伝えない");
+  const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
+  assert.ok(await auto.isChecked());
+  assert.match(text, /## 素材一覧（素材ライブラリ）/);
+  await auto.uncheck();
+  const only = await page.textContent("#prompt-preview");
+  assert.ok(!only.includes("素材ライブラリ") && only.includes("- se-mine-old: "));
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "assets-off.png") });
+  await auto.check();
   console.log("ゲームと送る文章: OK");
 
   // 名前とフォルダの変更は全作品で変わる。フォルダを消しても素材は残る

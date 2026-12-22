@@ -183,6 +183,30 @@ console.log("prompts: ok");
 }
 console.log("prompts (ver): ok");
 
+// 素材に関する依頼: チェックを外すと、取り込んだ素材だけを送る。0個ならコピーできない
+{
+  const own = "## このゲームに取り込んだ素材\n- se-a: A";
+  const make = (auto, assetsText) =>
+    buildPrompt("assets", {
+      ...promptCtx,
+      catalogText: "CATALOG",
+      assetsText,
+      values: { auto },
+    });
+  const on = make("", own);
+  assert.ok(on.text.indexOf("CATALOG") < on.text.indexOf(own) && on.text.includes("CATALOG"));
+  assert.match(on.text, /優先して使ってください/);
+  const none = make("", "");
+  assert.deepEqual(none.problems, []);
+  assert.ok(!none.text.includes("取り込んだ素材"));
+  const off = make("off", own);
+  assert.deepEqual(off.problems, []);
+  assert.ok(off.text.includes(own) && !off.text.includes("CATALOG"));
+  assert.match(off.text, /あるものだけを使ってください/);
+  assert.equal(make("off", "").problems.length, 1);
+}
+console.log("prompts (assets): ok");
+
 // お手本（説明書に入る）とサンプルの作品ID は、制作ページが作る形にそろえる（AI が読める名前の ID をまねしないように）
 {
   const { readdirSync, readFileSync } = await import("node:fs");
