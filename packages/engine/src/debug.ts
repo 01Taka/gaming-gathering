@@ -44,10 +44,20 @@ export function describeArea(a: Area): string {
 
 const SIDE_NAMES = { up: "上", down: "下", left: "左", right: "右" };
 
-/** 物理の状態を人が読める短い文にする（壁でも、壁で止まる物でもなければ空） */
+/** 物理の状態を人が読める短い文にする（物理の項目を書いていなければ空） */
 function describePhysics(o: GGObject): string {
-  if (o.solid) return "壁（solid）";
-  if (!o.blocked) return "";
+  const parts: string[] = [];
+  if (o.solid) parts.push("壁（solid）");
+  else if (o.blocked) parts.push(describeTouching(o));
+  if (o.gravity !== 0) parts.push(`重力 ${o.gravity}`);
+  if (o.bounce !== 0) parts.push(`はね返り ${o.bounce}`);
+  if (o.drag !== 1) parts.push(`drag ${o.drag}`);
+  if (o.spin !== 0) parts.push(`spin ${o.spin}`);
+  if (o.maxSpeed !== Infinity) parts.push(`maxSpeed ${o.maxSpeed}`);
+  return parts.join("・");
+}
+
+function describeTouching(o: GGObject): string {
   const sides = DIRECTIONS.filter((d) => o.contactsOn(d).length > 0).map((d) => SIDE_NAMES[d]);
   return `壁で止まる（blocked）・${sides.length ? `${sides.join("と")}が壁に触れている` : "壁に触れていない"}`;
 }
@@ -55,6 +65,11 @@ function describePhysics(o: GGObject): string {
 /** 書き方のせいで、壁が思ったとおりに働かないときの注意 */
 function physicsNotes(o: GGObject): string[] {
   const notes: string[] = [];
+  if (o.bounce > 0 && !o.solid && !o.blocked) {
+    notes.push(
+      "bounce は、blocked の物が solid の壁に当たったときだけ効きます（この物にはどちらもありません）",
+    );
+  }
   if (!o.solid && !o.blocked) return notes;
   const a = o._area();
   if (a.shape === "none") {

@@ -12,7 +12,7 @@ packages/engine/      共通エンジン（TypeScript）。ビルドすると gg
 apps/studio/          制作ページ（コード欄・ゲーム画面・素材・下書き保存・提出用ZIP）と AIへの説明書（guide.md）
 apps/site/            サイトのトップページとギャラリー
 apps/festival/        文化祭プレイヤー（待機画面・交代画面・最終結果）と、作品を1本ずつ動かす runner.html
-games/samples/        お手本ゲーム4本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ）
+games/samples/        お手本ゲーム5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ）
 games/<年>/<メンバーID>/<作品ID>-<安全な名前>/  提出された作品（game.js）。1人が何本でも出せる
 library/              素材ライブラリ（CC0 の素材と catalog.json）。足し方は library/README.md
 festival/2027.js      文化祭で流すセットと順番
@@ -112,6 +112,7 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 - 入力: `g.input.isDown(名前)` `g.input.pressed(名前)` `g.input.pointer`（名前は up/down/left/right/a/b）
 - 判定: `g.hit`（`hitbox` の形どうし） `g.offscreen` `g.distance` `g.moveToward`
 - 壁: `solid` `blocked` を書いた物どうしはエンジンが止める。`obj.touching` `obj.contacts` `obj.contactsOn` `g.touching`
+- 動き: `gravity` `bounce` `drag` `spin` `maxSpeed`（物ごとに書く）
 - 時間: `g.time` `g.timeLeft` `g.wait` `g.every`
 - 音・演出: `g.sound.play` `g.music.play/stop` `g.shake` `g.flash` `g.setBackground`
 - 終了: `g.end({ cleared, stars })`
