@@ -108,6 +108,17 @@
             <span class="spacer"></span>
             <button type="button" id="clear-form">フォームをすべてクリア</button>
           </div>
+          <!-- 割り当てを手で変えたあと、まだ AI に伝えていないとき -->
+          <div class="asset-notice" id="asset-notice" hidden>
+            <span>素材の割り当てを変えたことが、まだAIに伝わっていません。</span>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                このままAIに頼むと、AIは古い割り当てでコードを作るので、貼り付けられません。先にこの文章をAIに送ってください。
+              </div>
+            </details>
+            <button type="button" id="asset-notice-copy">AIに伝える文章をコピー</button>
+          </div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
             <details class="ai-menu" id="open-ai">
@@ -156,14 +167,14 @@
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  追加した素材は、このブラウザのどの作品からも使えます。使いたい作品で「この作品に取り込む」を押して、どの素材に割り当てるかを選びます。<br /><b
-                    >ライブラリの素材に割り当てる</b
+                  追加した素材には、<code>se-mine-k7q2xm</code>
+                  のような素材IDが付き、このブラウザのどの作品でも同じIDで使えます。<br /><b
+                    >使い方</b
                   >:
-                  その素材の代わりに、自分の素材が出ます。AIには元の素材として伝わり、提出した作品では元の素材に戻ります。<br /><b
-                    >新しいIDを作る</b
+                  「この作品に取り込む」を押し、開発エディタの「素材に関する依頼」でAIに頼むと、AIがコードにIDを書きます。もう使っている素材と入れ替えるときは「置きかえを頼む」を使います。<br /><b
+                    >代わりの素材</b
                   >:
-                  <code>se-mine-1</code>
-                  などの専用の素材IDになり、AIには付けた名前で伝わります。提出した作品では、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
+                  提出した作品に、オリジナル素材のファイルは入りません。提出した作品では「代わりの素材」になります。決めていなければ、音は鳴らず、画像は透明になります。<br />ファイルはこのブラウザの中だけに残ります。画像:
                   png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
                 </div>
               </details>
@@ -589,22 +600,37 @@
     </dialog>
 
     <!-- オリジナル素材を、どの素材ID に割り当てるか -->
+    <dialog id="replace-dialog">
+      <h2 id="replace-title"></h2>
+      <label class="field">
+        置きかえる素材（この作品で使っているもの）
+        <select id="replace-from"></select>
+      </label>
+      <label class="field">
+        置きかえる場面（なくてもかまいません。空なら全部）
+        <textarea id="replace-where" rows="2" placeholder="例: ボスをたおしたときだけ"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" class="primary" id="replace-copy">📋 AIに送る文章をコピー</button>
+        <button type="button" id="replace-cancel">やめる</button>
+      </div>
+    </dialog>
+
     <dialog id="assign-dialog">
       <div class="assign-head">
         <h2 id="assign-title"></h2>
         <span class="asset" id="assign-preview"></span>
       </div>
-      <div class="genre-tabs" id="assign-tabs" role="tablist" aria-label="素材ID"></div>
-      <details class="lib-group" id="assign-new"></details>
+      <div class="genre-tabs" id="assign-tabs" role="tablist" aria-label="代わりの素材"></div>
       <input
         type="search"
         id="assign-search"
         placeholder="名前やタグでさがす"
-        aria-label="割り当てる素材をさがす"
+        aria-label="代わりの素材をさがす"
       />
       <div class="lib-groups" id="assign-list"></div>
       <div class="row">
-        <button type="button" class="danger" id="assign-remove">この作品から外す</button>
+        <button type="button" class="danger" id="assign-remove">代わりを使わない</button>
         <button type="button" id="assign-cancel">やめる</button>
       </div>
     </dialog>

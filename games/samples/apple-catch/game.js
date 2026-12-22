@@ -15,9 +15,11 @@ GG.defineGame({
     howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
   },
 
+  assetVer: 1,
   controls: "move",
   timeLimit: 30,
   background: "#87ceeb",
+  standIns: {},
 
   setup(g) {
     this.basket = g.add.emoji({

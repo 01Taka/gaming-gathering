@@ -374,3 +374,10 @@
   - サムネイルの見本の制限時間は、メモの文章の中の `timeLimit` を拾わない。
   - 「新しく作る」の依頼文: `#GG-SETUP` は「はじめて game.js を出すとき」に書く。先に「できない」と答えたときに、省かれないように。
 - テスト: `tests/rules.test.mjs`、`tests/studio.browser.mjs`。
+
+### #80 オリジナル素材の ID をコードに直接書き、代わりの素材を standIns に書く
+
+- **依頼**（taka01）: オリジナル素材が素材ID を暗黙に上書きするのをやめ、対応をコードに書いて AI も操作できるようにする。ID は登録したときに決めて共通で使う。手で変えたことが AI に伝わっていないコードは、専用のバージョンで見分けて止める。
+- **変えたこと**: `standIns` と `assetVer` をコードに足した。「どの素材ID に割り当てるか」の画面は、代わりの素材を選ぶ画面になった。置きかえを頼む文章と、割り当てを AI に伝える文章を足した。鳴らせない BGM を頼んでも、今の曲を止めない。エンジン 0.8.0。使い方と決まりは [own-assets.md](./own-assets.md)。
+- **互換なし**: 前の割り当てと `se-mine-1` のような ID は引き継がない。ファイル・名前・フォルダは残る。
+- テスト: `tests/own-assets.test.mjs`、`tests/library.test.mjs`、`tests/backup.test.mjs`、`tests/studio.browser.mjs`。

@@ -1,7 +1,8 @@
 // 開発エディタ（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
-import { controlsText, hideMeta, titleColors } from "./rules.js";
+import { BUILTIN_SE } from "./library.js";
+import { assetFieldsText, controlsText, hideMeta, titleColors } from "./rules.js";
 
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
@@ -189,6 +190,86 @@ export function timelineText(history, engineVersion) {
   return lines.slice(-30).join("\n");
 }
 
+/** オリジナル素材の書き方と、今の割り当て（assetVer と standIns） */
+function assetRules(assets = { ver: 1, standIns: {} }) {
+  return [
+    "## 自分の素材（オリジナル素材）の決まり",
+    "",
+    "今の割り当ては次のとおりです。game.js の `gameId` の下に、この2つの項目を書いてください。",
+    "",
+    "```js",
+    assetFieldsText(assets).trimEnd(),
+    "```",
+    "",
+    "- 「自分の素材」は、`se-mine-〇〇` のような素材ID を、コードにそのまま書いて使う。",
+    "- 自分の素材のファイルは、提出した作品には入らない。`standIns` に「自分の素材の ID: 代わりに使う素材ID」を書いておくと、提出した作品ではそれが使われる。",
+    `- コードで使う自分の素材には、できるだけ全部に、仮のものでよいので似た素材を代わりに割り当てる。効果音には、内蔵の音（${Object.keys(BUILTIN_SE).join("・")}）も使える。同じ種類で使える素材がなければ書かない（音は鳴らず、画像は透明になる）。`,
+    "- 上の `standIns` にもう書いてあるものは、私が頼んだとき以外は変えない。",
+    "- `assetVer` は、上の数字をそのまま写す（自分で増やしたり変えたりしない）。",
+    "- 画像を使うときは `w` と `h` を必ず書く（代わりの素材と大きさが違っても、同じ大きさで出るように）。",
+  ];
+}
+
+/**
+ * 割り当てを画面で変えたことを AI に伝える文章。
+ * blocked: 貼り付けを止めたあと（AI が最後に出したコードを、今の割り当てで出し直してもらう）
+ * @param {{ ver: number, standIns: Record<string, string> }} assets
+ */
+export function buildAssetSyncPrompt(assets, { assetsText = "", blocked = false } = {}) {
+  return (
+    [
+      blocked
+        ? "あなたが最後に出した game.js は、素材の割り当てが古いままでした。制作ページで割り当てを変えたので、今の割り当てに直して、もう一度出してください。"
+        : "制作ページで、素材の割り当てを変えました。次に game.js を出すときから、今の割り当てを使ってください。",
+      "",
+      ...(assetsText ? [assetsText, ""] : []),
+      ...assetRules(assets),
+      "",
+      "## お願い",
+      "",
+      blocked
+        ? "あなたが最後に出した game.js の `assetVer` と `standIns` を、上の内容にそのまま置きかえてください（項目がなければ足す）。ほかの部分とメモ（#GG-NOTES）は、最後に出したときのまま変えないでください。game.js の全文を、メモ付きで1つのコードブロックで出力してください。"
+        : "今はまだコードを出さないでください。「わかりました」とだけ返事をしてください。",
+    ].join("\n") + "\n"
+  );
+}
+
+/**
+ * 使っている素材を、オリジナル素材に置きかえてもらう文章
+ * @param {{ from: { id: string, name: string }, to: { id: string, name: string }, where: string,
+ *   assets: { ver: number, standIns: Record<string, string> } }} ctx
+ */
+export function buildReplacePrompt({ from, to, where, assets }) {
+  const { standIns } = assets;
+  const fromOwn = from.id.includes("-mine-");
+  const keep = fromOwn ? standIns[from.id] : from.id;
+  const part = String(where ?? "").trim();
+  return (
+    [
+      "あなたが最後に出した game.js で使っている素材を、別の素材に置きかえてください。",
+      "",
+      `- 置きかえる前: "${from.id}"（${from.name}）`,
+      `- 置きかえたあと: "${to.id}"（自分の素材「${to.name}」）`,
+      `- 置きかえる場面: ${part || "使っているところ全部"}`,
+      "",
+      ...assetRules(assets),
+      "",
+      "## お願い",
+      "",
+      `- コードの中の "${from.id}" を "${to.id}" に書きかえる${part ? "（上の「置きかえる場面」だけ。ほかの場面はそのまま）" : ""}。`,
+      standIns[to.id]
+        ? `- \`standIns\` の "${to.id}" は、今の "${standIns[to.id]}" のまま変えない。`
+        : keep
+          ? `- \`standIns\` に \`"${to.id}": "${keep}"\` を足す。`
+          : `- \`standIns\` に "${to.id}" の代わりの素材を足す（使える似た素材があるとき）。`,
+      ...(fromOwn && !part ? [`- \`standIns\` に "${from.id}" があれば消す。`] : []),
+      "- ほかの部分は変えない。",
+      "",
+      "game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。",
+    ].join("\n") + "\n"
+  );
+}
+
 /**
  * 送る文章を組み立てる
  * @param {string} purposeId
@@ -197,6 +278,7 @@ export function timelineText(history, engineVersion) {
  *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
+ *   assets?: { ver: number, standIns: Record<string, string> }, // 今の素材の割り当て（素材に関する依頼で使う）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
@@ -407,6 +489,8 @@ export function buildPrompt(purposeId, ctx) {
         "",
         ...(auto ? [ctx.catalogText, ""] : []),
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
+        ...assetRules(ctx.assets),
+        "",
         "## 素材についてやりたいこと",
         "",
         usage ||

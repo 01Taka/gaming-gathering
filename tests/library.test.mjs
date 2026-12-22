@@ -5,15 +5,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  builtinSeIn,
   cellRect,
   compactAssetLines,
   detectGrid,
   GENRES,
   gridSize,
   libraryIdsIn,
-  nextOwnSlot,
-  OWN_SLOT_RE,
-  ownSlotsIn,
+  OWN_ID_RE,
+  ownIdsIn,
   unknownLibraryIdsIn,
   validateCatalog,
 } from "../apps/studio/library.js";
@@ -102,25 +102,23 @@ const cat = { assets: [good, { ...good, id: "icon-heart" }] };
 assert.deepEqual(libraryIdsIn(code, cat), ["icon-heart", "se-coin"]);
 assert.deepEqual(unknownLibraryIdsIn(code, cat), ["se-unknown"]);
 
-// 自分の素材の枠（se-mine-1 など）は、ライブラリになくても警告しない。カタログには使えない
+// オリジナル素材の IDは、ライブラリになくても警告しない。カタログには使えない
 assert.deepEqual(
   unknownLibraryIdsIn(`g.sound.play("se-mine-2"); g.add.image({ name: "icon-mine-1" })`, cat),
   [],
 );
 assert.ok(ok([{ ...good, id: "se-mine-1" }]).some((e) => /オリジナル素材の ID/.test(e)));
-assert.equal(nextOwnSlot("se", []), "se-mine-1");
-assert.equal(
-  nextOwnSlot("se", ["se-mine-1", "se-mine-3", "icon-mine-7", "se-coin", ""]),
-  "se-mine-4",
-);
-// 自分で付けた ID（se-mine-jump）は番号に数えない
-assert.equal(nextOwnSlot("se", ["se-mine-jump", "se-mine-2"]), "se-mine-3");
-assert.ok(OWN_SLOT_RE.test("icon-mine-player-2") && !OWN_SLOT_RE.test("icon-mine--x"));
+assert.ok(OWN_ID_RE.test("icon-mine-player-2") && !OWN_ID_RE.test("icon-mine--x"));
 assert.deepEqual(
-  ownSlotsIn(`g.sound.play("se-mine-jump"); const a = ["bg-mine-1", "se-coin", 'se-mine-jump'];`),
+  ownIdsIn(`g.sound.play("se-mine-jump"); const a = ["bg-mine-1", "se-coin", 'se-mine-jump'];`),
   ["bg-mine-1", "se-mine-jump"],
 );
 assert.deepEqual(unknownLibraryIdsIn(`g.sound.play("se-mine-jump")`, cat), []);
+
+// 内蔵の効果音は、sound.play に直接書いてあるものだけ
+assert.deepEqual(builtinSeIn(`g.sound.play("coin", 1); g.sound.play("se-x"); const a = "jump";`), [
+  "coin",
+]);
 
 // builtin はなくなった
 assert.ok(ok([{ ...good, builtin: true }]).some((e) => /builtin/.test(e)));

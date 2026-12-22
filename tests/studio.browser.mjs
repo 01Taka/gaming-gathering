@@ -1,11 +1,12 @@
 // 制作ページを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
-//   ・素材を作品ごとに持っていた前の版のデータが、全作品で共有の形に移る
+//   ・前の形の ID のオリジナル素材に、コードに書ける ID が付く
 //   ・終わらないくり返しを止めて、行番号を出す
 //   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・送ったフォームを、貼り付けて実行したときに空にする
 //   ・サムネイル（名前・説明・色）を、手と専用の貼り付け欄で変える
-//   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
+//   ・オリジナル素材: 追加 → 取り込む → AI のコード → 代わりの素材を手で変える → 古いコードを止める → 置きかえ → ZIP → 削除
+//   ・ファイルがないオリジナル素材は、代わりの素材になる（エンジン）
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -46,14 +47,15 @@ const [first, second, third] = catalog.assets.filter((a) => a.genre === "se");
 const audio = (a) => readFileSync(join(root, "library", a.file));
 const game = (title, id, body) =>
   `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, timeLimit: 30, setup(g) { ${body} } });`;
-const oldAsset = (n, label, fallback, body = "AAAA") => ({
-  name: `sound00${n}`,
+const oldAsset = (id, label, body) => ({
+  id,
   label,
   ext: "ogg",
   size: 3,
   dataUrl: `data:audio/ogg;base64,${body}`,
   genre: "se",
-  fallback,
+  folder: "",
+  addedAt: 1,
 });
 const seed = {
   projects: [
@@ -61,10 +63,9 @@ const seed = {
       key: "p1",
       updatedAt: 2,
       gameId: "k7q2xm4p",
-      code: game("作品いち", "k7q2xm4p", `this.s = ["${first.id}", "se-mine-1", "se-mine-7"];`),
+      code: game("作品いち", "k7q2xm4p", `g.sound.play("coin"); this.s = "${first.id}";`),
       library: [first.id],
-      assetSeq: { sound: 2 },
-      assets: [oldAsset(1, "前の音", first.id), oldAsset(2, "前の枠", "se-mine-1", "BBBB")],
+      own: { [first.id]: "oaaa" },
     },
     {
       key: "p2",
@@ -72,9 +73,9 @@ const seed = {
       gameId: "m3q2xm4p",
       code: game("作品に", "m3q2xm4p", ""),
       library: [],
-      assets: [oldAsset(1, "同じ音", "se-mine-1")],
     },
   ],
+  own: [oldAsset("oaaa", "前の音", "AAAA"), oldAsset("obbb", "前の枠", "BBBB")],
   settings: {
     "setting:memberId": "2026-maple-otter",
     "setting:studentId": "A26123",
@@ -128,42 +129,31 @@ const until = async (check, what) => {
   }
   assert.fail(`時間切れ: ${what}`);
 };
-const ownOf = async (key) => {
-  const { projects, own } = await stored();
-  const label = new Map(own.map((a) => [a.id, a.label]));
-  const p = projects.find((o) => o.key === key);
-  return Object.fromEntries(Object.entries(p.own).map(([slot, id]) => [slot, label.get(id)]));
-};
-const expectOwn = async (key, expected) => {
-  let now;
-  await until(async () => {
-    now = await ownOf(key);
-    return (
-      JSON.stringify(Object.entries(now).sort()) === JSON.stringify(Object.entries(expected).sort())
-    );
-  }, `${key} の割り当て`).catch(() => assert.deepEqual(now, expected));
-};
+const work = async (key) => (await stored()).projects.find((p) => p.key === key);
+const idOf = async (label) => (await stored()).own.find((a) => a.label === label)?.id;
 const row = (label) =>
   page.locator('#own-list details[data-group="all"] li').filter({ hasText: label });
 const assignRow = (id) => page.locator(`#assign-list li[data-id="${id}"]`);
 const tabText = (key) => page.locator(`[data-assign-tab="${key}"]`);
 
 try {
-  // 前の版（version 4）のデータを入れてから開く
+  // 前の形のデータを入れてから開く
   await page.goto(`${base}/config.js`);
-  await page.evaluate(async ({ projects, settings }) => {
+  await page.evaluate(async ({ projects, own, settings }) => {
     await new Promise((ok, ng) => {
-      const r = indexedDB.open("gg-studio", 4);
+      const r = indexedDB.open("gg-studio", 5);
       r.onupgradeneeded = () => {
         r.result.createObjectStore("drafts");
         r.result.createObjectStore("history", { keyPath: "seq", autoIncrement: true });
         r.result.createObjectStore("projects", { keyPath: "key" });
         r.result.createObjectStore("outbox", { keyPath: "fp" });
+        r.result.createObjectStore("ownAssets", { keyPath: "id" });
       };
       r.onerror = () => ng(r.error);
       r.onsuccess = () => {
-        const tx = r.result.transaction(["projects", "drafts"], "readwrite");
+        const tx = r.result.transaction(["projects", "drafts", "ownAssets"], "readwrite");
         for (const p of projects) tx.objectStore("projects").put(p);
+        for (const a of own) tx.objectStore("ownAssets").put(a);
         for (const [k, v] of Object.entries(settings)) tx.objectStore("drafts").put(v, k);
         tx.oncomplete = () => {
           r.result.close();
@@ -177,14 +167,43 @@ try {
   await page.click('[data-libmode="own"]');
   await page.click('[data-genre="se"]');
 
-  // 引っ越し: 同じファイルは1つになり、割り当ては前と同じ
-  await expectOwn("p1", { [first.id]: "前の音", "se-mine-1": "前の枠" });
-  await expectOwn("p2", { "se-mine-1": "前の音" });
-  assert.equal((await stored()).own.length, 2);
-  assert.ok((await stored()).projects.every((p) => !p.assets));
-  console.log("引っ越し: OK");
+  const pasteCode = async (code) => {
+    await page.click("#paste-run");
+    await page.locator("#paste-box").waitFor();
+    await page.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text", text);
+      document
+        .getElementById("paste-box")
+        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+    }, code);
+  };
+  const copied = async (selector) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.click(selector);
+    let text = "";
+    await until(async () => {
+      text = await page.evaluate(() => navigator.clipboard.readText());
+      return Boolean(text);
+    }, "コピー");
+    await context.clearPermissions();
+    return text;
+  };
+  const codeNow = () => page.inputValue("#code");
+  const codeIs = (text) => until(async () => (await codeNow()).includes(text), `コードに ${text}`);
+  const openLibrary = () => page.click('[data-tab="library"]');
+  const openPurpose = async (id) => {
+    await page.click('[data-tab="prompt"]');
+    await page.click(`[data-purpose="${id}"]`);
+  };
 
-  // 追加しただけでは取り込まれない。フォルダと「すべて」の両方に出る
+  // 前の形の ID は、コードに書ける ID になる
+  await until(async () => (await idOf("前の音")) === "se-mine-oaaa", "ID を付け直す");
+  assert.equal(await idOf("前の枠"), "se-mine-obbb");
+  assert.equal((await stored()).own.length, 2);
+  console.log("前の形の ID: OK");
+
+  // 追加しただけでは取り込まれない。ID はここで決まる。フォルダと「すべて」の両方に出る
   await page.click("#own-add");
   await page.setInputFiles("#own-files", [
     { name: "ジャンプ.ogg", mimeType: "audio/ogg", buffer: audio(first) },
@@ -194,139 +213,181 @@ try {
   await page.click("#own-dialog-ok");
   await row("爆発").waitFor();
   assert.equal(await page.locator('[data-group="folder:敵の音"] li').count(), 2);
-  assert.equal(Object.keys(await ownOf("p1")).length, 2);
-  if (process.env.SHOTS) {
-    mkdirSync(process.env.SHOTS, { recursive: true });
-    await page.screenshot({ path: join(process.env.SHOTS, "own.png") });
-  }
+  const jump = await idOf("ジャンプ");
+  const boom = await idOf("爆発");
+  assert.match(jump, /^se-mine-[a-z2-9]{6}$/);
+  assert.notEqual(jump, boom);
+  assert.ok((await row("ジャンプ").innerText()).includes(jump));
+  assert.equal(await row("ジャンプ").getByText("代わりの素材を選ぶ").count(), 0);
 
-  // 使用中のタブ: 取り込んだ素材と、コードにあるオリジナル素材の ID（割り当てなしも）
+  // 取り込むと、「素材に関する依頼」に名前と ID、今の割り当てが入る
   await row("ジャンプ").getByText("この作品に取り込む").click();
-  assert.equal(await tabText("unused").getAttribute("aria-selected"), "true");
-  assert.ok(!(await page.isVisible(".new-slot")), "「新しいID」は閉じている");
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "assign.png") });
-  assert.match(await tabText("used").innerText(), /使用中（3）/);
-  await tabText("used").click();
-  assert.match(await assignRow(first.id).innerText(), /いまは「前の音」が割り当て中/);
-  assert.match(await assignRow("se-mine-7").innerText(), /割り当てなし/);
-  await assignRow("se-mine-7").getByText("これにする").click();
-  await expectOwn("p1", { [first.id]: "前の音", "se-mine-1": "前の枠", "se-mine-7": "ジャンプ" });
+  await until(async () => Object.values((await work("p1")).own).includes(jump), "取り込み");
+  assert.match(await row("ジャンプ").innerText(), /提出すると: 鳴らない/);
+  await openPurpose("assets");
+  const ask1 = await page.textContent("#prompt-preview");
+  assert.ok(ask1.includes(`- ${jump}: 自分の素材「ジャンプ」`));
+  assert.ok(!ask1.includes("爆発」"), "取り込んでいない素材は伝えない");
+  assert.match(ask1, /assetVer: 1,\n {2}standIns: \{\},/);
+  const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
+  assert.match(ask1, /## 素材一覧（素材ライブラリ）/);
+  await auto.uncheck();
+  const only = await page.textContent("#prompt-preview");
+  assert.ok(!only.includes("## 素材一覧（素材ライブラリ）") && only.includes(`- ${jump}: `));
+  await auto.check();
 
-  // ぶつかったとき: もとの素材を別の空いている ID に変える（空いている ID だけ選べる）
-  await row("爆発").getByText("この作品に取り込む").click();
-  await tabText("used").click();
-  await assignRow(first.id).getByText("これにする").click();
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "conflict.png") });
-  await page.locator("#choice-buttons").getByText("別のID に変える").click();
-  await page.locator("#assign-title").getByText("前の音").waitFor();
-  assert.match(await tabText("used").innerText(), /使用中（0）/);
-  await page.click("#assign-new summary");
-  assert.equal(await page.getAttribute(".new-slot input", "placeholder"), "8");
-  await page.fill(".new-slot input", "1");
-  assert.ok(await page.isDisabled(".new-slot button"), "使っている ID は選べない");
-  await page.fill(".new-slot input", "old");
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "new.png") });
-  await page.click(".new-slot button");
-  await expectOwn("p1", {
-    [first.id]: "爆発",
-    "se-mine-1": "前の枠",
-    "se-mine-7": "ジャンプ",
-    "se-mine-old": "前の音",
-  });
-
-  // 未使用のライブラリ素材に変える。もとの素材は外す（はじめの選択肢）
-  await row("爆発").getByText("取り込み済み（変える）").click();
-  await page.fill("#assign-search", third.id);
-  await assignRow(third.id).getByText("これにする").click();
-  await row("前の枠").getByText("取り込み済み（変える）").click();
-  await tabText("used").click();
-  await assignRow("se-mine-7").getByText("これにする").click();
-  await page.locator("#choice-buttons button").first().click();
-  await expectOwn("p1", { [third.id]: "爆発", "se-mine-7": "前の枠", "se-mine-old": "前の音" });
-  assert.ok((await stored()).projects.find((p) => p.key === "p1").library.includes(third.id));
-  await page.getByText("se-mine-1 の割り当てがなくなりました").first().waitFor();
-
-  // やめる・Esc では何も変わらない。外すこともできる
-  await row("ジャンプ").getByText("この作品に取り込む").click();
-  await page.keyboard.press("Escape");
-  await row("前の枠").getByText("取り込み済み（変える）").click();
-  await page.click("#assign-remove");
-  await expectOwn("p1", { [third.id]: "爆発", "se-mine-old": "前の音" });
-  console.log("割り当て: OK");
-
-  // ゲームに渡る素材（割り当てたファイルに差し替わる）と、AI に送る文章（付けた名前で伝わる）
-  await page.click("#run");
+  // AI のコード: ID を直接書き、代わりの素材も書いてある
+  const aiGame = (n, head) =>
+    `GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n${head}  timeLimit: 30,\n  setup(g) {\n    this.n = ${n};\n    g.sound.play("${jump}");\n    g.sound.play("coin");\n  },\n});`;
+  const heads = (ver, to) => `  assetVer: ${ver},\n  standIns: { "${jump}": "${to}" },\n`;
+  await pasteCode(aiGame(1, heads(1, second.id)));
+  await codeIs("this.n = 1");
   let sent;
   await until(async () => {
     const play = page.frames().find((f) => f !== page.mainFrame());
     sent = await play?.evaluate(() => window.testAssets).catch(() => null);
-    return sent && sent["se-mine-old"];
+    return sent?.[jump];
   }, "ゲームへの受け渡し");
-  const own = (await stored()).own;
-  const fileOf = (label) => own.find((a) => a.label === label).dataUrl;
-  assert.equal(sent["se-mine-old"], fileOf("前の音"));
-  assert.equal(sent[third.id], fileOf("爆発"));
-  assert.ok(sent[first.id] && sent[first.id] !== fileOf("前の音"), "外したら元の音に戻る");
-  await page.click('[data-tab="prompt"]');
-  const usable = await page.textContent("#usable-list");
-  assert.match(usable, /オリジナル素材「爆発」で表示中/);
-  assert.match(usable, /se-mine-7（割り当てなし）/);
-  await page.locator("#purpose-list button", { hasText: "素材に関する依頼" }).click();
-  const text = await page.textContent("#prompt-preview");
-  assert.match(text, /- se-mine-old: 自分の素材「前の音」/);
-  assert.ok(!text.includes("爆発"), "ライブラリの素材への割り当ては AI に伝えない");
-  const auto = page.getByLabel("足りない素材は、AIがライブラリから選ぶ");
-  assert.ok(await auto.isChecked());
-  assert.match(text, /## 素材一覧（素材ライブラリ）/);
-  await auto.uncheck();
-  const only = await page.textContent("#prompt-preview");
-  assert.ok(!only.includes("素材ライブラリ") && only.includes("- se-mine-old: "));
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "assets-off.png") });
-  await auto.check();
-  console.log("ゲームと送る文章: OK");
+  const fileOf = async (label) => (await stored()).own.find((a) => a.label === label).dataUrl;
+  assert.equal(sent[jump], await fileOf("ジャンプ"));
+  assert.ok(sent[second.id], "代わりの素材も渡る");
+  assert.ok(!sent[boom]);
+  console.log("取り込みと AI のコード: OK");
 
-  // 名前とフォルダの変更は全作品で変わる。フォルダを消しても素材は残る
-  await page.click('[data-tab="library"]');
-  await row("前の音")
+  // 代わりの素材を手で変える: コードに入り、番号が上がる。ver は上がらない
+  await openLibrary();
+  assert.ok(await row("ジャンプ").getByRole("button", { name: "使用中" }).isDisabled());
+  assert.ok((await row("ジャンプ").innerText()).includes(`提出すると: 「${second.name}」になる`));
+  const verNow = /ver: (\d+)/.exec(await codeNow())[1];
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.keyboard.press("Escape");
+  assert.ok((await codeNow()).includes("assetVer: 1,"), "やめると何も変わらない");
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.fill("#assign-search", third.id);
+  if (process.env.SHOTS) {
+    mkdirSync(process.env.SHOTS, { recursive: true });
+    await page.screenshot({ path: join(process.env.SHOTS, "stand-in.png") });
+  }
+  await assignRow(third.id).getByText("これにする").click();
+  await codeIs(`"${jump}": "${third.id}"`);
+  assert.ok((await codeNow()).includes("assetVer: 2,"));
+  assert.equal(/ver: (\d+)/.exec(await codeNow())[1], verNow);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "own.png") });
+
+  // まだ伝わっていないお知らせ: 割り当てが入らない依頼のときだけ出る
+  await openPurpose("bug");
+  assert.ok(await page.isVisible("#asset-notice"));
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "notice.png") });
+  await openPurpose("assets");
+  assert.ok(await page.isHidden("#asset-notice"));
+
+  // 番号が古い・新しい・書いていないコードは、全体を入れずに止める
+  const locked = await codeNow();
+  for (const head of [heads(1, second.id), heads(3, second.id), ""]) {
+    await pasteCode(aiGame(2, head));
+    await page.locator("#choice-message").getByText("AI に伝わっていません").waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "blocked.png") });
+    if (head) await page.locator("#choice-buttons button").last().click();
+    assert.equal(await codeNow(), locked);
+  }
+  const sync = await copied("#choice-buttons button.primary");
+  assert.match(sync, /assetVer: 2,/);
+  assert.ok(sync.includes(`"${jump}": "${third.id}"`) && /もう一度出してください/.test(sync));
+  await openPurpose("bug");
+  assert.ok(await page.isHidden("#asset-notice"), "文章をコピーしたら消える");
+  // 直ったコードは入る。同じ番号なら、AI が変えた割り当てを使う
+  await pasteCode(aiGame(3, heads(2, "coin")));
+  await codeIs("this.n = 3");
+  assert.ok((await codeNow()).includes(`"${jump}": "coin"`));
+  assert.ok((await codeNow()).includes("assetVer: 2,"));
+
+  // 先に伝える文章もある。内蔵の音も選べて、代わりをなくすこともできる
+  await openLibrary();
+  assert.match(await row("ジャンプ").innerText(), /「コイン」（内蔵の音）になる/);
+  await row("ジャンプ").getByText("代わりの素材を選ぶ").click();
+  await page.click("#assign-remove");
+  await codeIs("standIns: {},");
+  await openPurpose("bug");
+  assert.match(await copied("#asset-notice-copy"), /「わかりました」とだけ/);
+  assert.ok(await page.isHidden("#asset-notice"));
+  await page.click('[data-tab="submit"]');
+  assert.match(await page.innerText("#checks"), /「ジャンプ」は、代わりの素材がない/);
+
+  // 前の版に戻す依頼では、割り当ては前の版、番号は今のものになる
+  await openPurpose("revert");
+  const oldest = await page.locator("#pf-revert-ver option").last().getAttribute("value");
+  const picks = await page.locator("#pf-revert-ver option").allInnerTexts();
+  assert.ok(picks.length >= 3, picks.join("\n"));
+  await page.selectOption("#pf-revert-ver", oldest);
+  assert.match(await page.textContent("#prompt-preview"), /assetVer: 3,/);
+  console.log("代わりの素材と番号: OK");
+
+  // 置きかえを頼む: 使っている素材（内蔵の音も）から選ぶ
+  await openLibrary();
+  await row("爆発").getByText("この作品に取り込む").click();
+  await row("爆発").getByText("置きかえを頼む").click();
+  assert.deepEqual(await page.locator("#replace-from option").allInnerTexts(), [
+    "「コイン」（内蔵の音）",
+    "「ジャンプ」",
+  ]);
+  await page.fill("#replace-where", "ゴールしたとき");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "replace.png") });
+  const swap = await copied("#replace-copy");
+  assert.ok(swap.includes(`置きかえたあと: "${boom}"（自分の素材「爆発」）`));
+  assert.ok(swap.includes(`"${boom}": "coin"`) && swap.includes("ゴールしたとき"));
+  await page.locator("#replace-dialog").waitFor({ state: "hidden" });
+  await pasteCode(
+    aiGame(4, `  assetVer: 3,\n  standIns: { "${jump}": "${third.id}" },\n`).replace(
+      '"coin"',
+      `"${boom}"`,
+    ),
+  );
+  await codeIs("this.n = 4");
+  console.log("置きかえ: OK");
+
+  // 名前の変更は全作品で変わる。フォルダを消しても素材は残る
+  await openLibrary();
+  await row("ジャンプ")
     .getByRole("button", { name: /名前やフォルダ/ })
     .click();
   await page.locator(".asset-opts input").first().fill("新しい名前");
   await page.locator(".asset-opts input").first().press("Enter");
-  await expectOwn("p2", { "se-mine-1": "新しい名前" });
+  await until(async () => (await idOf("新しい名前")) === jump, "名前を変えても ID は同じ");
   await page.locator('[data-group="folder:敵の音"]').getByText("このフォルダを削除").click();
   await until(async () => (await stored()).own.every((a) => !a.folder), "フォルダの削除");
-  assert.equal((await stored()).own.length, 4);
 
-  // ZIP で保存して読み込む: 取り込んだ素材だけが入り、もうある素材は増えない
-  // （今開いている作品を書き出す）
-  await page.click('[data-tab="projects"]');
-  await page
-    .locator("#project-list li", { hasText: "作品いち" })
-    .getByRole("button", { name: /^(開く|編集中)$/ })
-    .click();
+  // ZIP で保存して読み込む: 使っている素材だけが入り、もうある素材は増えない
   await page.click('[data-tab="submit"]');
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "submit.png") });
   const waiting = page.waitForEvent("download");
   await page.click("#export-work");
   const zip = join(tmpdir(), `gg-studio-test-${process.pid}.zip`);
   await (await waiting).saveAs(zip);
+  assert.deepEqual(
+    (await readZip(readFileSync(zip)))
+      .map((f) => f.name)
+      .filter((n) => /^assets/.test(n))
+      .sort(),
+    [`assets/${jump}.ogg`, `assets/${boom}.ogg`].sort(),
+  );
   await page.setInputFiles("#import-zip", zip);
   await until(async () => (await stored()).projects.length === 3, "ZIP の読み込み");
   const imported = (await stored()).projects.find((p) => !["p1", "p2"].includes(p.key));
-  assert.deepEqual(await ownOf(imported.key), { [third.id]: "爆発", "se-mine-old": "新しい名前" });
+  assert.deepEqual([...imported.own].sort(), [jump, boom].sort());
   assert.equal((await stored()).own.length, 4);
 
-  // 削除: 使っている作品の名前を出し、どの作品からも外れる
-  await page.click('[data-tab="library"]');
+  // 削除: 使っている作品の名前を出す。コードはそのままで、代わりの素材が鳴る
+  await openLibrary();
   dialogs.length = 0;
   const target = row("新しい名前");
   if (!(await target.locator(".asset-opts").count()))
     await target.getByRole("button", { name: /名前やフォルダ/ }).click();
   await target.getByText("削除", { exact: false }).last().click();
-  await expectOwn("p2", {});
-  await expectOwn("p1", { [third.id]: "爆発" });
-  await expectOwn(imported.key, { [third.id]: "爆発" });
-  assert.match(dialogs[0], /作品いち[^]*作品に/);
+  await until(async () => (await stored()).own.length === 3, "削除");
+  assert.match(dialogs[0], /作品いち/);
+  assert.ok(!dialogs[0].includes("作品に"), "使っていない作品は出さない");
+  await until(async () => !(await work(imported.key)).own.includes(jump), "取り込みからも外れる");
+  assert.ok((await codeNow()).includes(jump));
 
   // スプライトシート: 追加するときにコマを選ぶ
   const sheet = await page.evaluate(() => {
@@ -359,10 +420,71 @@ try {
     return [img.width, img.height];
   }, icon.dataUrl);
   assert.ok(size[0] <= 32, `1コマだけになる（${size}）`);
+  assert.match(icon.id, /^icon-mine-/);
   await row("敵").getByText("この作品に取り込む").click();
-  await page.locator(".new-slot").waitFor(); // アイコンはライブラリにないので「新しいID」が開いている
-  await page.click(".new-slot button");
-  await expectOwn(imported.key, { [third.id]: "爆発", "icon-mine-1": "敵" });
+  await until(async () => (await work(imported.key)).own.includes(icon.id), "取り込み");
+  assert.match(await row("敵").innerText(), /提出すると: 透明/);
+
+  // エンジン: ファイルがなければ代わりの素材。それもなければ、音は何もせず、画像は透明（止まらない）
+  const silent = Buffer.alloc(44 + 1600);
+  silent.write("RIFF", 0);
+  silent.writeUInt32LE(36 + 1600, 4);
+  silent.write("WAVEfmt ", 8);
+  for (const [at, v] of [
+    [16, 16],
+    [24, 8000],
+    [28, 16000],
+    [40, 1600],
+  ])
+    silent.writeUInt32LE(v, at);
+  for (const [at, v] of [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16],
+  ])
+    silent.writeUInt16LE(v, at);
+  silent.write("data", 36);
+  const bench = await context.newPage();
+  await bench.goto(`${base}/config.js`);
+  await bench.evaluate(
+    async ({ image, wav }) => {
+      const frame = document.createElement("iframe");
+      frame.src = "/studio/play.html";
+      addEventListener("message", (e) => {
+        if (e.data?.type !== "hello") return;
+        const code = `GG.defineGame({ api: 1, meta: { title: "t", author: "a" }, controls: "mouse", timeLimit: 60,
+          standIns: { "icon-mine-a": "icon-x", "icon-mine-c": "icon-none", "se-mine-a": "se-x", "bgm-mine-a": "bgm-x" },
+          setup(g) {
+            const w = (name) => g.add.image({ x: 1, y: 1, name, layer: 1 }).w;
+            const log = (window.testLog = { sizes: [w("icon-mine-a"), w("icon-mine-b"), w("icon-mine-c"), w("icon-mine-d")], plays: [] });
+            const start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
+            AudioBufferSourceNode.prototype.start = function () { log.plays.push("start"); return start.call(this); };
+            AudioBufferSourceNode.prototype.stop = function () { log.plays.push("stop"); return stop.call(this); };
+            g.sound.play("se-mine-a"); g.sound.play("se-mine-none");
+            g.music.play("bgm-mine-a"); g.music.play("bgm-mine-none");
+            log.done = true;
+          } });`;
+        const assets = { "icon-x": image, "icon-mine-d": image, "se-x": wav, "bgm-x": wav };
+        frame.contentWindow.postMessage({ source: "gg-studio", type: "run", code, assets }, "*");
+      });
+      document.body.append(frame);
+      frame.style = "width:640px;height:360px";
+    },
+    { image: icon.dataUrl, wav: `data:audio/wav;base64,${silent.toString("base64")}` },
+  );
+  const benchFrame = () => bench.frames().find((f) => f.url().includes("play.html"));
+  await until(async () => {
+    if (await benchFrame()?.evaluate(() => window.testLog?.done)) return true;
+    await bench.locator("iframe").click();
+    await bench.waitForTimeout(200);
+    return false;
+  }, "エンジンの代わりの素材");
+  const log = await benchFrame().evaluate(() => window.testLog);
+  assert.deepEqual(log.sizes, [size[0], 64, 64, size[0]]);
+  assert.deepEqual(log.plays, ["start", "start"], "曲がなければ、今の曲も止めない");
+  await bench.close();
+  console.log("エンジンの代わりの素材: OK");
 
   console.log("追加・ZIP・削除・スプライトシート: OK");
 
@@ -400,7 +522,7 @@ try {
   for (const [key, p] of Object.entries(byKey(before.projects))) {
     const q = byKey(after.projects)[key];
     assert.equal(q.code, p.code);
-    assert.deepEqual(plain(q.own), plain(p.own));
+    assert.deepEqual(plain(q.own ?? []), plain(p.own ?? []));
   }
   assert.deepEqual(
     after.own.map((a) => [a.id, a.label, a.dataUrl]).sort(),
@@ -445,17 +567,6 @@ try {
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
   const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
-  const pasteCode = async (code) => {
-    await page.click("#paste-run");
-    await page.locator("#paste-box").waitFor();
-    await page.evaluate((text) => {
-      const data = new DataTransfer();
-      data.setData("text", text);
-      document
-        .getElementById("paste-box")
-        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
-    }, code);
-  };
   const play = async (body) => {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");

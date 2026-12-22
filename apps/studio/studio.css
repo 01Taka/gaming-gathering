@@ -1241,8 +1241,9 @@ button.link:hover {
   width: 11em;
 }
 
-/* オリジナル素材を追加する・割り当てる */
+/* オリジナル素材を追加する・置きかえる・代わりの素材を選ぶ */
 #own-dialog,
+#replace-dialog,
 #assign-dialog {
   width: min(560px, 94vw);
   border: none;
@@ -1250,15 +1251,18 @@ button.link:hover {
   padding: 20px;
 }
 #own-dialog::backdrop,
+#replace-dialog::backdrop,
 #assign-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
 #own-dialog h2,
+#replace-dialog h2,
 #assign-dialog h2 {
   margin: 0;
   font-size: 18px;
 }
-#own-dialog .field {
+#own-dialog .field,
+#replace-dialog .field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1271,7 +1275,6 @@ button.link:hover {
 }
 #assign-remove[hidden],
 #assign-search[hidden],
-#assign-new[hidden],
 #own-sheet-row[hidden] {
   display: none;
 }
@@ -1296,22 +1299,35 @@ button.link:hover {
 #assign-list > * {
   flex-shrink: 0;
 }
-#assign-new {
-  margin-bottom: 8px;
-  background: #eef4ff;
+.own-use {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
 }
-.new-slot {
-  padding-bottom: 6px;
+.own-use > span {
+  flex: 1;
+  min-width: 0;
+}
+.asset-notice {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-.new-slot .error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--danger);
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
+  padding: 8px 10px;
   font-size: 13px;
+}
+.asset-notice[hidden] {
+  display: none;
+}
+.asset-notice > span {
+  flex: 1;
+  min-width: 12em;
 }
 
 /* パネルの中身は縮めない（長い一覧があっても、上の切り替えがつぶれないように） */

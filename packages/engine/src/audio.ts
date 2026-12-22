@@ -80,6 +80,11 @@ const BUILTIN: Record<string, Tone[]> = {
   start: [{ type: "sine", from: 1320, to: 1320, duration: 0.3, volume: 0.25 }],
 };
 
+/** ファイルから読み込んだ音があるか（内蔵の効果音は含まない） */
+export function hasSound(name: string): boolean {
+  return buffers.has(name);
+}
+
 export function playSound(name: string, volume = 1): void {
   const ctx = getAudioContext();
   if (!ctx || !master) return;
@@ -112,10 +117,10 @@ export function playSound(name: string, volume = 1): void {
 }
 
 export function playMusic(name: string, volume = 0.6, loop = true): void {
-  stopMusic();
   const ctx = getAudioContext();
   const buffer = buffers.get(name);
-  if (!ctx || !master || !buffer) return;
+  if (!ctx || !master || !buffer) return; // 曲がなければ何もしない（今の曲も止めない）
+  stopMusic();
   musicSource = ctx.createBufferSource();
   musicSource.buffer = buffer;
   musicSource.loop = loop;

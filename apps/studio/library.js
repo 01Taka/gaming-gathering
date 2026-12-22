@@ -96,29 +96,39 @@ export function libraryIdsIn(code, catalog) {
   return [...used].sort();
 }
 
-/**
- * オリジナル素材の ID（se-mine-1・icon-mine-player など）。ライブラリにはなく、部員が自分の素材を仮に入れるための ID。
- * 提出した作品ではファイルがないので、音は鳴らず、画像は透明になる（エンジンがそう扱う）
- */
-export const OWN_SLOT_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
+/** エンジンに内蔵の効果音（ファイルがなくても鳴る） */
+export const BUILTIN_SE = {
+  jump: "ジャンプ",
+  coin: "コイン",
+  shoot: "発射",
+  hit: "当たる",
+  explosion: "爆発",
+  powerup: "パワーアップ",
+  click: "クリック",
+};
 
-/** コードの中の文字列に出てくるオリジナル素材の ID */
-export function ownSlotsIn(code) {
+/** コードの中の g.sound.play("…") に直接書いてある、内蔵の効果音 */
+export function builtinSeIn(code) {
   const used = new Set();
-  for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-mine-[a-z0-9-]+)["'`]/g)) {
-    if (OWN_SLOT_RE.test(m[1])) used.add(m[1]);
+  for (const m of code.matchAll(/\bsound\s*\.\s*play\s*\(\s*["'`]([a-z]+)["'`]/g)) {
+    if (Object.hasOwn(BUILTIN_SE, m[1])) used.add(m[1]);
   }
   return [...used].sort();
 }
 
-/** そのジャンルで、まだ使っていないオリジナル素材の ID（使っている番号の次） */
-export function nextOwnSlot(genre, usedIds) {
-  let max = 0;
-  for (const id of usedIds) {
-    const m = OWN_SLOT_RE.exec(id);
-    if (m && m[1] === genre && /^\d{1,6}$/.test(m[2])) max = Math.max(max, Number(m[2]));
+/**
+ * オリジナル素材の ID（se-mine-k7q2xm など）。登録したときに決まり、どの作品でも同じ。
+ * 提出した作品ではファイルがないので、standIns の代わりの素材になる。それもなければ、音は鳴らず画像は透明（エンジンがそう扱う）
+ */
+export const OWN_ID_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
+
+/** コードの中の文字列に出てくるオリジナル素材の ID */
+export function ownIdsIn(code) {
+  const used = new Set();
+  for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-mine-[a-z0-9-]+)["'`]/g)) {
+    if (OWN_ID_RE.test(m[1])) used.add(m[1]);
   }
-  return `${genre}-mine-${max + 1}`;
+  return [...used].sort();
 }
 
 /**
@@ -129,7 +139,7 @@ export function unknownLibraryIdsIn(code, catalog) {
   const known = new Set(catalog.assets.map((a) => a.id));
   const unknown = new Set();
   for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
-    if (!known.has(m[1]) && !OWN_SLOT_RE.test(m[1])) unknown.add(m[1]);
+    if (!known.has(m[1]) && !OWN_ID_RE.test(m[1])) unknown.add(m[1]);
   }
   return [...unknown].sort();
 }
