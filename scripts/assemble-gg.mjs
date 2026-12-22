@@ -181,7 +181,7 @@ writeFileSync(
   `/*! acorn\n${readFileSync(join(acorn, "LICENSE"), "utf8").trim()}\n*/\n` +
     readFileSync(join(acorn, "dist", "acorn.mjs"), "utf8"),
 );
-for (const name of ["index.html", "gallery.html"]) {
+for (const name of ["index.html", "gallery.html", "playtest.html"]) {
   writeFileSync(join(site, name), bust(readFileSync(join(site, name), "utf8")));
 }
 

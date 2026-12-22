@@ -58,6 +58,12 @@ function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
+/** マージ前の作品を遊べるページ（apps/site/playtest.html）へのリンク。folder は games/ からの場所 */
+function playtestLink(folder) {
+  const [owner, name] = repo.split("/");
+  return `**[▶ テストプレイ](https://${owner.toLowerCase()}.github.io/${name}/playtest.html?game=${folder})**（マージする前に、ブラウザでそのまま遊べます）`;
+}
+
 /** 提出した日の日本時間の年 */
 function jstYear() {
   return new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
@@ -354,12 +360,14 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
     body: [
       from,
       "",
+      playtestLink(folder),
+      "",
       `- 場所: \`${folder}\``,
       `- タイトル: ${work.meta.title || "(なし)"}`,
       ...notes.map((n) => `- ${n}`),
       ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
       "",
-      "管理者は遊んで確かめてからマージしてください。マージするとギャラリーに載ります。",
+      "管理者はテストプレイで確かめてからマージしてください。マージするとギャラリーに載ります。",
       ...(origin.kind === "issue" ? ["", `Closes #${origin.number}`] : []),
     ].join("\n"),
   });
@@ -470,6 +478,8 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     title: `作品の移動: ${label}（${from} → ${to}）`,
     body: [
       `制作ページからの作品の移動です（受付番号 ${ticket}）。学籍番号を直した人が、作品の鍵で本人だと確かめてから送っています。`,
+      "",
+      playtestLink(target),
       "",
       `- 前の場所: ${olds.length ? olds.map((d) => `\`${d}\``).join("、") : "(まだマージされていない提出)"}`,
       `- 新しい場所: \`${target}\``,
