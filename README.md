@@ -36,6 +36,7 @@ npm run dev      # ビルドして http://localhost:4173/studio/ （制作ペー
 | `npm run build`                   | 型チェックのあと `gg:build`                                               |
 | `npm run gg:build`                | エンジンをビルドし、`dist/site` と `dist/festival` を作る                 |
 | `npm run test:browser`            | 文化祭プレイヤーを本物の Chrome で確かめる（先に `npm run build`。約1分） |
+| `npm run test:games`              | 全作品の起動テスト（エンジンを変えたとき。先に `npm run gg:engine`）      |
 | `npm run lint` / `npm run format` | ESLint / Prettier                                                         |
 
 | フォルダ         | 中身                                                                                         |

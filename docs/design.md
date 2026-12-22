@@ -255,6 +255,7 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 | `npm run dev`   | ビルドして制作ページを開く                                                                   |
 
 - `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
+- `check.yml`: PR ごとに、テスト・lint・書式・ビルドと `npm run test:browser`。エンジン・ライブラリ・依存を変えた PR では、全作品の起動テスト（`npm run test:games`）も。生徒の提出で Actions が作る PR では動かない（GitHub の決まり）ので、`submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
 - `npm run test:browser`: 文化祭プレイヤーを本物の Chrome で動かし、固まる・エラー・ない作品を飛ばすこと、二重に数えないことを確かめる（`tests/festival.browser.mjs`）。

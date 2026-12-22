@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/festival-config.test.mjs && node --experimental-strip-types --no-warnings tests/hitbox.test.mjs && node --experimental-strip-types --no-warnings tests/physics.test.mjs",
     "test:browser": "node tests/festival.browser.mjs",
+    "test:games": "node scripts/launch-all.mjs",
     "format": "prettier --write .",
     "gg:engine": "vite build --config packages/engine/vite.config.ts",
     "gg:build": "npm run gg:engine && node scripts/assemble-gg.mjs"
