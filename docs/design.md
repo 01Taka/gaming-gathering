@@ -180,7 +180,7 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 
 - IndexedDB `gg-studio`（version 5）: `drafts`（設定。`setting:<名前>` のキー）、`projects`（作品）、`history`（バージョン）、`outbox`（自動送信の送信済みの目印）、`ownAssets`（オリジナル素材）。素材を作品ごとに持っていた前の版のデータは、開いたときに `ownAssets` に移す（`moveAssetsToShared`）。
 - localStorage は 5MB ほどしか入らないので使わない。
-- 同じ PC・同じブラウザでしか見えない。別の PC へは ZIP で移す。
+- 同じ PC・同じブラウザでしか見えない。別の PC へは ZIP で移す。全作品・全バージョン・全素材をまとめた ZIP（読み込むと今の作品に合流）と、1作品だけの ZIP がある。しばらく保存していないとお知らせを出し、ブラウザには自動で消さないように頼む。詳しくは [backup.md](./backup.md)。
 
 ### 6.7 安全
 
@@ -261,5 +261,5 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - `check.yml`: PR ごとに、テスト・lint・書式・ビルドと `npm run test:browser`。エンジン・ライブラリ・依存を変えた PR では、全作品の起動テスト（`npm run test:games`）も。生徒の提出で Actions が作る PR では動かない（GitHub の決まり）ので、`submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
-- `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（前の版からの引っ越し、追加、割り当て、ZIP、削除。`tests/studio.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。
+- `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（前の版からの引っ越し、追加、割り当て、ZIP、削除）と全作品のバックアップ（`tests/studio.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。
 - 制作ページの画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。

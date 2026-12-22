@@ -26,6 +26,13 @@
           <button type="button" role="tab" data-tab="submit">📦 保存・提出</button>
         </nav>
 
+        <!-- しばらくバックアップしていないときのお知らせ（作業は止めない） -->
+        <div class="backup-remind" id="backup-remind" hidden>
+          <span id="backup-remind-text"></span>
+          <button type="button" id="remind-backup">まとめて保存</button>
+          <button type="button" class="quiet" id="remind-later">あとで</button>
+        </div>
+
         <!-- 作品一覧 -->
         <div class="panel" id="tab-projects" role="tabpanel">
           <div class="head">
@@ -270,16 +277,17 @@
             <details class="info">
               <summary aria-label="説明を見る" title="説明">i</summary>
               <div class="info-body">
-                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存にはZIPを使います（この作品に取り込んだオリジナル素材も入ります）。ZIPから読み込むと、新しい作品として作品一覧に入ります。
+                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存に使います。<br />全作品、これまでのバージョン、オリジナル素材が1つのZIPに入ります。学籍番号は入りません。提出した作品を出し直すための鍵も入るので、ほかの人には渡さないでください。<br />ZIPから読み込んでも、今ある作品は消えません。ない作品は足し、同じ作品は新しいほうを残し、両方で別々に変わっていたら両方残します。
               </div>
             </details>
           </div>
           <div class="row">
-            <button type="button" id="backup-zip">ZIPで保存</button>
+            <button type="button" class="primary" id="backup-all">全作品をまとめて保存</button>
             <label class="button"
               >ZIPから読み込む<input type="file" id="import-zip" accept=".zip" hidden
             /></label>
           </div>
+          <p class="meta" id="backup-info"></p>
 
           <div id="dev-section">
             <div class="head">
