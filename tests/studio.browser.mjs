@@ -1,5 +1,6 @@
-// 制作ページのオリジナル素材とバックアップを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
+// 制作ページを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・素材を作品ごとに持っていた前の版のデータが、全作品で共有の形に移る
+//   ・終わらないくり返しを止めて、行番号を出す
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
 import assert from "node:assert/strict";
@@ -368,9 +369,10 @@ try {
   ).newPage();
   other.on("pageerror", (e) => pageErrors.push(e.message));
   const messages = [];
-  other.on("dialog", (d) => {
-    messages.push(d.message());
-    d.accept();
+  other.on("dialog", async (d) => {
+    const text = d.message();
+    await d.accept().catch(() => {}); // たまに「もう閉じている」と返る。閉じていなければ、次の手順で止まる
+    messages.push(text); // 閉じてから次に進む
   });
   await other.goto(`${base}/studio/`);
   await other.click("#student-dialog-later");
@@ -424,8 +426,54 @@ try {
   await other.locator("#project-list li").first().waitFor();
   assert.ok(!(await other.isVisible("#backup-remind")));
 
-  assert.deepEqual(pageErrors, []);
   console.log("全作品のバックアップ: OK");
+
+  // 終わらないくり返し: 途中で起きても、止めて行番号を出す
+  const play = async (body) => {
+    await page.click('[data-tab="projects"]');
+    await page.click("#new-project");
+    const code = `GG.defineGame({ api: 1, title: "くり返し", author: "a", timeLimit: 30,\n${body}\n});`;
+    await page.click("#paste-run");
+    await page.locator("#paste-box").waitFor();
+    await page.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text", text);
+      document
+        .getElementById("paste-box")
+        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+    }, code);
+    await page.locator("#play-status").getByText("を実行中").waitFor();
+    await page.locator("#stage iframe").click(); // タイトルから始める
+  };
+  /** 止めた行に、そのくり返しがあるか */
+  const loopedAt = async (text) => {
+    const lead = page.locator("#error-lead").getByText("くり返しが終わらない");
+    await lead.waitFor({ timeout: 25000 });
+    const line = Number(/(\d+) 行目/.exec(await lead.innerText())[1]);
+    const code = await page.inputValue("#code");
+    assert.ok(code.split("\n")[line - 1].includes(text), `${line} 行目: ${code}`);
+  };
+  await play("update(g) {\n if (g.time > 0.5) {\n while (true) {} } }");
+  await loopedAt("while (true)");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "loop.png") });
+  // ゲーム画面は固まらず、エラーの画面が出ている
+  const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
+  await frameOf().locator('[role="alert"]').waitFor();
+  // 物を増やし続ける・catch で受け止める くり返しも止まる
+  await play(
+    "setup(g) { this.a = []; for (;;) { try { while (this.a.push({})) { this.b = 1; } } catch (e) { this.e = e; } } }",
+  );
+  await loopedAt("this.a.push");
+  await frameOf().locator('[role="alert"]').waitFor();
+  // 毎コマ重いだけのくり返しは止めない（合わせると2秒をこえても、1コマごとに数え直す）
+  await play(
+    "update(g) { const t = performance.now(); while (performance.now() - t < 60) {} this.n = (this.n || 0) + 1; if (this.n === 60) window.testDone = true; }",
+  );
+  await frameOf().waitForFunction(() => window.testDone, null, { timeout: 40000 });
+  assert.ok(!(await page.isVisible("#error-box")));
+
+  assert.deepEqual(pageErrors, []);
+  console.log("終わらないくり返し: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);

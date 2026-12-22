@@ -40,6 +40,8 @@ import {
   planRestore,
   readBackup,
 } from "./backup.js";
+import { parse } from "./acorn.js";
+import { guardLoops, loopMessage } from "./loop-guard.js";
 import { makeSmallZip, makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import { buildPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
@@ -111,6 +113,7 @@ const runState = {
   changedSinceRun: true,
   error: null,
   timer: 0,
+  looped: false, // 終わらないくり返しを止めた
   code: "", // 今プレイ画面で動かしているコード
   playSeq: null, // 古い版を試しに遊んでいるときは、その履歴の番号（最新なら null）
   snapshotFor: "", // 画面の状態をどこに使うか（"bug" なら「ゲームがバグった」の欄に入れる）
@@ -1407,6 +1410,7 @@ function runGame() {
   stopGame();
   hideError();
   runState.ok = null;
+  runState.looped = false;
   runState.changedSinceRun = false;
   $("stage").querySelector(".stage-empty")?.remove();
   showView("game");
@@ -1441,6 +1445,16 @@ window.addEventListener("message", (e) => {
     sendRun(frame);
     return;
   }
+  if (msg.source === "gg-play" && msg.type === "loop") {
+    runState.looped = true;
+    showError({
+      lead: `${msg.line} 行目のくり返しが終わらないので、ゲームを止めました。AIに修正を依頼しましょう。`,
+      title: `くり返しが終わりません（${msg.line} 行目）`,
+      message: loopMessage(msg.line, msg.loop),
+      line: msg.line,
+    });
+    return;
+  }
   handleGameMessage(msg);
 });
 
@@ -1452,7 +1466,7 @@ async function sendRun(frame) {
     {
       source: "gg-studio",
       type: "run",
-      code: runState.code,
+      code: guardLoops(runState.code, parse),
       assets,
       debug: debugMode(),
     },
@@ -1479,6 +1493,7 @@ function handleGameMessage(msg) {
     $("play-status").textContent = `「${msg.title}」を実行中`;
     runState.frame?.focus();
   } else if (msg.type === "error") {
+    if (runState.looped) return; // くり返しを止めたときのエラー。もう行番号つきで出している
     runState.ok = false;
     showError({
       title: msg.line ? `エラー（${msg.line} 行目）` : "エラー",
@@ -1536,7 +1551,7 @@ function showError(err) {
   $("play-status").textContent = "エラーで止まりました";
   const code = err.code === 400 ? 400 : 500;
   $("error-code").textContent = String(code);
-  $("error-lead").textContent = ERROR_LEADS[code];
+  $("error-lead").textContent = err.lead ?? ERROR_LEADS[code];
   $("error-title").textContent = err.title;
   $("error-message").textContent = err.message;
   $("goto-line").hidden = !err.line;

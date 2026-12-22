@@ -174,6 +174,13 @@ for (const name of readdirSync(join(root, "apps", "studio"))) {
     writeFileSync(join(studio, name), bust(readFileSync(from, "utf8")));
   else cpSync(from, join(studio, name));
 }
+// 終わらないくり返しの見張り（loop-guard.js）が使う、JavaScript を読む部品
+const acorn = join(root, "node_modules", "acorn");
+writeFileSync(
+  join(studio, "acorn.js"),
+  `/*! acorn\n${readFileSync(join(acorn, "LICENSE"), "utf8").trim()}\n*/\n` +
+    readFileSync(join(acorn, "dist", "acorn.mjs"), "utf8"),
+);
 for (const name of ["index.html", "gallery.html"]) {
   writeFileSync(join(site, name), bust(readFileSync(join(site, name), "utf8")));
 }
