@@ -287,3 +287,8 @@
 - **変えたこと**: 「全作品をまとめて保存」（全作品・全バージョン・全素材を圧縮した1つの ZIP）。読み込むと今の作品に合流し、何も消さない。しばらく保存していないときのお知らせと、`navigator.storage.persist()`。今までの1作品の ZIP は、作品一覧の「この作品だけ書き出す」に移した。使い方と作りは [backup.md](./backup.md)。
 - **入れていないもの**: 学籍番号。ZIP は人の手に渡りやすいため。
 - テスト: `tests/backup.test.mjs`、`tests/studio.browser.mjs`（別のブラウザで読み込む）。
+
+### #67 開発用ツールの既知の脆弱性を直す
+
+- **依頼**（taka01）: `npm audit` に出た12件（重大2件、中10件）を直す。
+- **変えたこと**: `npm audit fix` で `package-lock.json` だけを更新した。Vite 8.3.5 → 8.4.5、ESLint 10.13.0 → 10.17.0、typescript-eslint 8.72.0 → 8.77.0 と、それらが使う cross-spawn・minimatch・semver。Phaser は変えていない。
