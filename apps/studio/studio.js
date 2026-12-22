@@ -2463,7 +2463,7 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
   const prefix = `${a.genre}-mine-`;
   const kind = GENRES[a.genre].kind;
   const word = kind === "sound" ? "音" : "画像";
-  const state = { tab: inUse.length ? "used" : unused.length ? "unused" : "new", search: "" };
+  const state = { tab: "unused", search: "" };
   const opened = new Set();
 
   $("assign-title").textContent = onlyFree
@@ -2540,7 +2540,7 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
         return;
       }
       if (!unused.length) {
-        box.append(note("選べる素材がありません。「新しいID」を使ってください。"));
+        box.append(note("選べるライブラリの素材はありません。「新しいID」を使ってください。"));
         return;
       }
       for (const g of groupsOf(a.genre, unused)) {
@@ -2556,7 +2556,14 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
       }
     };
 
-    const renderNew = (box) => {
+    /** 未使用の先頭に置く「新しいID」。押すと入力欄が開く（ほかに選べるものがなければ、はじめから開く） */
+    const renderNew = () => {
+      const box = $("assign-new");
+      box.textContent = "";
+      box.open = !unused.length;
+      const summary = document.createElement("summary");
+      summary.textContent = "＋ 新しいID";
+      box.append(summary);
       const form = document.createElement("form");
       form.className = "new-slot";
       const label = document.createElement("label");
@@ -2601,9 +2608,8 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
 
     const render = () => {
       const tabs = [
-        ["used", `この作品で使用中（${inUse.length}）`],
         ["unused", `未使用（${unused.length}）`],
-        ["new", "新しいID"],
+        ["used", `この作品で使用中（${inUse.length}）`],
       ];
       const nav = $("assign-tabs");
       nav.textContent = "";
@@ -2620,6 +2626,7 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
         });
         nav.append(btn);
       }
+      $("assign-new").hidden = state.tab !== "unused";
       $("assign-search").hidden = state.tab !== "unused" || !unused.length;
       renderBody();
     };
@@ -2627,8 +2634,7 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
       const box = $("assign-list");
       box.textContent = "";
       box.scrollTop = 0;
-      if (state.tab === "new") renderNew(box);
-      else if (state.tab === "unused") renderUnused(box);
+      if (state.tab === "unused") renderUnused(box);
       else
         box.append(
           inUse.length ? plainList(inUse) : note("この作品で使っている素材はまだありません。"),
@@ -2642,6 +2648,7 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
     $("assign-remove").hidden = !from;
     $("assign-remove").onclick = () => finish("");
     $("assign-cancel").onclick = () => finish(null);
+    renderNew();
     render();
     dialog.showModal();
   });

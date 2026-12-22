@@ -191,21 +191,25 @@ try {
 
   // 使用中のタブ: 取り込んだ素材と、コードにあるオリジナル素材の ID（割り当てなしも）
   await row("ジャンプ").getByText("この作品に取り込む").click();
+  assert.equal(await tabText("unused").getAttribute("aria-selected"), "true");
+  assert.ok(!(await page.isVisible(".new-slot")), "「新しいID」は閉じている");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "assign.png") });
   assert.match(await tabText("used").innerText(), /使用中（3）/);
+  await tabText("used").click();
   assert.match(await assignRow(first.id).innerText(), /いまは「前の音」が割り当て中/);
   assert.match(await assignRow("se-mine-7").innerText(), /割り当てなし/);
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "assign.png") });
   await assignRow("se-mine-7").getByText("これにする").click();
   await expectOwn("p1", { [first.id]: "前の音", "se-mine-1": "前の枠", "se-mine-7": "ジャンプ" });
 
   // ぶつかったとき: もとの素材を別の空いている ID に変える（空いている ID だけ選べる）
   await row("爆発").getByText("この作品に取り込む").click();
+  await tabText("used").click();
   await assignRow(first.id).getByText("これにする").click();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "conflict.png") });
   await page.locator("#choice-buttons").getByText("別のID に変える").click();
   await page.locator("#assign-title").getByText("前の音").waitFor();
-  assert.equal(await assignRow("se-mine-1").count(), 0);
-  await tabText("new").click();
+  assert.match(await tabText("used").innerText(), /使用中（0）/);
+  await page.click("#assign-new summary");
   assert.equal(await page.getAttribute(".new-slot input", "placeholder"), "8");
   await page.fill(".new-slot input", "1");
   assert.ok(await page.isDisabled(".new-slot button"), "使っている ID は選べない");
@@ -221,10 +225,10 @@ try {
 
   // 未使用のライブラリ素材に変える。もとの素材は外す（はじめの選択肢）
   await row("爆発").getByText("取り込み済み（変える）").click();
-  await tabText("unused").click();
   await page.fill("#assign-search", third.id);
   await assignRow(third.id).getByText("これにする").click();
   await row("前の枠").getByText("取り込み済み（変える）").click();
+  await tabText("used").click();
   await assignRow("se-mine-7").getByText("これにする").click();
   await page.locator("#choice-buttons button").first().click();
   await expectOwn("p1", { [third.id]: "爆発", "se-mine-7": "前の枠", "se-mine-old": "前の音" });
@@ -331,7 +335,7 @@ try {
   }, icon.dataUrl);
   assert.ok(size[0] <= 32, `1コマだけになる（${size}）`);
   await row("敵").getByText("この作品に取り込む").click();
-  await page.locator(".new-slot").waitFor(); // アイコンはライブラリにないので「新しいID」から始まる
+  await page.locator(".new-slot").waitFor(); // アイコンはライブラリにないので「新しいID」が開いている
   await page.click(".new-slot button");
   await expectOwn(imported.key, { [third.id]: "爆発", "icon-mine-1": "敵" });
 

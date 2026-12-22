@@ -1180,6 +1180,7 @@ button.link:hover {
 }
 #assign-remove[hidden],
 #assign-search[hidden],
+#assign-new[hidden],
 #own-sheet-row[hidden] {
   display: none;
 }
@@ -1198,13 +1199,18 @@ button.link:hover {
   margin-bottom: 8px;
 }
 #assign-list {
-  height: 46vh;
+  height: 40vh;
   overflow: auto;
 }
 #assign-list > * {
   flex-shrink: 0;
 }
+#assign-new {
+  margin-bottom: 8px;
+  background: #eef4ff;
+}
 .new-slot {
+  padding-bottom: 6px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
