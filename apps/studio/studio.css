@@ -569,6 +569,57 @@ button.big {
   margin: 0;
 }
 
+.keys-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 28px;
+}
+/* 作品が使わない操作を何度か押したときの、控えめなお知らせ */
+.input-hint {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--quiet);
+  font-size: 13px;
+  text-decoration: underline;
+}
+.input-hint[hidden] {
+  display: none;
+}
+.both-box {
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #fff8e1;
+}
+.both-box[hidden] {
+  display: none;
+}
+.both-box p {
+  margin: 0 0 10px;
+  line-height: 1.7;
+}
+#input-dialog {
+  max-width: 480px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+}
+#input-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+#input-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+#input-dialog p {
+  margin: 0 0 12px;
+  line-height: 1.7;
+}
+
 /* 知らせは下から積み重ねる（同時に出ても重ならない） */
 .toasts {
   position: fixed;

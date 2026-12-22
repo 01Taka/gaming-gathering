@@ -1,15 +1,19 @@
 // 制作ページ本体。コードの貼り付け・実行・素材・下書き保存・提出用ZIPをまとめて扱う。
 import {
   ASSET_TYPES,
+  checkPackage,
+  CONTROL_KINDS,
+  CONTROLS,
+  controlsText,
+  controlsWith,
   extOf,
   formatSize,
   GAME_ID_RE,
   LIMITS,
-  readMeta,
-  checkPackage,
-  parseRequest,
-  parseNotes,
   newGameId,
+  parseNotes,
+  parseRequest,
+  readMeta,
   sanitizeSlug,
   setMetaFields,
   workFolderName,
@@ -98,6 +102,7 @@ let draft = {
   // ワンクリック提出: 作品の鍵（はじめて提出したときに作る）、どのIDで提出したか、最後の提出の結果
   submitKey: "",
   submittedAs: null, // { memberId, gameId }
+  toldBoth: false, // 「マウスとキーの両方を使います」のお知らせを出した
   lastSubmit: null, // { kind: "submit" | "move", ticket, state, launch?, merged?, message, prUrl, at, gameId, memberId?, codeHash?, from?, to? }
   studentId: "", // 学籍番号（このブラウザの中だけ。公開される場所には出さない）
   memberId: "", // メンバーID（作者として公開される名前。学籍番号から自動で決まる）
@@ -191,7 +196,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, own, library, gameId, requests, purpose, prompts } = draft;
-    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf } = draft;
+    const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth } = draft;
     if (!key) return;
     await saveProject({
       key,
@@ -205,6 +210,7 @@ async function saveNow() {
       submitKey,
       submittedAs,
       lastSubmit,
+      toldBoth,
       basedOn,
       ...(copyOf ? { copyOf } : {}),
       // 共有への引っ越しに失敗したときだけ残っている、前の形の素材
@@ -1163,6 +1169,7 @@ async function openProject(p) {
     submitKey: p.submitKey ?? "",
     submittedAs: p.submittedAs ?? null,
     lastSubmit: p.lastSubmit ?? null,
+    toldBoth: !!p.toldBoth,
     basedOn: p.basedOn ?? null,
     copyOf: p.copyOf,
     studentId: draft.studentId,
@@ -1384,6 +1391,9 @@ function debugMode() {
 
 function stopGame() {
   clearTimeout(runState.timer);
+  blockedInput = null;
+  $("input-hint").hidden = true;
+  $("both-box").hidden = true;
   if (runState.frame) runState.frame.remove();
   runState.frame = null;
   $("play-status").textContent = "";
@@ -1408,6 +1418,7 @@ function runGame() {
   }
   runState.code = code;
   stopGame();
+  $("keys").textContent = `操作: ${controlsText(readMeta(code).controls)}`;
   hideError();
   runState.ok = null;
   runState.looped = false;
@@ -1488,8 +1499,16 @@ function handleGameMessage(msg) {
     runState.snapshotFor = "";
     return;
   }
+  if (msg.type === "blocked-input") {
+    // いちばん新しいものを出す。作品のコードが使おうとしている操作を優先する
+    if (!Object.hasOwn(CONTROL_KINDS, msg.kind) || (blockedInput?.used && !msg.used)) return;
+    blockedInput = { kind: msg.kind, used: !!msg.used };
+    $("input-hint").hidden = false;
+    return;
+  }
   if (msg.type === "ready") {
     runState.ok = true;
+    tellBoth();
     $("play-status").textContent = `「${msg.title}」を実行中`;
     runState.frame?.focus();
   } else if (msg.type === "error") {
@@ -1506,6 +1525,51 @@ function handleGameMessage(msg) {
     });
   }
 }
+
+/** この作品では効かない操作（エンジンが、3回押されたときに知らせる） */
+let blockedInput = null;
+
+function openInputDialog() {
+  if (!blockedInput) return;
+  const { kind, used } = blockedInput;
+  const name = CONTROL_KINDS[kind];
+  const now = controlsText(readMeta(runState.code).controls);
+  $("input-title").textContent = `${name}は、この作品では効きません`;
+  $("input-reason").textContent = used
+    ? `この作品が使う操作は「${now}」と書かれています。でも、コードの中では${name}も使おうとしています。AIが操作を書き忘れたのかもしれません。`
+    : `この作品が使う操作は「${now}」だけです。${name}を使わないように作られているので、問題ではありません。`;
+  $("input-advice").textContent = used
+    ? "修正依頼をコピーして、AIに送ってください。"
+    : `まちがえて押しただけなら、何もしなくて大丈夫です。${name}も使えるようにしたいときだけ、修正依頼をコピーしてAIに送ってください。`;
+  $("input-dialog").showModal();
+}
+
+function inputTextForAi() {
+  const { kind, used } = blockedInput;
+  const name = CONTROL_KINDS[kind];
+  const now = readMeta(runState.code).controls;
+  const next = controlsWith(now, kind);
+  const ask = used
+    ? `${name}を押しても効きません。コードでは${name}を使おうとしていますが、controls が "${now}" なので効かないようです。${name}が必要なゲームなら controls を "${next}" に変えてください。なくても遊べるなら、controls はそのままにして、${name}を使うコードと説明を消してください。`
+    : `${name}でも操作できるようにしたいです。controls を "${next}" に変えて、${name}を使った操作を足してください。何に使うかは、このゲームに合うように決めてください。`;
+  return `${ask}\n\n直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。`;
+}
+
+/** マウスとキーの両方を使う作品は文化祭で選ばれにくいので、作品ごとに最初の1回だけ知らせる */
+function tellBoth() {
+  const { controls } = readMeta(runState.code);
+  // controls のない前の作品と、前の版を試しに遊んでいるときは知らせない
+  if (draft.toldBoth || playingHistory() || !Object.hasOwn(CONTROLS, controls)) return;
+  const kinds = CONTROLS[controls];
+  if (!kinds.includes("mouse") || kinds.length < 2) return;
+  $("both-box").hidden = false;
+  draft.toldBoth = true;
+  scheduleSave();
+}
+
+const BOTH_TEXT_FOR_AI = `文化祭で遊んでもらいやすいように、マウスだけ、またはキーボードだけで遊べるゲームにしてください。どちらにするかは、このゲームのおもしろさが残るほうを選んでください。controls も、いちばん少ないものに書き直してください。
+
+直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。`;
 
 const PHASE_NAMES = {
   play: "プレイ中",
@@ -3905,6 +3969,17 @@ async function init() {
     () => lastRequest && copyText(requestText(lastRequest), "request"),
   );
   $("request-close").addEventListener("click", hideRequest);
+  $("both-copy").addEventListener("click", () => {
+    copyText(BOTH_TEXT_FOR_AI, "error");
+    $("both-box").hidden = true;
+  });
+  $("both-ok").addEventListener("click", () => ($("both-box").hidden = true));
+  $("input-hint").addEventListener("click", openInputDialog);
+  $("input-close").addEventListener("click", () => $("input-dialog").close());
+  $("input-copy").addEventListener("click", async () => {
+    await copyText(inputTextForAi(), "error");
+    $("input-dialog").close();
+  });
   $("copy-error").addEventListener("click", () => copyText(errorTextForAi(), "error"));
   $("goto-line").addEventListener(
     "click",

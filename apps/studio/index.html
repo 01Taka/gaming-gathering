@@ -384,7 +384,22 @@
               AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここでゲームが動きます
             </p>
           </div>
-          <p class="keys">操作: 矢印キー / WASD ・ スペース ・ シフト ・ マウス</p>
+          <div class="keys-row">
+            <p class="keys" id="keys">操作: 移動（矢印・WASD）・スペース・シフト・マウス・タッチ</p>
+            <button type="button" class="input-hint" id="input-hint" hidden>
+              もしかして、操作が効きませんか？
+            </button>
+          </div>
+          <!-- マウスとキーの両方を使う作品に、最初の1回だけ出す -->
+          <div class="both-box" id="both-box" role="status" hidden>
+            <p>
+              この作品は、マウスとキーボードの両方を使います。文化祭では、どちらか片方だけで遊べる作品のほうが選ばれやすくなります。
+            </p>
+            <div class="row">
+              <button type="button" id="both-copy">修正依頼をコピー</button>
+              <button type="button" id="both-ok">このままでいい</button>
+            </div>
+          </div>
           <ul class="note debug-legend" id="debug-legend" hidden>
             <li>緑の枠: 当たり判定</li>
             <li>赤の枠: ぶつかった瞬間の当たり判定</li>
@@ -456,6 +471,17 @@
       <textarea id="paste-box" rows="6" aria-label="AIのコードの貼り付け欄"></textarea>
       <div class="row">
         <button type="button" id="paste-cancel">やめる</button>
+      </div>
+    </dialog>
+
+    <!-- 作品が使わない操作を何度か押したとき、「もしかして、操作が効きませんか？」から開く -->
+    <dialog id="input-dialog" aria-labelledby="input-title">
+      <h2 id="input-title"></h2>
+      <p id="input-reason"></p>
+      <p id="input-advice"></p>
+      <div class="row">
+        <button type="button" class="primary" id="input-copy">修正依頼をコピー</button>
+        <button type="button" id="input-close">閉じる</button>
       </div>
     </dialog>
 

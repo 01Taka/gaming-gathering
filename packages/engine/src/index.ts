@@ -8,13 +8,14 @@
 import Phaser from "phaser";
 
 import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
+import { CONTROLS, isControls } from "./controls";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.5.0";
+const ENGINE_VERSION = "0.6.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -87,6 +88,11 @@ function validate(def: GameDefinition | null): string[] {
   }
   if (def.update !== undefined && typeof def.update !== "function") {
     problems.push("update は関数にしてください");
+  }
+  if (def.controls !== undefined && !isControls(def.controls)) {
+    problems.push(
+      `controls（使う操作）は ${Object.keys(CONTROLS).join(" / ")} のどれかにしてください（今は ${String(def.controls)}）`,
+    );
   }
   return problems;
 }

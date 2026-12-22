@@ -13,7 +13,8 @@ GG.defineGame({
   // ---- ここから変えてよい ----
   title: "早押しダッシュ！",
   slug: "quick-draw",
-  howToPlay: "合図が「！」に変わったらすぐスペースかクリック！",
+  controls: "space",
+  howToPlay: "合図が「！」に変わったらすぐスペース！",
   timeLimit: 30,
   background: "#1e293b",
 

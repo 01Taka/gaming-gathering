@@ -47,6 +47,7 @@ const WORKS = {
     `setup(g) { window.testSe = "${se}"; }, update(g) { for (const k of ["up", "down", "left", "right", "space", "shift"]) if (g.input.isDown(k)) (window.testKeys ||= {})[k] = true; window.testOld = g.input.isDown("a") === g.input.isDown("space") && g.input.isDown("b") === g.input.isDown("shift"); }`,
   ),
   m3q2xm4p: define("エラー", "\nupdate(g) { nothing.x = 1; }"),
+  q3q2xm4p: define("ジャンプ", 'controls: "space", update(g) {}'),
   n3q2xm4p: define("くり返し", "\nupdate(g) { while (true) {} }"),
 };
 const pathOf = (id) => `games/2026/2026-maple-otter/${id}-test`;
@@ -178,6 +179,26 @@ try {
   }
   assert.deepEqual(asked, []);
   console.log("ない提出と、正しくないリンクを断る: OK");
+
+  // 使う操作が決まっている作品では、使わないボタンを出さない
+  const few = await open(pathOf("q3q2xm4p"));
+  await few.locator("#title").filter({ hasText: "ジャンプ" }).waitFor();
+  assert.deepEqual(await few.locator("#pad button:visible").allInnerTexts(), ["スペース"]);
+  await few.close();
+
+  // ギャラリーの絞り込み
+  const gallery = await context.newPage();
+  await gallery.goto(`${base}/gallery.html`);
+  const titles = () => gallery.locator(".card:visible strong").allInnerTexts();
+  const all = await titles();
+  assert.ok(all.includes("りんごキャッチ") && all.includes("ふうせんわり"));
+  for (const kind of ["space", "shift", "mouse"]) await gallery.uncheck(`#filter [value=${kind}]`);
+  const moveOnly = await titles();
+  assert.ok(moveOnly.includes("りんごキャッチ") && !moveOnly.includes("ふうせんわり"));
+  assert.ok(moveOnly.length < all.length);
+  if (process.env.SHOTS) await gallery.screenshot({ path: join(process.env.SHOTS, "gallery.png") });
+  await gallery.close();
+  console.log("使わないボタンを隠す・ギャラリーの絞り込み: OK");
 } catch (err) {
   console.error(err);
   if (process.env.SHOTS)

@@ -17,6 +17,7 @@ import { Script } from "node:vm";
 import { MEMBER_ID_RE } from "../apps/studio/member-id.js";
 import {
   checkPackage,
+  controlsText,
   GAME_ID_RE,
   LIMITS,
   readMeta,
@@ -364,6 +365,7 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       "",
       `- 場所: \`${folder}\``,
       `- タイトル: ${work.meta.title || "(なし)"}`,
+      `- 使う操作: ${controlsText(work.meta.controls)}`,
       ...notes.map((n) => `- ${n}`),
       ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
       "",

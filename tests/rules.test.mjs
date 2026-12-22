@@ -66,6 +66,7 @@ assert.deepEqual(readMeta(filled), {
   author: "2026-kind-gull",
   id: "k7q2xm4p",
   slug: "cat-fish",
+  controls: "",
   ver: 3,
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
@@ -87,6 +88,7 @@ assert.deepEqual(readMeta(again), {
   author: "2026-kind-gull",
   id: "zzzzzzzz",
   slug: "cat-fish",
+  controls: "",
   ver: 4,
 });
 // 書き戻しを2回しても同じ
