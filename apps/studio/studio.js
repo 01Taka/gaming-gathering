@@ -72,6 +72,8 @@ import { readWishes } from "./asset-work.js";
 import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
 import {
   assetChecks,
+  codeAssets,
+  hasWishes,
   importedAssetsText,
   importedNames,
   initAssets,
@@ -81,7 +83,6 @@ import {
   renderWishes,
   takePastedAssets,
   warnUnknownAssets,
-  wishedAssets,
 } from "./asset-editor.js";
 import {
   $,
@@ -1026,8 +1027,9 @@ function promptResult() {
   return buildPrompt(purpose.id, {
     values,
     guide: personalGuide(),
-    // 素材の話をする依頼だけは、まだコードに入っていない変更も合わせて伝える
-    ...(purpose.id === "assets" ? wishedAssets() : { assetsText: importedAssetsText() }),
+    assetsText: importedAssetsText(),
+    assets: codeAssets(),
+    assetsPending: hasWishes(),
     catalogText: catalogText(),
     code: draft.code,
     ver: readMeta(draft.code).ver,

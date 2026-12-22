@@ -115,6 +115,9 @@ function changeLines({ wishes, now } = current()) {
   ];
 }
 
+/** まだコードに入っていない変更があるか */
+export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
+
 // ---------------- トップ画面 ----------------
 
 /** 素材エディタを描き直す */
@@ -402,11 +405,17 @@ export function assetChecks() {
 /** 今のコードに取り込んである素材の一覧（なければ ""） */
 export const importedAssetsText = () => importedText(importsOf(current().base));
 
-/** これから取り込むものも入れた、取り込んだ素材の名前 */
-export const importedNames = () => importsOf(current().now).map(assetName);
+/** 今のコードに取り込んである素材の名前 */
+export const importedNames = () => importsOf(current().base).map(assetName);
+
+/** 今のコードの素材（AI に送る形） */
+export function codeAssets() {
+  const { library, standIns } = current().base;
+  return { imports: library, standIns, fixed: [] };
+}
 
 /** 素材の理想の状態を伝える材料（一覧・imports と standIns・入れ替え） */
-export function wishedAssets() {
+function wishedAssets() {
   const { wishes, now } = current();
   const named = (id) => ({ id, name: promptName(id) });
   return {

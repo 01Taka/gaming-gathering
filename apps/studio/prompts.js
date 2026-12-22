@@ -283,8 +283,8 @@ export function buildAssetSyncPrompt(assets, { assetsText = "", swapsText = "", 
  *   guide: string,          // メンバーID入りの説明書
  *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
  *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
- *   assets?: AssetState,    // 素材の理想の状態（素材に関する依頼で使う）
- *   swapsText?: string,     // まだコードに入っていない入れ替え（素材に関する依頼で使う。なければ ""）
+ *   assets?: AssetState,    // 今のコードの素材（素材に関する依頼で使う）
+ *   assetsPending?: boolean, // まだコードに入っていない素材の変更がある（あいだは、素材に関する依頼を送れない）
  *   code: string,           // 最新のコード
  *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
  *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
@@ -484,7 +484,9 @@ export function buildPrompt(purposeId, ctx) {
         problems.push("まだコードがありません。先に「新しく作る」で作ってください。");
       // チェックを外したら、取り込んだ素材だけを渡して、それだけを使わせる
       const auto = v.auto !== "off";
-      if (!auto && ctx.catalogText && !ctx.assetsText)
+      if (ctx.assetsPending)
+        problems.push("この依頼は、下に出ている素材の変更がゲームに入ってから送れます。");
+      else if (!auto && ctx.catalogText && !ctx.assetsText)
         problems.push(
           "取り込んだ素材がまだありません。「🎨 素材エディタを開く」から取り込むか、「足りない素材は、AIがライブラリから選ぶ」にチェックを入れてください。",
         );
@@ -497,7 +499,6 @@ export function buildPrompt(purposeId, ctx) {
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
         ...assetRules(ctx.assets),
         "",
-        ...(ctx.swapsText ? [ctx.swapsText, ""] : []),
         "## 素材についてやりたいこと",
         "",
         usage ||
