@@ -136,16 +136,23 @@ const runState = {
 
 // ---------------- 共通 ----------------
 
-function toast(text, ms = 2600) {
-  const el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = text;
+/**
+ * 画面の下に出す短いお知らせ。溜まらないように、ふつうのお知らせと注意（warn）を1つずつだけ出す
+ * （新しいものが出たら、前のものは消す）。注意は、ふつうのお知らせでは消えない。押すとすぐ消える
+ */
+function toast(text, ms = 2600, { warn = false } = {}) {
   let box = document.querySelector(".toasts");
   if (!box) {
     box = document.createElement("div");
     box.className = "toasts";
     document.body.append(box);
   }
+  box.querySelector(warn ? ".toast.warn" : ".toast:not(.warn)")?.remove();
+  const el = document.createElement("div");
+  el.className = warn ? "toast warn" : "toast";
+  el.textContent = text;
+  el.title = "押すと消えます";
+  el.addEventListener("click", () => el.remove());
   box.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -1509,7 +1516,7 @@ function fillMeta(code, { id, setup, prev, ver, notice = "" }) {
     notices.push(
       `名前は「${prev.title}」のままにしました。変えるときは「サムネイル」のタブで直してください`,
     );
-  if (notices.length) toast(notices.join("。"), 5000);
+  if (notices.length) toast(notices.join("。"), 5000, { warn: true });
   return setMetaFields(code, {
     gameId: id,
     ver,
@@ -1897,6 +1904,7 @@ async function syncLibraryFromCode(code) {
     toast(
       `素材一覧にない素材ID があります: ${unknown.join(", ")}。この音や画像は出ません。AI に「素材一覧にある素材IDだけを使って」と伝えてください`,
       8000,
+      { warn: true },
     );
   }
 }
@@ -2292,7 +2300,7 @@ function toggleImport(a) {
     return;
   }
   draft.library = [...(draft.library ?? []), a.id];
-  toast(`「${a.name}」を取り込みました。開発エディタの「素材に関する依頼」で AI に伝えられます`);
+  toast(`「${a.name}」を取り込みました。「素材に関する依頼」で使えます`);
   importsChanged();
 }
 
@@ -2467,7 +2475,7 @@ async function addOwnFiles(files, folder, pickCell) {
     libUi.open.add(ownSectionKey(genre, ALL_OWN));
     if (added[0].folder) libUi.open.add(ownSectionKey(genre, `folder:${added[0].folder}`));
     const names = added.length === 1 ? `「${added[0].label}」` : `${added.length} 個の素材`;
-    toast(`${names}を追加しました。「この作品に取り込む」を押すと、この作品で使えます`, 5000);
+    toast(`${names}を追加しました。使うときは「この作品に取り込む」を押してください`, 4000);
   }
   renderLibrary();
   if (problems.length) alert(problems.join("\n"));
@@ -2485,10 +2493,7 @@ function toggleOwn(id) {
       return;
     }
     draft.own = [...draft.own, id];
-    toast(
-      `「${label}」を取り込みました。開発エディタの「素材に関する依頼」で AI に頼むと、ゲームに入ります`,
-      5000,
-    );
+    toast(`「${label}」を取り込みました。「素材に関する依頼」で AI に使ってもらえます`, 4000);
   }
   importsChanged();
 }
@@ -2513,10 +2518,7 @@ async function chooseStandIn(a) {
   if (!draft.own.includes(a.id)) draft.own = [...draft.own, a.id];
   applyCode(setAssets(draft.code, { ver: ver + 1, standIns }));
   importsChanged();
-  toast(
-    `「${a.label}」の代わりの素材を変えました。開発エディタの「AIに伝える文章をコピー」で、AI にも伝えてください`,
-    7000,
-  );
+  toast(`「${a.label}」の代わりを変えました。開発エディタから AI にも伝えてください`, 5000);
 }
 
 // ---------------- 素材の割り当てを AI に伝える ----------------
@@ -2618,7 +2620,7 @@ async function editOwn(a, fields) {
   Object.assign(a, fields);
   await saveOwnAsset(a).catch((err) => {
     console.error(err);
-    toast("保存できませんでした");
+    toast("保存できませんでした", 5000, { warn: true });
   });
   renderLibrary();
 }
@@ -3271,7 +3273,7 @@ async function loadGuide() {
     const res = await fetch("guide.md");
     guideText = await res.text();
   } catch {
-    toast("説明書を読み込めませんでした。ページを再読み込みしてください。");
+    toast("説明書を読み込めませんでした。ページを再読み込みしてください。", 8000, { warn: true });
   }
   updatePromptPreview();
 }
@@ -4166,7 +4168,9 @@ async function init() {
     await refreshOwnAssets();
   } catch (err) {
     console.error(err);
-    toast("オリジナル素材を読み込めませんでした。ページを再読み込みしてください", 8000);
+    toast("オリジナル素材を読み込めませんでした。ページを再読み込みしてください", 8000, {
+      warn: true,
+    });
   }
   projects = await listProjects().catch(() => []);
   draft.studentId = (await getSetting("studentId").catch(() => "")) || "";

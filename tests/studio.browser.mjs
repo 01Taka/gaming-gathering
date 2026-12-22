@@ -274,6 +274,13 @@ try {
   assert.equal(/ver: (\d+)/.exec(await codeNow())[1], verNow);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "own.png") });
 
+  // 画面の下のお知らせは溜まらない。押すと消える
+  assert.deepEqual(await page.locator(".toast").allInnerTexts(), [
+    "「ジャンプ」の代わりを変えました。開発エディタから AI にも伝えてください",
+  ]);
+  await page.locator(".toast").click();
+  assert.equal(await page.locator(".toast").count(), 0);
+
   // まだ伝わっていないお知らせ: 割り当てが入らない依頼のときだけ出る
   await openPurpose("bug");
   assert.ok(await page.isVisible("#asset-notice"));
