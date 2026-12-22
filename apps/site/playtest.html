@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>テストプレイ | Gaming Gathering</title>
+    <link rel="stylesheet" href="site.css" />
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <!--
+      マージ前の提出を、PR のリンクから遊ぶページ。?game=games/<年>/<メンバーID>/<作品ID>-<安全な名前>
+      提出用のブランチ（submission/…）にある game.js を GitHub から読み、ギャラリーと同じ sandbox の中で動かす。
+    -->
+    <header class="top">
+      <a class="logo" href="./">Gaming Gathering</a><span>テストプレイ</span>
+    </header>
+    <main>
+      <h1 id="title">テストプレイ</h1>
+      <p class="lead" id="lead"></p>
+      <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
+      <p class="error" id="error" role="alert" hidden></p>
+      <div class="pad" id="pad" hidden>
+        <div class="pad-arrows">
+          <button type="button" data-key="ArrowUp" aria-label="上">▲</button>
+          <button type="button" data-key="ArrowLeft" aria-label="左">◀</button>
+          <button type="button" data-key="ArrowRight" aria-label="右">▶</button>
+          <button type="button" data-key="ArrowDown" aria-label="下">▼</button>
+        </div>
+        <div class="pad-ab">
+          <button type="button" data-key="KeyX">B</button>
+          <button type="button" data-key="Space">A</button>
+        </div>
+      </div>
+      <p class="tools">
+        <button type="button" id="again" disabled>最初から遊ぶ</button>
+        <a id="pr" hidden>GitHub の PR を見る</a>
+      </p>
+    </main>
+    <script type="module">
+      import { parse } from "./studio/acorn.js";
+      import { libraryIdsIn } from "./studio/library.js";
+      import { guardLoops, loopMessage } from "./studio/loop-guard.js";
+      import { MEMBER_ID_RE } from "./studio/member-id.js";
+      import { ASSET_TYPES, extOf, GAME_ID_RE, readMeta, SLUG_RE } from "./studio/rules.js";
+
+      const $ = (id) => document.getElementById(id);
+      const repo = window.GG_SITE.repo;
+      const KEY_CODES = {
+        ArrowLeft: 37,
+        ArrowUp: 38,
+        ArrowRight: 39,
+        ArrowDown: 40,
+        Space: 32,
+        KeyX: 88,
+      };
+      let work = null; // { code, assets }
+      let frame = null;
+
+      /** ?game= から、作品の場所と提出用のブランチを決める。決まった形のもの以外は開かない */
+      function target() {
+        const path = new URLSearchParams(location.search).get("game") || "";
+        const m = /^games\/\d{4}\/([a-z0-9-]+)\/([a-z0-9]+)-([a-z-]+)$/.exec(path);
+        if (!m || !MEMBER_ID_RE.test(m[1]) || !GAME_ID_RE.test(m[2]) || !SLUG_RE.test(m[3]))
+          return null;
+        return { path, member: m[1], branch: `submission/${m[1]}/${m[2]}` };
+      }
+
+      function stop(text) {
+        $("status").textContent = text;
+      }
+
+      function dataUrl(buffer, mime) {
+        return new Promise((ok, ng) => {
+          const reader = new FileReader();
+          reader.onload = () => ok(reader.result);
+          reader.onerror = () => ng(reader.error);
+          reader.readAsDataURL(new Blob([buffer], { type: mime }));
+        });
+      }
+
+      async function get(url) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`${url}: ${res.status}`);
+        return res;
+      }
+
+      /** 使っているライブラリの素材（公開サイトにあるもの）を data URL にする */
+      async function loadAssets(code) {
+        const catalog = await (await get("library/catalog.json")).json();
+        const files = new Map(catalog.assets.map((a) => [a.id, a.file]));
+        const entries = libraryIdsIn(code, catalog).map(async (id) => {
+          const file = files.get(id);
+          const buffer = await (await get(`library/${file}`)).arrayBuffer();
+          return [id, await dataUrl(buffer, ASSET_TYPES[extOf(file)].mime)];
+        });
+        return Object.fromEntries(await Promise.all(entries));
+      }
+
+      function showError(text) {
+        $("error").textContent = text;
+        $("error").hidden = false;
+      }
+
+      function play() {
+        $("error").hidden = true;
+        stop("");
+        frame?.remove();
+        frame = document.createElement("iframe");
+        // まだ確かめていないコードなので、このサイトの下書きなどに触れないよう sandbox の中で動かす
+        frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
+        frame.setAttribute("allow", "autoplay; gamepad");
+        frame.title = "game";
+        frame.src = "studio/play.html";
+        $("stage").appendChild(frame);
+      }
+
+      const send = (msg) => frame?.contentWindow.postMessage({ source: "gg-studio", ...msg }, "*");
+
+      window.addEventListener("message", (e) => {
+        if (!frame || e.source !== frame.contentWindow || !e.data) return;
+        const msg = e.data;
+        if (msg.source === "gg-play" && msg.type === "hello") {
+          send({ type: "run", code: guardLoops(work.code, parse), assets: work.assets });
+          frame.focus();
+        } else if (msg.source === "gg-play" && msg.type === "loop") {
+          showError(loopMessage(Number(msg.line), String(msg.loop)));
+        } else if (msg.source === "gg" && msg.type === "error" && $("error").hidden) {
+          const line = Number(msg.line) ? `${Number(msg.line)} 行目: ` : "";
+          showError(`エラーで止まりました。${line}${String(msg.message)}`);
+        }
+      });
+
+      // キーボードのない端末（スマホ・タブレット）では、画面のボタンをキーのかわりにする
+      $("pad").hidden = !matchMedia("(any-pointer: coarse)").matches;
+      for (const button of $("pad").querySelectorAll("button")) {
+        const code = button.dataset.key;
+        const key = (down) => send({ type: "key", code, keyCode: KEY_CODES[code], down });
+        let pressedAt = 0;
+        let release = 0; // 離す合図を待たせているタイマー
+        const up = () => {
+          clearTimeout(release);
+          release = 0;
+          key(false);
+        };
+        button.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          button.setPointerCapture(e.pointerId);
+          if (release) up();
+          pressedAt = performance.now();
+          key(true);
+        });
+        // すばやく叩くと、1コマのうちに押して離したことになり、ゲームが気づかない。最低でも80ミリ秒は押す
+        button.addEventListener("lostpointercapture", () => {
+          release = setTimeout(up, Math.max(0, 80 - (performance.now() - pressedAt)));
+        });
+        button.addEventListener("contextmenu", (e) => e.preventDefault());
+      }
+      $("again").addEventListener("click", play);
+
+      const game = target();
+      if (!game) {
+        stop("リンクが正しくありません。PR の「テストプレイ」から開いてください。");
+      } else {
+        $("pr").href =
+          `https://github.com/${repo}/pulls?q=${encodeURIComponent(`is:pr head:${game.branch}`)}`;
+        $("pr").hidden = false;
+        try {
+          const res = await fetch(
+            `https://raw.githubusercontent.com/${repo}/refs/heads/${game.branch}/${game.path}/game.js`,
+          );
+          if (res.status === 404) {
+            stop("この提出は見つかりません。もうマージされたか、取り下げられています。");
+          } else if (!res.ok) {
+            throw new Error(`game.js: ${res.status}`);
+          } else {
+            const code = await res.text();
+            const title = readMeta(code).title || "（タイトルなし）";
+            $("title").textContent = title;
+            document.title = `${title} | テストプレイ`;
+            $("lead").textContent =
+              `作: ${game.member}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
+            work = { code, assets: await loadAssets(code) };
+            $("again").disabled = false;
+            play();
+          }
+        } catch (err) {
+          console.warn(err);
+          stop("読み込めませんでした。ネットのつながりを確かめて、開き直してください。");
+        }
+      }
+    </script>
+  </body>
+</html>

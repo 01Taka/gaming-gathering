@@ -101,3 +101,75 @@ h2 {
 .empty {
   color: #5b6576;
 }
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tools button {
+  font: inherit;
+  padding: 10px 16px;
+  border: 1px solid #d8dde5;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+.error {
+  background: #fdecec;
+  color: #8f1d1d;
+  border-radius: 8px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* 画面のボタン（スマホ・タブレットのテストプレイ） */
+.pad {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+}
+.pad[hidden] {
+  display: none;
+}
+.pad-arrows {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(3, 56px);
+}
+.pad-arrows [data-key="ArrowUp"] {
+  grid-area: 1 / 2;
+}
+.pad-arrows [data-key="ArrowLeft"] {
+  grid-area: 2 / 1;
+}
+.pad-arrows [data-key="ArrowRight"] {
+  grid-area: 2 / 3;
+}
+.pad-arrows [data-key="ArrowDown"] {
+  grid-area: 3 / 2;
+}
+.pad-ab {
+  display: flex;
+  gap: 12px;
+}
+.pad button {
+  border: 0;
+  border-radius: 12px;
+  background: #1d2430;
+  color: #fff;
+  font: inherit;
+  font-size: 20px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pad button:active {
+  background: #2f6fde;
+}
+.pad-ab button {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+}

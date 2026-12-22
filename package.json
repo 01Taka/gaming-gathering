@@ -9,7 +9,7 @@
     "build": "tsc -b && npm run gg:build",
     "lint": "eslint .",
     "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/own-assets.test.mjs && node tests/backup.test.mjs && node tests/loop-guard.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/festival-config.test.mjs && node --experimental-strip-types --no-warnings tests/hitbox.test.mjs && node --experimental-strip-types --no-warnings tests/physics.test.mjs",
-    "test:browser": "node tests/studio.browser.mjs && node tests/festival.browser.mjs",
+    "test:browser": "node tests/studio.browser.mjs && node tests/playtest.browser.mjs && node tests/festival.browser.mjs",
     "test:games": "node scripts/launch-all.mjs",
     "format": "prettier --write .",
     "gg:engine": "vite build --config packages/engine/vite.config.ts",

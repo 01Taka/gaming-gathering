@@ -21,9 +21,9 @@
   </head>
   <body>
     <!--
-      制作ページとギャラリーが、sandbox 付きの iframe の中で開くページ。
+      制作ページ・ギャラリー・テストプレイ（playtest.html）が、sandbox 付きの iframe の中で開くページ。
       生徒のコードはここでだけ動くので、制作ページの下書きなどには触れられない。
-      ・制作ページから: postMessage で { type: "run", code, assets } が届く
+      ・制作ページとテストプレイから: postMessage で { type: "run", code, assets } が届く
       ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
     -->
     <div id="gg-root"></div>
@@ -101,6 +101,13 @@
           }
           if (msg.type === "snapshot") {
             parent.postMessage({ source: "gg", type: "snapshot", data: GG.snapshot() }, "*");
+            return;
+          }
+          if (msg.type === "key") {
+            // テストプレイの画面のボタン（スマホ用）。キーボードのかわりにする
+            var key = new KeyboardEvent(msg.down ? "keydown" : "keyup", { code: msg.code });
+            Object.defineProperty(key, "keyCode", { value: msg.keyCode }); // Phaser が見る番号
+            window.dispatchEvent(key);
             return;
           }
           if (msg.type !== "run" || started) return;
