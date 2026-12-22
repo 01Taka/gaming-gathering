@@ -38,7 +38,9 @@ const define = (title, body) =>
   `GG.defineGame({ api: 1, title: "${title}", author: "test-member", timeLimit: 5, ${body} });`;
 const GAMES = {
   quick: define("quick", "update(g) { if (g.time > 0.3) g.end({ cleared: true, stars: 3 }); }"),
-  hang: define("hang", "update(g) { if (g.time > 1) while (true) {} }"),
+  // 描画の遅い環境（CI）でも同じ時刻に固まるよう、ゲームの中の時間ではなく実際の時間で固める。
+  // ゲームの時間だと、固まるまでに30秒ほどかかり、先に全体の上限（35秒）で飛ばされることがある
+  hang: `${define("hang", "update() {}")} setTimeout(() => { while (true) {} }, 3000);`,
   "load-hang": "while (true) {}",
   error: define("error", "update(g) { if (g.time > 0.3) nothing.x = 1; }"),
   syntax: "GG.defineGame({ api: 1, ",
@@ -263,7 +265,6 @@ const tests = {
         const page = await start(kind, "hang");
         await has(page, "swap", 2);
         const list = await log(page);
-        // 絵を描くのが遅い環境では、固まる場面までの時間が延びるので、最後の合図から数える
         const skipped = list.filter((l) => l[1] === "swap")[1][0];
         const silence = skipped - (await page.evaluate(() => window.__lastSign));
         assert.ok(silence > 9500 && silence < 13000, `合図が途切れてから飛ばすまで ${silence}ms`);
