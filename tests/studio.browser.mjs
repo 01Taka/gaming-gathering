@@ -3,6 +3,7 @@
 //   ・終わらないくり返しを止めて、行番号を出す
 //   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
+//   ・送ったフォームを、貼り付けて実行したときに空にする
 //   ・追加 → この作品に取り込む → 割り当てのぶつかり → 外す → 削除 → ZIP で保存して読み込む
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -296,12 +297,16 @@ try {
   assert.equal((await stored()).own.length, 4);
 
   // ZIP で保存して読み込む: 取り込んだ素材だけが入り、もうある素材は増えない
+  // （今開いている作品を書き出す）
   await page.click('[data-tab="projects"]');
-  const waiting = page.waitForEvent("download");
   await page
     .locator("#project-list li", { hasText: "作品いち" })
-    .getByText("この作品だけ書き出す")
+    .getByRole("button", { name: /^(開く|編集中)$/ })
     .click();
+  await page.click('[data-tab="submit"]');
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "submit.png") });
+  const waiting = page.waitForEvent("download");
+  await page.click("#export-work");
   const zip = join(tmpdir(), `gg-studio-test-${process.pid}.zip`);
   await (await waiting).saveAs(zip);
   await page.setInputFiles("#import-zip", zip);
@@ -439,10 +444,7 @@ try {
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
   const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
-  const play = async (body) => {
-    await page.click('[data-tab="projects"]');
-    await page.click("#new-project");
-    const code = `GG.defineGame({ api: 1, title: "くり返し", author: "a", timeLimit: 30,\n${body}\n});`;
+  const pasteCode = async (code) => {
     await page.click("#paste-run");
     await page.locator("#paste-box").waitFor();
     await page.evaluate((text) => {
@@ -452,6 +454,13 @@ try {
         .getElementById("paste-box")
         .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
     }, code);
+  };
+  const play = async (body) => {
+    await page.click('[data-tab="projects"]');
+    await page.click("#new-project");
+    await pasteCode(
+      `GG.defineGame({ api: 1, title: "くり返し", author: "a", timeLimit: 30,\n${body}\n});`,
+    );
     await page.locator("#play-status").getByText("を実行中").waitFor();
     // タイトルから始める。遅い環境では、「実行中」になってもタイトルがまだ出ていないことがあるので、出てから押す
     const phase = () => frameOf().evaluate(() => window.GG?.snapshot()?.phase ?? "loading");
@@ -554,6 +563,76 @@ try {
   assert.ok(await page.isHidden("#both-box"));
   assert.deepEqual(pageErrors, []);
   console.log("マウスとキーの両方を使うお知らせ: OK");
+
+  // フォームのクリア
+  const formGame = (n) =>
+    `GG.defineGame({ api: 1, title: "フォーム", author: "a", timeLimit: 30, setup() { this.n = ${n}; } });`;
+  const purpose = (id) => page.click(`[data-purpose="${id}"]`);
+  /** コードが入って、動き出すまで待つ（動き出すとゲーム画面にフォーカスが移るので、入力はそのあと） */
+  const placedVer = async (n) => {
+    const placed = async () => (await page.inputValue("#code")).includes(`this.n = ${n}`);
+    await until(placed, `貼り付け ${n}`);
+    await page.locator("#play-status").getByText("を実行中").waitFor();
+  };
+  // 新しく作る: 作品ができたら空になる（自動で消す設定が切でも）
+  await page.click('[data-tab="prompt"]');
+  await page.uncheck("#auto-clear");
+  await page.click('[data-tab="projects"]');
+  await page.click("#new-project");
+  await page.fill("#pf-new-idea", "ねこのゲーム");
+  await page.click("#copy-prompt");
+  await pasteCode("コードではない文章");
+  await page.locator("#choice-buttons button").click();
+  assert.equal(await page.inputValue("#pf-new-idea"), "ねこのゲーム"); // 作品ができなければ残る
+  await pasteCode(formGame(1));
+  await placedVer(1);
+  await page.locator("#pf-assets-usage").waitFor();
+  await purpose("new");
+  assert.equal(await page.inputValue("#pf-new-idea"), "");
+  // 切なら、送ったフォームも残る
+  await purpose("bug");
+  await page.fill("#pf-bug-problem", "体力が減る");
+  await page.fill("#pf-bug-expect", "減らない");
+  await page.click("#copy-prompt");
+  await pasteCode(formGame(2));
+  await placedVer(2);
+  assert.equal(await page.inputValue("#pf-bug-problem"), "体力が減る");
+  // 入なら消える。コピーしたあとに書きかえた欄と、コピーしていない状況は残る
+  await page.check("#auto-clear");
+  await purpose("newai");
+  await page.fill("#pf-newai-wish", "ボスを足す");
+  await purpose("bug");
+  await page.click("#copy-prompt");
+  await page.fill("#pf-bug-expect", "書きかけ");
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "form.png") });
+  // 答えを待つあいだに再読み込みしても、消す対象を覚えている
+  await until(async () => /保存しました/.test(await page.innerText("#save-status")), "保存");
+  await page.reload();
+  await page.locator("#play-status").getByText("を実行中").waitFor();
+  await page.click('[data-tab="prompt"]');
+  assert.equal(await page.inputValue("#pf-bug-problem"), "体力が減る");
+  await pasteCode(formGame(3));
+  await placedVer(3);
+  await until(async () => (await page.inputValue("#pf-bug-problem")) === "", "自動で消える");
+  assert.equal(await page.inputValue("#pf-bug-expect"), "書きかけ");
+  await purpose("newai");
+  assert.equal(await page.inputValue("#pf-newai-wish"), "ボスを足す");
+  // ボタン: 今のフォームの文章を全部消す。チェックボックスの設定は残す
+  await page.click("#clear-form");
+  assert.equal(await page.inputValue("#pf-newai-wish"), "");
+  assert.ok(await page.isDisabled("#clear-form"));
+  await purpose("assets");
+  await page.uncheck("#pf-assets-auto");
+  await page.fill("#pf-assets-usage", "音を鳴らす");
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, "assets-form.png") });
+  await page.click("#clear-form");
+  assert.equal(await page.inputValue("#pf-assets-usage"), "");
+  assert.ok(!(await page.isChecked("#pf-assets-auto")));
+  await purpose("bug");
+  assert.equal(await page.inputValue("#pf-bug-expect"), "書きかけ");
+  assert.deepEqual(pageErrors, []);
+  console.log("フォームのクリア: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);

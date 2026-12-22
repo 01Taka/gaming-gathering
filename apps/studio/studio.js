@@ -570,9 +570,14 @@ async function handlePasted(text) {
     return false;
   }
   hideRequest();
+  const key = draft.key;
+  const code = extractCode(text);
+  // ほかの作品を開いたまま、「新しく作る」の答えを貼ることもある
+  const forNew = !draft.code.trim() || readMeta(code).id === pendingId;
   // 「新しく作る」で作ったコードをはじめて貼ったら、次は効果音などを入れることが多いので「素材に関する依頼」を開く
   const first = currentPurpose().id === "new";
-  const placed = await placePastedCode(extractCode(text));
+  const placed = await placePastedCode(code);
+  if (placed) clearSentForm({ key, created: forNew && draft.key !== key });
   if (placed && first && draft.code.trim()) {
     draft.purpose = "assets";
     scheduleSave();
@@ -840,11 +845,55 @@ function promptValues(id) {
   return draft.prompts[id];
 }
 
-function setPromptValue(id, key, value) {
-  promptValues(id)[key] = value;
+function savePromptValues(id) {
   if (id === "new") setSetting("newPrompt", newPromptValues).catch(() => {});
   else scheduleSave();
+}
+
+function setPromptValue(id, key, value) {
+  promptValues(id)[key] = value;
+  savePromptValues(id);
   updatePromptPreview();
+}
+
+/** 状況の入力欄のうち、クリアで消すもの（チェックボックスは書いた文章ではなく設定なので残す） */
+function clearableFields(id) {
+  return purposeById(id).fields.filter((f) => f.type !== "check");
+}
+
+/**
+ * 状況の入力欄を空にする。
+ * sent（コピーしたときの中身）があれば、そのあと書きかえた欄はまだ送っていないので残す
+ */
+function clearForm(id, sent) {
+  const values = promptValues(id);
+  for (const { key } of clearableFields(id)) {
+    if (!sent || (values[key] ?? "") === (sent[key] ?? "")) values[key] = "";
+  }
+  savePromptValues(id);
+  renderPurposeForm();
+}
+
+/**
+ * 最後に「AIに送る文章をコピー」したフォーム { id: 状況, key: 作品, values: そのときの中身 }。
+ * AI の答えを待つあいだに再読み込みしても消せるように、ブラウザに保存する
+ */
+let lastCopied = null;
+
+function setLastCopied(value) {
+  lastCopied = value;
+  setSetting("lastCopiedForm", value).catch(() => {});
+}
+
+/**
+ * 貼り付けたコードが作品に入ったら、送り終わったフォームを空にする。
+ * 「新しく作る」は、作品ができたら設定に関係なく空にする（次の作品のために）
+ */
+function clearSentForm({ key, created }) {
+  if (created) clearForm("new");
+  if (lastCopied?.key !== key) return; // ほかの作品のフォームは、その作品に貼るまで待つ
+  if (!created && $("auto-clear").checked) clearForm(lastCopied.id, lastCopied.values);
+  setLastCopied(null);
 }
 
 function selectPurpose(id) {
@@ -1034,6 +1083,11 @@ const PROMPT_WARN_CHARS = 30000;
 function updatePromptPreview() {
   if (!$("prompt-preview")) return;
   const { text, problems } = promptResult();
+  const { id } = currentPurpose();
+  const values = promptValues(id);
+  $("clear-form").disabled = !clearableFields(id).some((f) => values[f.key]);
+  // 作品ができる前の「新しく作る」は、設定に関係なく消す
+  $("auto-clear-row").hidden = !draft.code.trim();
   $("prompt-preview").textContent = text;
   // 素材がない・コードがないなど、送っても意味がないときはコピーできなくする
   $("copy-prompt").disabled = problems.length > 0;
@@ -1063,6 +1117,8 @@ function copyPrompt() {
     return;
   }
   copyText(text, "prompt");
+  const { id } = currentPurpose();
+  setLastCopied({ id, key: draft.key, values: { ...promptValues(id) } });
 }
 
 // ---------------- 作品一覧 ----------------
@@ -1148,16 +1204,6 @@ function renderProjects() {
       e.stopPropagation();
       removeProject(p);
     });
-    const out = document.createElement("button");
-    out.type = "button";
-    out.className = "quiet";
-    out.textContent = "この作品だけ書き出す";
-    out.hidden = !p.code.trim();
-    out.addEventListener("click", (e) => {
-      e.stopPropagation();
-      exportWork(current ? draft : p);
-    });
-    sub.append(out);
     actions.append(openBtn, del);
     li.append(info, actions);
     list.append(li);
@@ -1237,7 +1283,7 @@ async function removeProject(p) {
   const title = readMeta(p.code).title || "この作品";
   if (
     !confirm(
-      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先に「この作品だけ書き出す」でファイルに残してください。`,
+      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先にその作品を開いて、「保存・提出」の「この作品だけ書き出す」でファイルに残してください。`,
     )
   ) {
     return;
@@ -3190,6 +3236,7 @@ function packageFiles(work, { forSubmit = false } = {}) {
 }
 
 function renderChecks() {
+  $("export-work").disabled = !draft.code.trim();
   const meta = readMeta(draft.code);
   const items = [];
   const add = (state, text) => items.push({ state, text });
@@ -3860,6 +3907,11 @@ async function init() {
   const last = await getSetting("lastProject").catch(() => undefined);
   const start = projects.find((p) => p.key === last) ?? projects[0];
   newPromptValues = (await getSetting("newPrompt").catch(() => null)) || {};
+  lastCopied = (await getSetting("lastCopiedForm").catch(() => null)) ?? null;
+  $("auto-clear").checked = (await getSetting("autoClearForm").catch(() => undefined)) !== false;
+  $("auto-clear").addEventListener("change", (e) => {
+    setSetting("autoClearForm", e.target.checked).catch(() => {});
+  });
   if (start) await openProject(start);
   else await startNewDraft();
   showTab(projects.length > 1 ? "projects" : "prompt");
@@ -3963,6 +4015,11 @@ async function init() {
     runGame();
   });
   $("copy-prompt").addEventListener("click", copyPrompt);
+  $("clear-form").addEventListener("click", () => {
+    if (confirm("このフォームに書いた文章をすべて消しますか？元に戻せません。"))
+      clearForm(currentPurpose().id);
+  });
+  $("export-work").addEventListener("click", () => exportWork(draft));
   $("debug-toggle").addEventListener("change", () => {
     $("debug-legend").hidden = $("debug-toggle").value === "off";
     runState.frame?.contentWindow?.postMessage(

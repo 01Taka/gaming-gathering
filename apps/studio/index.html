@@ -100,6 +100,14 @@
             </details>
           </div>
           <div class="purpose-form" id="purpose-form"></div>
+          <div class="row form-tools">
+            <label class="inline" id="auto-clear-row"
+              ><input type="checkbox" id="auto-clear" checked />
+              貼り付けて実行したら、送った文章を自動で消す</label
+            >
+            <span class="spacer"></span>
+            <button type="button" id="clear-form">フォームをすべてクリア</button>
+          </div>
           <div class="row">
             <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
             <details class="ai-menu" id="open-ai">
@@ -277,12 +285,13 @@
             <details class="info">
               <summary aria-label="説明を見る" title="説明">i</summary>
               <div class="info-body">
-                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存に使います。<br />全作品、これまでのバージョン、オリジナル素材が1つのZIPに入ります。学籍番号は入りません。提出した作品を出し直すための鍵も入るので、ほかの人には渡さないでください。<br />ZIPから読み込んでも、今ある作品は消えません。ない作品は足し、同じ作品は新しいほうを残し、両方で別々に変わっていたら両方残します。
+                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存に使います。<br />全作品、これまでのバージョン、オリジナル素材が1つのZIPに入ります。「この作品だけ書き出す」は、今開いている作品の今のコードと、取り込んだオリジナル素材だけです。学籍番号は入りません。提出した作品を出し直すための鍵も入るので、ほかの人には渡さないでください。<br />ZIPから読み込んでも、今ある作品は消えません。ない作品は足し、同じ作品は新しいほうを残し、両方で別々に変わっていたら両方残します。
               </div>
             </details>
           </div>
           <div class="row">
             <button type="button" class="primary" id="backup-all">全作品をまとめて保存</button>
+            <button type="button" id="export-work">この作品だけ書き出す</button>
             <label class="button"
               >ZIPから読み込む<input type="file" id="import-zip" accept=".zip" hidden
             /></label>
