@@ -623,6 +623,12 @@ try {
   assert.ok(await page.isDisabled("#clear-form"));
   await purpose("assets");
   await page.uncheck("#pf-assets-auto");
+  // 補足は、ⓘ を押したときだけ出る
+  const tip = page.locator("#purpose-form .info");
+  assert.equal(await tip.locator(".info-body").isVisible(), false);
+  await tip.locator("summary").click();
+  assert.match(await tip.locator(".info-body").innerText(), /「取り込んだ素材」だけ/);
+  assert.ok(!(await page.isChecked("#pf-assets-auto"))); // ⓘ を押してもチェックは変わらない
   await page.fill("#pf-assets-usage", "音を鳴らす");
   if (process.env.SHOTS)
     await page.screenshot({ path: join(process.env.SHOTS, "assets-form.png") });

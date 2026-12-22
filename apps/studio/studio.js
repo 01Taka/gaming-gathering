@@ -926,6 +926,21 @@ function renderPrompt() {
   renderPurposeForm();
 }
 
+/** 補足の説明（ⓘ を押したときだけ出す） */
+function infoTip(text) {
+  const info = document.createElement("details");
+  info.className = "info";
+  const mark = document.createElement("summary");
+  mark.textContent = "i";
+  mark.title = "説明";
+  mark.setAttribute("aria-label", "説明を見る");
+  const body = document.createElement("div");
+  body.className = "info-body";
+  body.textContent = text;
+  info.append(mark, body);
+  return info;
+}
+
 function renderPurposeForm() {
   const purpose = currentPurpose();
   const values = promptValues(purpose.id);
@@ -939,7 +954,12 @@ function renderPurposeForm() {
     label.textContent = f.label + (f.required ? "" : "");
     const id = `pf-${purpose.id}-${f.key}`;
     label.htmlFor = id;
-    wrap.append(label);
+    if (f.tip) {
+      const head = document.createElement("div");
+      head.className = "head";
+      head.append(label, infoTip(f.tip));
+      wrap.append(head);
+    } else wrap.append(label);
 
     if (f.type === "version") {
       const select = document.createElement("select");
@@ -976,10 +996,7 @@ function renderPurposeForm() {
         check();
       });
       check();
-      const tip = document.createElement("small");
-      tip.textContent =
-        "どの版がよかったか分からないときは、右上の「遊ぶ版」で試しに遊んで確かめられます。";
-      wrap.append(select, warn, tip);
+      wrap.append(select, warn);
     } else if (f.type === "snapshot") {
       const row = document.createElement("div");
       row.className = "row";
@@ -994,11 +1011,7 @@ function renderPurposeForm() {
         runState.snapshotFor = "bug";
         runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
       });
-      const state = document.createElement("small");
       const has = String(values[f.key] ?? "").trim();
-      state.textContent = has
-        ? "取り込み済み（もう一度押すと取り込み直します）"
-        : "ゲームを動かして、おかしな場面になったら押します。何が・どこにあるかがAIに伝わります。";
       row.append(btn);
       if (has) {
         const clear = document.createElement("button");
@@ -1010,7 +1023,12 @@ function renderPurposeForm() {
         });
         row.append(clear);
       }
-      wrap.append(row, state);
+      wrap.append(row);
+      if (has) {
+        const state = document.createElement("small");
+        state.textContent = "取り込み済み（もう一度押すと取り込み直します）";
+        wrap.append(state);
+      }
     } else if (f.type === "check") {
       const box = document.createElement("input");
       box.type = "checkbox";
@@ -1021,9 +1039,6 @@ function renderPurposeForm() {
       );
       label.classList.add("inline");
       label.prepend(box);
-      const tip = document.createElement("small");
-      tip.textContent = f.tip;
-      wrap.append(tip);
     } else {
       const ta = document.createElement("textarea");
       ta.id = id;
@@ -2763,13 +2778,11 @@ function pickSlot(a, { from = "", onlyFree = false, exclude = "", freed = "" } =
         check();
         if (!ok.disabled) finish(id());
       });
-      form.append(label, ok, error);
-      box.append(
-        note(
-          `ライブラリの${word}を置き換えずに、新しい素材として入れます。空のままなら ${auto} になります。取り込んだあと、「素材に関する依頼」で AI に使うように頼んでください。提出した作品では${kind === "sound" ? "鳴りません" : "透明になります"}。`,
-        ),
-        form,
+      const tip = infoTip(
+        `ライブラリの${word}を置き換えずに、新しい素材として入れます。空のままなら ${auto} になります。取り込んだあと、「素材に関する依頼」で AI に使うように頼んでください。提出した作品では${kind === "sound" ? "鳴りません" : "透明になります"}。`,
       );
+      form.append(label, ok, tip, error);
+      box.append(form);
       check();
     };
 

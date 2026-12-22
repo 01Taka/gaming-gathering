@@ -4,6 +4,7 @@
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
  * check（チェックボックス。最初は入っていて、外すと値が "off" になる）
+ * tip は補足の説明（欄の名前の横の ⓘ を押すと出る）。
  * required が付いた欄が空なら、コピーする前に知らせる。
  */
 export const PURPOSES = [
@@ -60,7 +61,12 @@ export const PURPOSES = [
         label: "本当はどうなってほしい？（なくてもよい）",
         placeholder: "例: 敵の絵に重なったときだけ減ってほしい",
       },
-      { key: "snapshot", type: "snapshot", label: "おかしな場面の画面の状態（なくてもよい）" },
+      {
+        key: "snapshot",
+        type: "snapshot",
+        label: "おかしな場面の画面の状態（なくてもよい）",
+        tip: "ゲームを動かして、おかしな場面になったら押します。何が・どこにあるかがAIに伝わります。",
+      },
     ],
   },
   {
@@ -83,7 +89,13 @@ export const PURPOSES = [
     hint: "前の版から作り直したい",
     detail: "前の版のアイデアのほうがよかったので、その版から作り直したいとき",
     fields: [
-      { key: "ver", type: "version", label: "戻る版", required: true },
+      {
+        key: "ver",
+        type: "version",
+        label: "戻る版",
+        required: true,
+        tip: "どの版がよかったか分からないときは、右上の「遊ぶ版」で試しに遊んで確かめられます。",
+      },
       {
         key: "wish",
         label: "その版から何をしたい？",

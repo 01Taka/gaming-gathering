@@ -181,11 +181,16 @@
 
         <!-- 保存・提出 -->
         <div class="panel" id="tab-submit" role="tabpanel">
-          <h2>提出する</h2>
-          <p class="note">
-            提出した作品は、作者（メンバーID）の名前で MIT
-            ライセンスとして公開されます（だれでも遊んだり、直したりできます）。
-          </p>
+          <div class="head">
+            <h2>提出する</h2>
+            <details class="info">
+              <summary aria-label="説明を見る" title="説明">i</summary>
+              <div class="info-body">
+                提出した作品は、作者（メンバーID）の名前で MIT
+                ライセンスとして公開されます（だれでも遊んだり、直したりできます）。
+              </div>
+            </details>
+          </div>
           <!-- 学籍番号がまだないときは、提出の代わりにこちらを出す -->
           <form class="need-id" id="submit-need-id" hidden>
             <p>
@@ -545,11 +550,16 @@
 
     <!-- スプライトシートを分けて、使うコマを選ぶ -->
     <dialog id="sheet-dialog">
-      <h2>スプライトシートを分ける</h2>
+      <div class="head">
+        <h2>スプライトシートを分ける</h2>
+        <details class="info">
+          <summary aria-label="説明を見る" title="説明">i</summary>
+          <div class="info-body">
+            1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
+          </div>
+        </details>
+      </div>
       <p class="meta" id="sheet-name"></p>
-      <p class="note">
-        1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
-      </p>
       <div class="sheet-fields">
         <label>幅 <input type="number" id="sheet-w" min="1" /></label>
         <label>高さ <input type="number" id="sheet-h" min="1" /></label>
