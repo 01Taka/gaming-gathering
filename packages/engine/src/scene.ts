@@ -13,7 +13,10 @@ import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } f
 
 /** オリジナル素材の ID（icon-mine-k7q2xm など。部員が用意した素材）。効果音・BGM はファイルも代わりの素材もなければ鳴らないだけ */
 const OWN_ID_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
-const BLANK = "__gg-blank";
+/** 代わりを決めていない（か、使えない値の）オリジナル素材の色 */
+const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
+const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -426,7 +429,42 @@ export class GGScene extends Phaser.Scene {
     }
   }
 
-  /** 作品の standIns に書いてある、代わりの素材ID。なければそのまま返す */
+  /** 1色の画像（代わりの色を、画像と同じように扱うため） */
+  private colorTexture(color: string): string {
+    const key = `__gg-color-${color.toLowerCase()}`;
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, 4, 4);
+      if (texture) {
+        texture.context.fillStyle = color;
+        texture.context.fillRect(0, 0, 4, 4);
+        texture.refresh();
+      }
+    }
+    return key;
+  }
+
+  /** 絵文字の画像。w と h の比に合わせて作り、引きのばしても形がゆがまないようにする */
+  private emojiTexture(emoji: string, w: number, h: number): string {
+    const long = 256;
+    const scale = long / Math.max(w, h, 1);
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const key = `__gg-emoji-${emoji}-${cw}x${ch}`;
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, cw, ch);
+      if (texture) {
+        const { context } = texture;
+        context.font = `${Math.min(cw, ch) * 0.8}px ${EMOJI_FONT}`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(emoji, cw / 2, ch / 2 + Math.min(cw, ch) * 0.05);
+        texture.refresh();
+      }
+    }
+    return key;
+  }
+
+  /** 作品の standIns に書いてある、代わりの素材（ID・色・絵文字）。なければそのまま返す */
   private standIn(name: string): string {
     const map = this.def.standIns;
     const id = map && Object.hasOwn(map, name) ? map[name] : name;
@@ -587,18 +625,23 @@ export class GGScene extends Phaser.Scene {
           } = {},
         ) {
           let name = String(o.name ?? "");
-          // オリジナル素材は、ファイルがなければ（提出した作品など）代わりの素材を出す。それもなければ透明な四角にする
+          // オリジナル素材は、ファイルがなければ（提出した作品など）代わりの素材・色・絵文字を出す
           const own = OWN_ID_RE.exec(name);
-          if (own && !scene.textures.exists(name)) name = scene.standIn(name);
           if (own && !scene.textures.exists(name)) {
-            if (!scene.textures.exists(BLANK)) scene.textures.createCanvas(BLANK, 2, 2)?.refresh();
-            const full = own[1] === "bg";
-            const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), BLANK);
-            shape.setDisplaySize(
-              num(o.w, full ? WIDTH : 64),
-              num(o.h, full ? HEIGHT : num(o.w, 64)),
-            );
-            return track(new GGObject("image", shape, "white"), o);
+            const to = scene.standIn(name);
+            if (scene.textures.exists(to)) name = to;
+            else {
+              const genre = own[1] as "icon" | "bg";
+              const w = num(o.w, genre === "bg" ? WIDTH : num(o.h, 64));
+              const h = num(o.h, genre === "bg" ? HEIGHT : w);
+              const key =
+                genre === "icon" && EMOJI_RE.test(to)
+                  ? scene.emojiTexture(to, w, h)
+                  : scene.colorTexture(COLOR_RE.test(to) ? to : DEFAULT_COLOR[genre]);
+              const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), key);
+              shape.setDisplaySize(w, h);
+              return track(new GGObject("image", shape, "white"), o);
+            }
           }
           if (!scene.textures.exists(name)) {
             throw new Error(

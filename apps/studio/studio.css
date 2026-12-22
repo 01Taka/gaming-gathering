@@ -430,6 +430,7 @@ button.big {
 }
 .asset {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   border: 1px solid var(--line);
@@ -620,6 +621,12 @@ button.big {
 /* 知らせは下から積み重ねる（同時に出ても重ならない） */
 .toasts {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
@@ -772,19 +779,6 @@ button.quiet {
   color: inherit;
   text-align: left;
   white-space: normal;
-}
-/* 開いても閉じても、押せる場所と中身の範囲が分かるように囲む */
-.usable {
-  margin-top: 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-.usable > summary {
-  cursor: pointer;
-}
-.usable[open] > summary {
-  margin-bottom: 8px;
 }
 .sites-box summary {
   cursor: pointer;
@@ -1163,18 +1157,6 @@ button.quiet {
 .asset-info .asset-name {
   flex: none;
 }
-button.link {
-  border: none;
-  background: none;
-  padding: 0;
-  color: inherit;
-  font-weight: 700;
-  cursor: copy;
-}
-button.link:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
 .badge {
   flex: none;
   font-size: 12px;
@@ -1182,9 +1164,6 @@ button.link:hover {
   border-radius: 999px;
   background: #eef4ff;
   color: var(--accent);
-}
-.asset.own {
-  flex-wrap: wrap;
 }
 .asset-opts {
   flex-basis: 100%;
@@ -1234,9 +1213,6 @@ button.link:hover {
   cursor: pointer;
   image-rendering: pixelated;
 }
-#own-view .asset.replaced {
-  border-color: var(--accent);
-}
 .asset-opts label {
   display: flex;
   gap: 4px;
@@ -1247,65 +1223,90 @@ button.link:hover {
   width: 11em;
 }
 
-/* オリジナル素材を追加する・置きかえる・代わりの素材を選ぶ */
+/* オリジナル素材を追加する・素材を選ぶ */
 #own-dialog,
-#replace-dialog,
-#assign-dialog {
+#picker-dialog {
   width: min(560px, 94vw);
   border: none;
   border-radius: 12px;
   padding: 20px;
 }
+#picker-dialog {
+  width: min(680px, 94vw);
+}
 #own-dialog::backdrop,
-#replace-dialog::backdrop,
-#assign-dialog::backdrop {
+#picker-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
 #own-dialog h2,
-#replace-dialog h2,
-#assign-dialog h2 {
+#picker-dialog h2 {
   margin: 0;
   font-size: 18px;
 }
 #own-dialog .field,
-#replace-dialog .field {
+#picker-dialog .field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin: 12px 0;
   font-size: 14px;
 }
-#own-dialog .row,
-#assign-dialog > .row {
+#own-dialog .row {
   margin-top: 14px;
 }
-#assign-remove[hidden],
-#assign-search[hidden],
+#picker-body {
+  height: 68vh;
+  overflow: auto;
+  margin-top: 10px;
+}
+/* 代わりを選ぶときは、色と絵文字だけのこともあるので、中身の高さに合わせる */
+#picker-dialog:has(#stand-in-view:not([hidden])) #picker-body {
+  height: auto;
+  max-height: 68vh;
+}
+#picker-body [hidden],
 #own-sheet-row[hidden] {
   display: none;
+}
+#stand-in-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#stand-in-view .row > label {
+  width: 4em;
+}
+#stand-in-code,
+#stand-in-emoji {
+  width: 8em;
+}
+#stand-in-color {
+  width: 48px;
+  height: 36px;
+  padding: 2px;
 }
 #own-list {
   margin: 10px 0 6px;
 }
-.assign-head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+
+/* トップ画面: この作品の素材 */
+#work-assets h3 {
+  margin: 14px 0 6px;
+  font-size: 15px;
 }
-#assign-search {
-  width: 100%;
-  margin-bottom: 8px;
+#work-assets h3:first-child {
+  margin-top: 0;
 }
-#assign-list {
-  height: 40vh;
-  overflow: auto;
+.asset.staged {
+  border-color: var(--accent);
 }
-#assign-list > * {
-  flex-shrink: 0;
+.asset.removing .asset-info,
+.asset.removing .thumb {
+  opacity: 0.45;
 }
-.own-use {
+.asset-line {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
@@ -1313,11 +1314,20 @@ button.link:hover {
   align-items: center;
   font-size: 13px;
 }
-.own-use > span {
-  flex-basis: 100%;
+.asset-line button {
+  padding: 4px 10px;
 }
-.own-use input {
-  flex-basis: 100%;
+.staged-line {
+  color: var(--accent);
+}
+.stand-in-chip {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.stand-in-chip[hidden] {
+  display: none;
 }
 .asset-pending {
   position: sticky;

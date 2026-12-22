@@ -1,0 +1,208 @@
+// 素材そのもの: 素材ライブラリ（library/）と、このブラウザのオリジナル素材（全作品で共有）
+import {
+  BUILTIN_SE,
+  compactAssetLines,
+  DEFAULT_COLOR,
+  genreOfId,
+  GENRES,
+  OWN_ID_RE,
+  standInKind,
+} from "./library.js";
+import { ASSET_TYPES, extOf } from "./rules.js";
+import { listOwnAssets } from "./store.js";
+import { bytesToDataUrl } from "./ui.js";
+
+// ---------------- ライブラリ ----------------
+
+/** library/ の素材の一覧（catalog.json）と、おすすめのサイト */
+export const lib = {
+  assets: [],
+  byId: new Map(),
+  groups: {},
+  sites: {},
+  loaded: false,
+  failed: false,
+};
+/** ライブラリを読み終わるまで待つため */
+let ready = Promise.resolve();
+export const libraryReady = () => ready;
+
+export function loadLibrary() {
+  ready = readLibrary();
+  return ready;
+}
+
+async function readLibrary() {
+  try {
+    const [catalog, sites] = await Promise.all([
+      fetch("../library/catalog.json").then((r) => (r.ok ? r.json() : Promise.reject())),
+      fetch("../library/sites.json").then((r) => (r.ok ? r.json() : {})),
+    ]);
+    lib.assets = Array.isArray(catalog.assets) ? catalog.assets : [];
+    lib.groups = catalog.groups && typeof catalog.groups === "object" ? catalog.groups : {};
+    lib.sites = sites && typeof sites === "object" ? sites : {};
+  } catch {
+    lib.failed = true;
+  }
+  lib.byId = new Map(lib.assets.map((a) => [a.id, a]));
+  lib.loaded = true;
+}
+
+export function libUrl(a) {
+  return `../library/${a.file}`;
+}
+
+/** ライブラリの素材の data URL（ゲーム画面に渡すため。一度読んだら覚えておく） */
+const libDataUrls = new Map();
+
+export async function libDataUrl(id) {
+  if (libDataUrls.has(id)) return libDataUrls.get(id);
+  const a = lib.byId.get(id);
+  if (!a) return null;
+  try {
+    const res = await fetch(libUrl(a));
+    if (!res.ok) return null;
+    const url = await bytesToDataUrl(
+      new Uint8Array(await res.arrayBuffer()),
+      res.headers.get("content-type") || ASSET_TYPES[extOf(a.file)]?.mime,
+    );
+    libDataUrls.set(id, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+const OTHER_GROUP = "その他";
+
+export const groupOf = (a) => a.group || OTHER_GROUP;
+
+/** ジャンルの中の小ジャンル（catalog.json の groups の順。書いていないものは「その他」） */
+export function groupsOf(genre, assets) {
+  const order = [...(lib.groups[genre] ?? [])];
+  for (const a of assets) {
+    const g = groupOf(a);
+    if (!order.includes(g)) order.push(g);
+  }
+  return order.filter((g) => assets.some((a) => groupOf(a) === g));
+}
+
+// ---------------- オリジナル素材 ----------------
+
+/** オリジナル素材（全作品で共有）。コードには ID を直接書く */
+export let ownAssets = [];
+
+export async function refreshOwnAssets() {
+  ownAssets = await listOwnAssets();
+}
+
+export function ownById(id) {
+  return ownAssets.find((a) => a.id === id);
+}
+
+// ---------------- 素材の見せ方 ----------------
+
+/**
+ * ライブラリ・内蔵の音・オリジナル素材を、同じ形で扱う
+ * @returns {{ id: string, genre: string, kind: string, name: string, src: string, source: "library" | "builtin" | "own" | "missing" }}
+ */
+export function describeAsset(id) {
+  const genre = genreOfId(id);
+  const item = { id, genre, kind: GENRES[genre]?.kind ?? "image", name: id, src: "" };
+  if (Object.hasOwn(BUILTIN_SE, id)) return { ...item, name: BUILTIN_SE[id], source: "builtin" };
+  const own = ownById(id);
+  if (own) return { ...item, name: own.label, src: own.dataUrl, source: "own" };
+  const a = lib.byId.get(id);
+  if (a) return { ...item, name: a.name, src: libUrl(a), source: "library" };
+  return { ...item, source: "missing" };
+}
+
+/** 画面での名前（例「コイン」（内蔵の音）） */
+export function assetName(id) {
+  const { name, source } = describeAsset(id);
+  if (source === "missing") return id;
+  return `「${name}」${source === "builtin" ? "（内蔵の音）" : ""}`;
+}
+
+/** AI に送る文章での名前 */
+export function promptName(id) {
+  return `${OWN_ID_RE.test(id) ? "自分の素材" : ""}${assetName(id)}`;
+}
+
+/** オリジナル素材の代わりが、提出した作品でどう見えるか・聞こえるか */
+export function standInOf(id, value) {
+  const genre = genreOfId(id);
+  // ライブラリを読めていないときは、使えないと決めつけない
+  const find = (to) => lib.byId.get(to) ?? (lib.loaded && !lib.failed ? undefined : { genre });
+  const kind = standInKind(genre, value, find);
+  if (kind === "library" || kind === "builtin") return { kind, text: assetName(value) };
+  if (kind === "color") return { kind, text: value, color: value };
+  if (kind === "emoji") return { kind, text: value };
+  if (GENRES[genre].kind === "sound") return { kind: "", text: "鳴らない" };
+  const color = DEFAULT_COLOR[genre];
+  return { kind: "", text: genre === "bg" ? "真っ白" : "黒い四角", color };
+}
+
+// ---------------- AI に送る一覧 ----------------
+
+/** ジャンルごとの、コードでの使い方（AI に送る文章の見出し） */
+const GENRE_USAGE = {
+  icon: 'g.add.image({ x, y, name: "素材ID" }) で使う',
+  bg: 'g.add.image({ x: 640, y: 360, name: "素材ID", w: 1280, h: 720, layer: 0 }) で使う',
+  se: 'g.sound.play("素材ID") で使う',
+  bgm: 'g.music.play("素材ID") で使う',
+};
+
+/** ジャンル → 小ジャンル → 素材の順に、AI に送る行を作る */
+function assetListLines(assets, { grouped = false } = {}) {
+  const lines = [];
+  for (const genre of Object.keys(GENRES)) {
+    const list = assets.filter((a) => a.genre === genre);
+    if (!list.length) continue;
+    lines.push("", `### ${GENRES[genre].label}（${GENRE_USAGE[genre]}）`);
+    if (!grouped) {
+      lines.push(...compactAssetLines(list));
+      continue;
+    }
+    for (const g of groupsOf(genre, list)) {
+      const inGroup = list.filter((a) => groupOf(a) === g);
+      lines.push("", `#### ${g}`, ...compactAssetLines(inGroup));
+    }
+  }
+  return lines;
+}
+
+/** この作品に取り込んだ素材の一覧。なければ "" */
+export function importedText(ids) {
+  const items = ids
+    .map(describeAsset)
+    .filter((a) => a.source !== "missing")
+    .map((a) => (a.source === "own" ? { ...a, name: promptName(a.id) } : a));
+  if (!items.length) return "";
+  return [
+    "## このゲームに取り込んだ素材",
+    "",
+    "コードでは素材ID を使ってください。私が素材名で頼んだときは、この一覧をもとに素材ID に置きかえてください。",
+    "- 素材ID: 素材名",
+    ...assetListLines(items),
+  ].join("\n");
+}
+
+/** ライブラリの全素材の一覧（「素材に関する依頼」で送る）。読み込めていなければ "" */
+export function catalogText() {
+  if (!lib.assets.length) return "";
+  return [
+    "## 素材一覧（素材ライブラリ）",
+    "",
+    "コードでは素材ID を使ってください。素材名は元の英語のファイル名を訳したものです。",
+    "「se-ui-switch-1〜38」のように番号の範囲を書いた行は、番号だけ違う似た音です（se-ui-switch-1 から se-ui-switch-38 まで使えます）。",
+    "- 素材ID: 素材名",
+    ...assetListLines(sortCatalog(lib.assets), { grouped: true }),
+  ].join("\n");
+}
+
+/** catalog.json の並び（パックの中のファイル名の順）のまま、ジャンルの順に並べる */
+function sortCatalog(assets) {
+  const order = Object.keys(GENRES);
+  return [...assets].sort((a, b) => order.indexOf(a.genre) - order.indexOf(b.genre));
+}

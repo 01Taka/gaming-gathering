@@ -182,6 +182,11 @@ for (const name of readdirSync(join(root, "apps", "studio"))) {
     writeFileSync(join(studio, name), bust(readFileSync(from, "utf8")));
   else cpSync(from, join(studio, name));
 }
+// 内蔵の効果音（エンジンと同じもの）。素材エディタの試し聞きに使う
+cpSync(
+  join(root, "packages", "engine", "src", "builtin-sounds.js"),
+  join(studio, "builtin-sounds.js"),
+);
 // 終わらないくり返しの見張り（loop-guard.js）が使う、JavaScript を読む部品
 const acorn = join(root, "node_modules", "acorn");
 writeFileSync(
