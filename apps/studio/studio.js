@@ -10,7 +10,7 @@ import {
   extOf,
   formatSize,
   GAME_ID_RE,
-  hideFields,
+  hideMeta,
   LIMITS,
   newGameId,
   parseNotes,
@@ -832,7 +832,7 @@ async function rememberVersion() {
 
 /** 作品ID・名前・説明・色など、制作ページが管理する項目だけが違う（中身は同じ版） */
 function sameExceptNames(a, b) {
-  const blank = (code) => hideFields(setMetaFields(code, { gameId: "" }));
+  const blank = (code) => hideMeta(setMetaFields(code, { gameId: "" }));
   return blank(a) === blank(b);
 }
 

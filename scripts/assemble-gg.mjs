@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { libraryIdsIn, validateCatalog } from "../apps/studio/library.js";
-import { ASSET_TYPES, extOf, hideFields, readMeta, titleColors } from "../apps/studio/rules.js";
+import { ASSET_TYPES, extOf, hideMeta, readMeta, titleColors } from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -194,7 +194,7 @@ for (const name of ["index.html", "gallery.html", "playtest.html"]) {
 }
 
 // AIへの説明書: 目印のところにお手本の game.js を入れる（名前など、AI に書かせない項目は外す）
-const sampleCode = hideFields(readFileSync(join(root, guideSample, "game.js"), "utf8"));
+const sampleCode = hideMeta(readFileSync(join(root, guideSample, "game.js"), "utf8"));
 const guide = readFileSync(join(root, "apps", "studio", "guide.md"), "utf8");
 // エンジンのバージョン（packages/engine/src/index.ts の ENGINE_VERSION）。
 // 説明書と制作ページに入れて、古いエンジンのときの「できない」を見分けられるようにする

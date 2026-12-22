@@ -48,15 +48,14 @@ assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "k7q2xm4p-cat-fish");
 assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p-game");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
-// コードへの書き戻し: あれば書き換え、なければ説明書の並び（api・gameId・ver・author → title・slug）に足す。メモの中はさわらない
+// コードへの書き戻し: あれば書き換え、なければ足す（gameId は api の下、ほかは gameId の下の meta）。メモの中はさわらない
 const code = `/* #GG-NOTES
 変更点:
 - id: "memo" ver: 9 はメモなので変えない
 */
 GG.defineGame({
   api: 1,
-  title: "ねこと魚",
-  author: "2026-kind-gull",
+  meta: { title: "ねこと魚", author: "2026-kind-gull" },
   setup(g) {},
 });
 `;
@@ -75,7 +74,7 @@ assert.deepEqual(readMeta(filled), {
 assert.ok(filled.includes('- id: "memo" ver: 9'));
 assert.ok(
   filled.includes(
-    'api: 1,\n  gameId: "k7q2xm4p",\n  ver: 3,\n  title: "ねこと魚",\n  slug: "cat-fish",\n  author:',
+    'api: 1,\n  gameId: "k7q2xm4p",\n  meta: {\n    ver: 3,\n    author: "2026-kind-gull",\n    title: "ねこと魚",\n    slug: "cat-fish",\n  },\n  setup',
   ),
 );
 // 足す順番が違っても同じ並びになる
@@ -163,10 +162,10 @@ console.log("prompts: ok");
 
 // ver（制作ページだけが数える版の番号）は AI に送る文章に出さない
 {
-  const { hideFields } = await import("../apps/studio/rules.js");
+  const { hideMeta } = await import("../apps/studio/rules.js");
   const withVer =
-    'GG.defineGame({\n  api: 1,\n  title: "t",\n  ver: 3,\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
-  assert.equal(hideFields(withVer), withVer.replace('  title: "t",\n  ver: 3,\n', ""));
+    'GG.defineGame({\n  api: 1,\n  meta: { title: "t", ver: 3 },\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
+  assert.equal(hideMeta(withVer), withVer.replace('  meta: { title: "t", ver: 3 },\n', ""));
   const ctxV = {
     ...promptCtx,
     code: withVer,
@@ -227,7 +226,7 @@ console.log("samples: ok");
 
 // サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す。色は #rrggbb だけ
 {
-  const { dropSetup, hideFields, parseSetup } = await import("../apps/studio/rules.js");
+  const { dropSetup, hideMeta, parseSetup } = await import("../apps/studio/rules.js");
   const { buildThumbPrompt } = await import("../apps/studio/prompts.js");
   const answer =
     "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\ncolorBottom: blue\nfoo: 1\n*/\n";
@@ -262,7 +261,7 @@ console.log("samples: ok");
     assert.deepEqual(rest, fields);
     assert.equal(id + controls, "k7q2xm4p");
     new Function(full);
-    assert.equal(hideFields(full).replace(/\s+/g, " "), c.replace(/\s+/g, " "));
+    assert.equal(hideMeta(full).replace(/\s+/g, " "), c.replace(/\s+/g, " "));
   }
 
   // AI に送る文章に、制作ページが管理する項目を出さない
@@ -275,7 +274,7 @@ console.log("samples: ok");
       values: { ver: "1", wish: "x" },
     });
     assert.ok(text.includes('gameId: "k7q2xm4p"'), id);
-    assert.ok(!/2026-kind-gull|howToPlay|colorTop|slug/.test(text), id);
+    assert.ok(!/2026-kind-gull|meta|howToPlay|colorTop|slug/.test(text), id);
   }
   assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
   const ask = buildThumbPrompt(readMeta(full), "");
@@ -283,3 +282,23 @@ console.log("samples: ok");
   assert.ok(!ask.includes("defineGame"));
 }
 console.log("setup: ok");
+
+// meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
+{
+  const { hideMeta } = await import("../apps/studio/rules.js");
+  const base =
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: "move",\n  setup(g) {},\n});';
+  const how = '{ と } と setup( と `x` と "y" と $& をよけよう';
+  const full = setMetaFields(base, { title: "a", howToPlay: how });
+  new Function(full);
+  assert.equal(readMeta(full).howToPlay, how);
+  assert.equal(readMeta(full).controls, "move");
+  assert.equal(hideMeta(full), base);
+  assert.equal(readMeta(setMetaFields(full, { howToPlay: "" })).howToPlay, "");
+  assert.equal(setMetaFields(full, {}), full);
+  const inGame =
+    'GG.defineGame({ api: 1, make() { return { meta: { title: "x" } }; }, setup() {} });';
+  assert.equal(readMeta(inGame).title, "");
+  assert.equal(hideMeta(inGame), inGame);
+}
+console.log("meta: ok");

@@ -35,7 +35,7 @@ if (!chrome) {
 }
 
 const define = (title, body) =>
-  `GG.defineGame({ api: 1, title: "${title}", author: "test-member", timeLimit: 5, ${body} });`;
+  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "test-member" }, timeLimit: 5, ${body} });`;
 const GAMES = {
   quick: define("quick", "update(g) { if (g.time > 0.3) g.end({ cleared: true, stars: 3 }); }"),
   // 描画の遅い環境（CI）でも同じ時刻に固まるよう、ゲームの中の時間ではなく実際の時間で固める。

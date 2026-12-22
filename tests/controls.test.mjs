@@ -44,7 +44,7 @@ assert.equal(controlsWith("move-space", "mouse"), "all");
 
 // 提出のチェック
 const check = (line) => {
-  const code = `GG.defineGame({ api: 1, title: "t", ${line} setup(g) {} });`;
+  const code = `GG.defineGame({ api: 1, meta: { title: "t" }, ${line} setup(g) {} });`;
   return checkPackage([{ name: "game.js", data: new TextEncoder().encode(code) }]);
 };
 assert.equal(readMeta('GG.defineGame({ controls: "move", setup() {} });').controls, "move");

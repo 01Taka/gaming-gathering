@@ -8,12 +8,14 @@
 GG.defineGame({
   api: 1,
   gameId: "ee7qz2nt",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "りんごキャッチ",
+    slug: "apple-catch",
+    howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
+  },
 
-  title: "りんごキャッチ",
-  slug: "apple-catch",
   controls: "move",
-  howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
   timeLimit: 30,
   background: "#87ceeb",
 
