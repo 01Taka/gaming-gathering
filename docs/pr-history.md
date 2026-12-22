@@ -325,3 +325,8 @@
 - **お知らせ**: マウスとキーの両方を使う作品には、制作ページで最初に1回だけ「片方だけで遊べる作品のほうが選ばれやすい」と知らせる。
 - **作品**: 公開済みの10本に `controls` を書いた。スペースでもクリックでも遊べた「早押しダッシュ！」はスペースだけ、「スキル爆増クリッカー」はマウスだけにした。
 - テスト: `tests/controls.test.mjs`、`tests/studio.browser.mjs`、`tests/playtest.browser.mjs`。
+
+### #72 使われていないコードを消す
+
+- **依頼**（taka01）: #71 の確認で見つかった、前から使われていないコードを消す。
+- **変えたこと**: `suggestAssetName`、`hasAudioAsset`、`isKnownSound`、`BUILTIN_SOUND_NAMES` と、使われていない CSS を消した。`#history-select` の CSS は、選ぶ欄の名前が変わって効かなくなっていただけなので、消さずに今の「遊ぶ版」（`#play-version`）に付け直した（問題が出た版が赤い文字になる）。
