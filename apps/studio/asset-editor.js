@@ -13,7 +13,7 @@ import {
   refreshOwnAssets,
   standInOf,
 } from "./asset-store.js";
-import { assetLine, assetRow, copyOnClick, iconButton } from "./asset-rows.js";
+import { assetLine, copyButton, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
   assetsInCode,
@@ -44,7 +44,7 @@ import {
   setAssets,
 } from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
-import { $, copyText, makeText, toast } from "./ui.js";
+import { $, copyText, makeButton, makeText, toast } from "./ui.js";
 
 /**
  * 制作ページ本体とのつなぎ
@@ -168,11 +168,28 @@ function listByGenre(box, ids, used, makeCard) {
 export function renderImported(box) {
   const { base } = current();
   return listByGenre(box, importsOf(base), base.used, (item) => {
-    const card = assetRow(item, { meta: withoutId(item) });
-    if (OWN_ID_RE.test(item.id)) {
-      const { item: standIn } = standInOf(item.id, base.standIns[item.id]);
-      card.append(standInLine(standIn, { meta: withoutId(standIn) }));
-    }
+    const card = document.createElement("li");
+    card.className = "asset";
+    card.dataset.id = item.id;
+    const buttons = [copyButton(item)];
+    card.append(assetLine(item, { meta: withoutId(item), buttons }));
+    if (!OWN_ID_RE.test(item.id)) return card;
+    // 代わりは、押したときだけ出す
+    const { item: standIn } = standInOf(item.id, base.standIns[item.id]);
+    const line = standInLine(standIn, {
+      meta: withoutId(standIn),
+      buttons: [copyButton(standIn)],
+    });
+    line.hidden = true;
+    const toggle = makeButton("代わり ▾", () => {
+      line.hidden = !line.hidden;
+      toggle.textContent = line.hidden ? "代わり ▾" : "代わり ▴";
+      toggle.setAttribute("aria-expanded", String(!line.hidden));
+    });
+    toggle.className = "toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    card.firstChild.lastChild.before(toggle);
+    card.append(line);
     return card;
   });
 }

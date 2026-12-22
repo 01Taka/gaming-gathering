@@ -1382,14 +1382,58 @@ button.quiet {
   height: 32px;
 }
 /* 「素材に関する依頼」の、見るだけの一覧 */
+.imported {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .imported > summary {
   cursor: pointer;
+  padding: 8px 10px;
+}
+.imported[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.imported > .note {
+  margin: 0;
+  padding: 8px 10px;
+}
+.imported .asset > .asset-line {
+  margin: 0;
+  padding: 3px 6px;
+}
+.imported .asset > .stand-in {
+  padding-left: 20px;
+}
+.imported .pic {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+.imported .icon {
+  min-width: 28px;
+  height: 28px;
+}
+.imported .toggle {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.imported .stand-in[hidden] {
+  display: none;
 }
 .imported h3 {
   margin: 8px 0 4px;
   font-size: 14px;
 }
+#imported-list:empty {
+  display: none;
+}
 #imported-list {
+  padding: 0 10px 10px;
   max-height: 300px;
   overflow-y: auto;
 }

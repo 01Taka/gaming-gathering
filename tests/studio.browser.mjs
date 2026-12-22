@@ -375,23 +375,29 @@ try {
   assert.ok((await page.isEnabled("#copy-prompt")) && (await page.isHidden("#prompt-problem")));
   // 取り込んだ素材と代わりを、その場で見て、名前をコピーできる。編集はできず、ID は出さない
   const list = page.locator("#imported");
-  assert.match(await list.locator("summary").innerText(), /取り込んだ素材と代わり（2 個）/);
+  assert.match(await list.locator("summary").innerText(), /取り込んだ素材（2 個）/);
   await list.locator("summary").click();
   const card = list.locator(`li[data-id="${jump}"]`);
+  assert.ok(!(await card.innerText()).includes(second.name), "代わりは、はじめは閉じておく");
+  const lineHeight = (await card.boundingBox()).height;
+  assert.ok(lineHeight < 44, `1行に収める: ${lineHeight}`);
+  await shot("imported-closed");
+  await card.getByText("代わり ▾").click();
   const shown = await card.innerText();
   assert.ok(shown.includes("ジャンプ") && shown.includes("代わり:") && shown.includes(second.name));
   assert.ok(!/se-(mine|[a-z]+)-/.test(await list.innerText()), await list.innerText());
-  const buttons = await list.locator("li button").evaluateAll((all) => all.map((b) => b.title));
-  assert.ok(
-    buttons.every((t) => t === "聞いてみる"),
-    buttons.join(),
-  );
+  const buttons = await list
+    .locator("li button.icon")
+    .evaluateAll((all) => all.map((b) => b.title));
+  assert.deepEqual([...new Set(buttons)].sort(), ["名前をコピー", "聞いてみる"].sort());
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await card.locator(".asset-name").first().click();
-  await until(
-    async () => (await page.evaluate(() => navigator.clipboard.readText())) === "ジャンプ",
-    "一覧からの名前のコピー",
-  );
+  for (const name of ["ジャンプ", second.name]) {
+    await card.getByLabel(`${name}: 名前をコピー`).click();
+    await until(
+      async () => (await page.evaluate(() => navigator.clipboard.readText())) === name,
+      "一覧からの名前のコピー",
+    );
+  }
   await context.clearPermissions();
   await shot("imported-list");
   const ask1 = await page.textContent("#prompt-preview");

@@ -1086,10 +1086,8 @@ function updatePromptPreview() {
 /** 「素材に関する依頼」に、取り込んだ素材と代わりの一覧を出す（見る・聞く・名前をコピーするだけ） */
 function renderImportedList() {
   const count = renderImported($("imported-list"));
-  $("imported-title").textContent = `取り込んだ素材と代わり（${count} 個）`;
-  $("imported-note").textContent = count
-    ? "素材を押すと、名前をコピーします。"
-    : "取り込んだ素材は、まだありません。";
+  $("imported-title").textContent = `取り込んだ素材（${count} 個）`;
+  $("imported-empty").hidden = count > 0;
 }
 
 function copyPrompt() {
