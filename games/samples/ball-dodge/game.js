@@ -65,7 +65,7 @@ GG.defineGame({
     p.vx = 0;
     if (g.input.isDown("left")) p.vx = -380;
     if (g.input.isDown("right")) p.vx = 380;
-    if (g.input.pressed("a") && p.touching.down) {
+    if (g.input.pressed("space") && p.touching.down) {
       p.vy = -700;
       g.sound.play("jump");
     }

@@ -11,7 +11,7 @@ GG.defineGame({
   id: "ink-battle-arena",
   ver: 2,
   author: "2026-ivory-snail",
-  howToPlay: "矢印キーで移動！Aでインクを撃って、自分の色で床を塗りつぶそう！",
+  howToPlay: "矢印キーで移動！スペースでインクを撃って、自分の色で床を塗りつぶそう！",
   timeLimit: 30,
   background: "#eeeeee",
 
@@ -146,7 +146,7 @@ GG.defineGame({
 
     this.shotCooldown -= dt;
 
-    if (g.input.isDown("a") && this.shotCooldown <= 0) {
+    if (g.input.isDown("space") && this.shotCooldown <= 0) {
       this.shotCooldown = 0.13;
 
       const bullet = g.add.circle({

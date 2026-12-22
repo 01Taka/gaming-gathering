@@ -19,9 +19,9 @@ export interface GameResult {
 
 export type EngineMode = "studio" | "festival";
 
-export type ButtonName = "up" | "down" | "left" | "right" | "a" | "b";
+export type ButtonName = "up" | "down" | "left" | "right" | "space" | "shift";
 
-export const BUTTON_NAMES: ButtonName[] = ["up", "down", "left", "right", "a", "b"];
+export const BUTTON_NAMES: ButtonName[] = ["up", "down", "left", "right", "space", "shift"];
 
 // 文化祭プレイヤー（親ページ）へ送るメッセージ
 export type FestivalMessage =
