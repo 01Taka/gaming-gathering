@@ -169,7 +169,8 @@ h2 {
   background: #2f6fde;
 }
 .pad-ab button {
-  width: 72px;
-  height: 72px;
+  width: 76px;
+  height: 76px;
   border-radius: 50%;
+  font-size: 14px;
 }

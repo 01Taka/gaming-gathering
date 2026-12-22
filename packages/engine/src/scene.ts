@@ -29,9 +29,11 @@ const KEY_MAP: Record<ButtonName, string[]> = {
   down: ["DOWN", "S"],
   left: ["LEFT", "A"],
   right: ["RIGHT", "D"],
-  a: ["SPACE", "Z", "ENTER"],
-  b: ["X", "SHIFT"],
+  space: ["SPACE", "Z", "ENTER"],
+  shift: ["SHIFT", "X"],
 };
+/** 0.4 までのボタン名。前に作った作品が動くように、読みかえる */
+const OLD_NAMES: Record<string, ButtonName> = { a: "space", b: "shift" };
 
 type Phase = "title" | "countdown" | "play" | "ending" | "result" | "error";
 
@@ -137,7 +139,7 @@ export class GGScene extends Phaser.Scene {
 
     switch (this.phase) {
       case "title":
-        if (this.pressedNow.a || this.pointer.pressed) {
+        if (this.pressedNow.space || this.pointer.pressed) {
           this.startCountdown();
         } else if (runtime.mode === "festival" && this.phaseTime > 6) {
           this.startCountdown();
@@ -226,7 +228,7 @@ export class GGScene extends Phaser.Scene {
       this.uiText(WIDTH / 2, 430, this.def.howToPlay, 34, "#e0f7fa");
     }
     this.uiText(WIDTH / 2, 540, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
-    this.uiText(WIDTH / 2, 630, "スペース / Z / クリック でスタート", 30, "#ffd54f");
+    this.uiText(WIDTH / 2, 630, "スペース / クリック でスタート", 30, "#ffd54f");
   }
 
   private startCountdown() {
@@ -352,7 +354,7 @@ export class GGScene extends Phaser.Scene {
 
   private updateResult() {
     if (runtime.mode !== "studio" || this.phaseTime < 0.8) return;
-    if (this.pressedNow.a || this.pointer.pressed) {
+    if (this.pressedNow.space || this.pointer.pressed) {
       runtime.skipTitleOnce = true;
       this.scene.restart();
     }
@@ -551,12 +553,10 @@ export class GGScene extends Phaser.Scene {
       },
       input: {
         isDown(name: ButtonName) {
-          checkButton(name);
-          return scene.down[name];
+          return scene.down[buttonName(name)];
         },
         pressed(name: ButtonName) {
-          checkButton(name);
-          return scene.pressedNow[name];
+          return scene.pressedNow[buttonName(name)];
         },
         get pointer() {
           return pointer;
@@ -641,12 +641,14 @@ export class GGScene extends Phaser.Scene {
   }
 }
 
-function checkButton(name: string) {
+function buttonName(given: string): ButtonName {
+  const name = OLD_NAMES[given] ?? given;
   if (!(BUTTON_NAMES as string[]).includes(name)) {
     throw new Error(
-      `ボタン名「${name}」はありません。使えるのは up / down / left / right / a / b です。`,
+      `ボタン名「${given}」はありません。使えるのは up / down / left / right / space / shift です。`,
     );
   }
+  return name as ButtonName;
 }
 
 export function clampTimeLimit(v: unknown): number {

@@ -21,7 +21,7 @@ GG.defineGame({
   // ---- ここから変えてよい ----
   title: "ブロックパズル",
   slug: "block-puzzle",
-  howToPlay: "← → で移動、↑/A で回転、↓ で早送り、B で一気に落として横1列そろえよう",
+  howToPlay: "← → で移動、↑かスペースで回転、↓ で早送り、シフトで一気に落として横1列そろえよう",
   timeLimit: 90,
   background: "#16213e",
 
@@ -208,7 +208,7 @@ GG.defineGame({
     g.add.text({
       x: sideX,
       y: 410,
-      text: "← → 移動\n↑ / A 回転\n↓ 早送り\nB 一気に落とす",
+      text: "← → 移動\n↑ スペース 回転\n↓ 早送り\nシフト 一気に落とす",
       size: 22,
       color: "#cccccc",
       layer: 50,
@@ -443,7 +443,7 @@ GG.defineGame({
     }
 
     // 回転（↑ または A）
-    if (g.input.pressed("up") || g.input.pressed("a")) {
+    if (g.input.pressed("up") || g.input.pressed("space")) {
       const rotated = this.rotateShape(this.current.shape);
       if (!this.collides(rotated, this.current.x, this.current.y)) {
         this.current.shape = rotated;
@@ -460,7 +460,7 @@ GG.defineGame({
     }
 
     // ハードドロップ（B）
-    if (g.input.pressed("b")) {
+    if (g.input.pressed("shift")) {
       while (!this.collides(this.current.shape, this.current.x, this.current.y + 1)) {
         this.current.y += 1;
         this.score += 2;

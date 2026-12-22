@@ -43,7 +43,7 @@ update(g, dt) {
   const p = this.player;
   p.vx = g.input.isDown("left") ? -300 : g.input.isDown("right") ? 300 : 0;
   p.vy += 1500 * dt; // 第2段階では p.gravity = 1500 だけでよくなる
-  if (g.input.pressed("a") && p.touching.down) p.vy = -650;
+  if (g.input.pressed("space") && p.touching.down) p.vy = -650;
 }
 ```
 
@@ -52,7 +52,7 @@ update(g, dt) {
   - `touching.down` は「`normal` が真上から 45 度以内の接触が1つでもある」。`up`・`left`・`right` も同じく 45 度ずつ。ちょうど 45 度のときは上下を優先する（角に乗った円もジャンプできるように）。
   - 普通のゲームは `touching.down` だけで足り、坂や角の向きが要るゲームは `contacts[i].normal` を使う。説明書は近道を先に、ベクトルは「くわしく」に書く。
   - `touching.*` は **true / false のまま** にする（taka01 の指摘で検討: 配列にする案）。空の配列も `if` では true 扱いになるので、AI が `if (obj.touching.down)` と書くと、いつでもジャンプできるバグになるため。配列が要るときは `obj.contactsOn("left")` を使う。
-  - 壁ジャンプの例: `if (g.input.pressed("a") && p.touching.left) { p.vy = -600; p.vx = 400; }`。けり返す向きを壁の傾きに合わせたいときは `const c = p.contactsOn("left")[0]; p.vx = c.normal.x * 400;`
+  - 壁ジャンプの例: `if (g.input.pressed("space") && p.touching.left) { p.vy = -600; p.vx = 400; }`。けり返す向きを壁の傾きに合わせたいときは `const c = p.contactsOn("left")[0]; p.vx = c.normal.x * 400;`
 - 押し戻すと、`normal` の向きの速度を 0 にする（床に立つと `vy` が 0 になり、たまらない）。斜めに触れたときはその向きの分だけ消し、すべる向きの速度は残す。
 - 押し戻し方: 四角どうしは **横 → 縦の順に分けて** 戻す（角で引っかかったり、上に飛ばされたりしない）。円・カプセルは、重なりがいちばん浅くなる向き（`normal`）へ戻す（角に当たると斜めに戻り、自然に転がり落ちる）。
 - 1 フレームの移動が大きいときは **細かく分けて動かす**（すり抜け防止）。

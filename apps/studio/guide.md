@@ -35,7 +35,9 @@
   - `cleared`: クリアしたら true、失敗なら false。
   - `stars`: 出来ばえ。0〜3 の整数。
 - タイトル画面・カウントダウン・残り時間バー・結果画面はエンジンが自動で出すので、作らなくてよい。
-- 操作はキーボードの6ボタン（`up` `down` `left` `right` `a` `b`）とマウスだけ。キーの割り当てはエンジンが決める（矢印/WASD、a=スペース/Z、b=X/Shift）。
+- 操作はキーボードの6ボタン（`up` `down` `left` `right` `space` `shift`）とマウスだけ。`up` などの4つは矢印キーと WASD、`space` はスペースキー、`shift` はシフトキー。
+- 操作の説明（`howToPlay` や画面の文字）では「スペース」「シフト」と書く。「A」「B」や「Aボタン」とは書かない（どのキーか分からないため）。
+- 連打する操作には `space` を使う。`shift` は連打させない（Windows では5回続けて押すと、固定キー機能の確認画面が出てゲームが止まる）。長く押す操作に使うのはよい。
 - 画像がないときは、**絵文字**（`g.add.emoji`）と**図形**（`g.add.box` / `g.add.circle`）でキャラクターを表現する。
 
 ## game.js の形
@@ -148,12 +150,12 @@ GG.defineGame({
 | 書き方                                   | 説明                                                    |
 | ---------------------------------------- | ------------------------------------------------------- |
 | `g.input.isDown("left")`                 | そのボタンを押している間ずっと true                     |
-| `g.input.pressed("a")`                   | そのボタンを押した瞬間だけ true（ジャンプや発射に使う） |
+| `g.input.pressed("space")`               | そのボタンを押した瞬間だけ true（ジャンプや発射に使う） |
 | `g.input.pointer.x`, `g.input.pointer.y` | マウスの位置                                            |
 | `g.input.pointer.isDown`                 | マウスボタンを押している間 true                         |
 | `g.input.pointer.pressed`                | クリックした瞬間だけ true                               |
 
-ボタン名は `"up"` `"down"` `"left"` `"right"` `"a"` `"b"` の6つだけ。
+ボタン名は `"up"` `"down"` `"left"` `"right"` `"space"` `"shift"` の6つだけ。
 
 ### 当たり判定・計算
 
@@ -183,7 +185,7 @@ setup(g) {
 update(g, dt) {
   const p = this.player;
   p.vx = g.input.isDown("left") ? -300 : g.input.isDown("right") ? 300 : 0;
-  if (g.input.pressed("a") && p.touching.down) p.vy = -650; // 床に立っているときだけジャンプ
+  if (g.input.pressed("space") && p.touching.down) p.vy = -650; // 床に立っているときだけジャンプ
 },
 ```
 
@@ -207,7 +209,7 @@ update(g, dt) {
 | `obj.contactsOn("left")` | その側（`"up"` `"down"` `"left"` `"right"`）の接触だけの配列。触れていなければ空の配列なので、触れているかを調べるだけなら `obj.touching.left` を使う                                     |
 
 - 当たったブロックを消す例: `for (const c of ball.contacts) if (c.other.data.block) c.other.destroy();`（ブロックは `solid: true` にして、作るときに `block.data.block = true` を入れておく）
-- 壁ジャンプの例: `if (g.input.pressed("a") && p.touching.left) { p.vy = -600; p.vx = 400; }`（毎フレーム `p.vx` を入れ直していると、横の速さはすぐ消えるので、少しのあいだ入れ直さないようにする）
+- 壁ジャンプの例: `if (g.input.pressed("space") && p.touching.left) { p.vy = -600; p.vx = 400; }`（毎フレーム `p.vx` を入れ直していると、横の速さはすぐ消えるので、少しのあいだ入れ直さないようにする）
 
 ### 時間
 

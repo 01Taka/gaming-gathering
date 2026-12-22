@@ -74,7 +74,7 @@ GG.defineGame({
     if (g.input.isDown("right")) p.vx = 320;
 
     // 重力（gravity）で自動で落ちる。床に立っているときだけジャンプできる
-    if (g.input.pressed("a") && p.touching.down) {
+    if (g.input.pressed("space") && p.touching.down) {
       p.vy = -720;
       g.sound.play("jump");
     }

@@ -44,7 +44,7 @@ const define = (title, body) =>
 const WORKS = {
   k7q2xm4p: define(
     "ボタン",
-    `setup(g) { window.testSe = "${se}"; }, update(g) { for (const k of ["up", "down", "left", "right", "a", "b"]) if (g.input.isDown(k)) (window.testKeys ||= {})[k] = true; }`,
+    `setup(g) { window.testSe = "${se}"; }, update(g) { for (const k of ["up", "down", "left", "right", "space", "shift"]) if (g.input.isDown(k)) (window.testKeys ||= {})[k] = true; window.testOld = g.input.isDown("a") === g.input.isDown("space") && g.input.isDown("b") === g.input.isDown("shift"); }`,
   ),
   m3q2xm4p: define("エラー", "\nupdate(g) { nothing.x = 1; }"),
   n3q2xm4p: define("くり返し", "\nupdate(g) { while (true) {} }"),
@@ -126,14 +126,15 @@ try {
     ["down", "▼"],
     ["left", "◀"],
     ["right", "▶"],
-    ["a", "A"],
-    ["b", "B"],
+    ["space", "スペース"],
+    ["shift", "シフト"],
   ]) {
     const button = page.locator("#pad button").getByText(label, { exact: true });
     const box = await button.boundingBox();
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await frame.waitForFunction((k) => window.testKeys?.[k], name);
+    assert.ok(await frame.evaluate(() => window.testOld)); // 前のボタン名（a・b）も同じに動く
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     // 指を離したら、押したままにならない
     await page.waitForTimeout(300);
@@ -143,7 +144,7 @@ try {
   }
   // すばやく叩いても、押したことになる
   await page.locator('#pad [data-key="Space"]').tap();
-  await frame.waitForFunction(() => window.testKeys?.a);
+  await frame.waitForFunction(() => window.testKeys?.space);
   assert.ok(await page.locator("#error").isHidden());
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "playtest.png") });
   await page.close();

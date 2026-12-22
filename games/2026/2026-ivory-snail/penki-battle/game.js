@@ -11,7 +11,7 @@ GG.defineGame({
   id: "penki-battle",
   ver: 2,
   author: "2026-ivory-snail",
-  howToPlay: "矢印/WASDで移動、マウス長おし(かスペース)でペンキ発射、Shiftで自分の色にもぐって高速移動＆補給！",
+  howToPlay: "矢印/WASDで移動、マウス長おし(かスペース)でペンキ発射、シフトで自分の色にもぐって高速移動＆補給！",
   timeLimit: 45,
   background: "#2b2d42",
 
@@ -287,7 +287,7 @@ GG.defineGame({
         if (g.input.isDown("right")) mx += 1;
         if (g.input.isDown("up")) my -= 1;
         if (g.input.isDown("down")) my += 1;
-        u.dive = g.input.isDown("b") && onMine;
+        u.dive = g.input.isDown("shift") && onMine;
         if (u.dive) speed *= 1.9;
         if (mx !== 0 || my !== 0) {
           const len = Math.hypot(mx, my);
@@ -297,7 +297,7 @@ GG.defineGame({
         }
 
         const pointer = g.input.pointer;
-        const firing = (pointer.isDown || g.input.isDown("a")) && !u.dive;
+        const firing = (pointer.isDown || g.input.isDown("space")) && !u.dive;
         if (firing) {
           if (u.cool <= 0 && u.ink >= 4) {
             let ax = u.dirX;
