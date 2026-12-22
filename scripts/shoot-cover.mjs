@@ -1,7 +1,5 @@
-// 表紙（cover.jpg）を自動で撮る。ヘッドレスの Chrome の中で作品を自動で遊び、3枚のうち1枚を選ぶ。
-//   node scripts/shoot-cover.mjs <game.js のファイル> <書き出すファイル>
-//   node scripts/shoot-cover.mjs --missing    … games/ のうち、表紙のない作品をまとめて撮る
-// 先に npm run gg:engine がいる。撮れなければ何も書かず、終了コード 1 で終わる。
+// games/ のうち、サムネイル（cover.jpg）のない作品のものを、制作ページと同じやり方で撮る（npm run covers）。
+// ヘッドレスの Chrome の中で適当に遊び、終わる0.5秒前を1枚撮る。先に npm run gg:engine がいる。
 // 作品のコードは生徒が書いたものなので、sandbox 付きの枠の中で動かし、返ってきた画像は形を確かめてから書く。
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -32,7 +30,7 @@ const FRAME_HTML = `<!doctype html><meta charset="utf-8"><body style="margin:0">
   }, { once: true });
 </script>`;
 
-/** 作品を自動で遊んで、表紙にする1枚（JPEG のバイト列）を返す。撮れなければ null */
+/** 作品を自動で遊んで、サムネイルにする1枚（JPEG のバイト列）を返す。撮れなければ null */
 async function shoot(browser, engine, code) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
   try {
@@ -43,16 +41,14 @@ async function shoot(browser, engine, code) {
     const run = page.evaluate(
       ({ html, limit, work }) =>
         new Promise((resolve) => {
-          const shots = [];
           const frame = document.createElement("iframe");
           frame.setAttribute("sandbox", "allow-scripts");
           frame.style.cssText = "position:fixed;inset:0;width:640px;height:360px;border:0";
           addEventListener("message", (e) => {
             if (e.source !== frame.contentWindow || e.data?.source !== "gg") return;
-            if (e.data.type === "shot") shots.push(String(e.data.image));
-            if (shots.length >= 3 || ["shots-done", "error"].includes(e.data.type)) resolve(shots);
+            if (e.data.type === "shot") resolve(String(e.data.image));
           });
-          setTimeout(() => resolve(shots), limit);
+          setTimeout(() => resolve(""), limit);
           frame.onload = () => frame.contentWindow.postMessage(work, "*");
           frame.srcdoc = html;
           document.body.append(frame);
@@ -60,27 +56,16 @@ async function shoot(browser, engine, code) {
       { html: FRAME_HTML, limit: LIMIT_MS, work: { engine, code, assets: libraryAssets(code) } },
     );
     // 無限ループで返事が来ないときも、時間で切り上げる
-    const giveUp = new Promise((r) => setTimeout(r, LIMIT_MS + 5000, []).unref());
-    const shots = (await Promise.race([run.catch(() => []), giveUp])).map(coverBytes);
-    // いろいろなものが写っている絵ほど、JPEG は大きくなる
-    return shots.filter(Boolean).sort((a, b) => b.length - a.length)[0] ?? null;
+    const giveUp = new Promise((r) => setTimeout(r, LIMIT_MS + 5000, "").unref());
+    return coverBytes(await Promise.race([run.catch(() => ""), giveUp]));
   } finally {
     await Promise.race([context.close(), new Promise((r) => setTimeout(r, 3000))]);
   }
 }
 
-const [from, to] = process.argv.slice(2);
-const gameDir = (ref) => join(root, "games", ref);
-const jobs =
-  from === "--missing"
-    ? listGameRefs(join(root, "games"))
-        .filter((ref) => !existsSync(join(gameDir(ref), COVER_FILE)))
-        .map((ref) => [join(gameDir(ref), "game.js"), join(gameDir(ref), COVER_FILE)])
-    : [[from, to]];
-if (jobs.some(([a, b]) => !a || !b)) {
-  console.error("使い方: node scripts/shoot-cover.mjs <game.js> <書き出すファイル>");
-  process.exit(1);
-}
+const jobs = listGameRefs(join(root, "games"))
+  .map((ref) => join(root, "games", ref))
+  .filter((dir) => !existsSync(join(dir, COVER_FILE)));
 
 const engine = readFileSync(join(root, "dist/engine/gg-engine.js"), "utf8");
 const { chromium } = await import("playwright-core");
@@ -88,13 +73,15 @@ const browser = await chromium.launch({ executablePath: findChrome(), args: ["--
 let failed = 0;
 async function worker() {
   for (let job = jobs.shift(); job; job = jobs.shift()) {
-    const bytes = await shoot(browser, engine, readFileSync(job[0], "utf8")).catch((err) => {
-      console.error(err);
-      return null;
-    });
-    if (bytes) writeFileSync(job[1], bytes);
+    const bytes = await shoot(browser, engine, readFileSync(join(job, "game.js"), "utf8")).catch(
+      (err) => {
+        console.error(err);
+        return null;
+      },
+    );
+    if (bytes) writeFileSync(join(job, COVER_FILE), bytes);
     else failed++;
-    console.log(`${bytes ? "ok  " : "撮れませんでした"} ${job[1]}`);
+    console.log(`${bytes ? "ok  " : "撮れませんでした"} ${job}`);
   }
 }
 await Promise.all([worker(), worker(), worker()]);

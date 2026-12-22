@@ -20,7 +20,6 @@ import {
   controlsText,
   COVER_FILE,
   coverBytes,
-  coverProblem,
   GAME_ID_RE,
   LIMITS,
   readMeta,
@@ -239,12 +238,6 @@ async function launchReport() {
     return;
   }
   const t = readLaunchTest();
-  let autoCover = false;
-  try {
-    autoCover = !t.failed && addAutoCover();
-  } catch (err) {
-    console.warn("自動で撮った表紙を入れられませんでした", err.message);
-  }
   const prUrl = (process.env.GG_PR_URL || "").trim();
   const prNumber = PR_URL_RE.exec(prUrl)?.[1];
   const body = [
@@ -254,7 +247,6 @@ async function launchReport() {
     "",
     "ゲームをヘッドレスの Chrome で文化祭と同じ形で動かし、ボタンを押しながら最後まで遊ばせたチェックです（倍速）。",
     ...(t.lines.length ? ["", ...t.lines.map((l) => `- ${l}`)] : []),
-    ...(autoCover ? ["", "表紙が選ばれていなかったので、自動で撮ったものを入れました。"] : []),
   ].join("\n");
   if (prNumber) {
     await api("POST", `/repos/${repo}/issues/${prNumber}/comments`, { body });
@@ -293,45 +285,13 @@ async function launchReport() {
   }
 }
 
-/**
- * 表紙が送られてこなかった提出に、起動テストのジョブが自動で撮った表紙を入れる（提出の PR に1つコミットを足す）。
- * 撮ったジョブは生徒のコードを動かしているので、画像は形を確かめてから使う。入れられなくても提出は止めない
- */
-function addAutoCover() {
-  const file = process.env.GG_COVER_FILE || "";
-  const folder = process.env.GG_COVER_FOLDER || "";
-  const m = /^games\/\d{4}\/([a-z0-9-]+)\/([a-z0-9]+)-[a-z-]+$/.exec(folder);
-  if (!m || !MEMBER_ID_RE.test(m[1]) || !GAME_ID_RE.test(m[2]) || !existsSync(file)) return false;
-  const bytes = readFileSync(file);
-  const problem = coverProblem(bytes);
-  if (problem) {
-    console.warn(`自動で撮った表紙を使いません: ${problem}`);
-    return false;
-  }
-  const branch = `submission/${m[1]}/${m[2]}`;
-  git("config", "user.name", "github-actions[bot]");
-  git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
-  git("fetch", "--depth=1", "origin", `refs/heads/${branch}`);
-  git("checkout", "-B", branch, "FETCH_HEAD");
-  if (!existsSync(join(root, folder, "game.js"))) return false;
-  const path = `${folder}/${COVER_FILE}`;
-  writeFileSync(join(root, path), bytes);
-  git("add", "--", path);
-  if (!git("status", "--porcelain", "--", path)) return false;
-  git("commit", "-m", "表紙を自動で撮りました");
-  git("push", "origin", branch);
-  return true;
-}
-
 /** 次のジョブ（起動テストの報告）に、提出の結果を渡す */
 function setOutput(result) {
   const file = process.env.GITHUB_OUTPUT;
   if (!file || !result) return;
   const state = ["ok", "same", "ng", "error"].includes(result.state) ? result.state : "error";
   const pr = PR_URL_RE.test(result.prUrl ?? "") ? result.prUrl : "";
-  // 表紙がまだない提出なら、自動で撮ったものを入れるフォルダ
-  const cover = pr && result.needCover ? result.folder : "";
-  writeFileSync(file, `state=${state}\npr=${pr}\ncover=${cover}\n`, { flag: "a" });
+  writeFileSync(file, `state=${state}\npr=${pr}\n`, { flag: "a" });
 }
 
 // ---------------- 提出 ----------------
@@ -380,15 +340,13 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
     }
   }
   const dir = join(root, folder);
-  // 表紙が送られてこなければ、前のものを残しておく（中身が変わったときは、あとで自動で撮り直す）
-  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name)) : null);
-  const before = { code: read("game.js")?.toString("utf8"), cover: read(COVER_FILE) };
-  const cover = work.cover ?? before.cover;
-  const needCover = !work.cover && (!before.cover || before.code !== work.code);
+  // サムネイルが送られてこなければ（中継が前の版のときなど）、前のものを残す
+  const coverFile = join(dir, COVER_FILE);
+  const cover = work.cover ?? (existsSync(coverFile) ? readFileSync(coverFile) : null);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "game.js"), work.code);
-  if (cover) writeFileSync(join(dir, COVER_FILE), cover);
+  if (cover) writeFileSync(coverFile, cover);
 
   const label = work.meta.title || gameId;
   const from =
@@ -418,9 +376,9 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
   if (!pr) {
     // 中身が同じ: PR が開いていれば、起動テストの結果はその PR に書く
     const open = await openPr(branch);
-    return { state: "same", errors, warnings, folder, needCover, prUrl: open?.html_url };
+    return { state: "same", errors, warnings, folder, prUrl: open?.html_url };
   }
-  return { state: "ok", errors, warnings, prUrl: pr.html_url, folder, needCover };
+  return { state: "ok", errors, warnings, prUrl: pr.html_url, folder };
 }
 
 // ---------------- 作品の移動（学籍番号を直したとき） ----------------
@@ -725,7 +683,7 @@ function readInbox({ ticket, member, game }) {
   return payload;
 }
 
-/** 受け付けた中身を、ZIP のときと同じファイルの並びにする。表紙に使えないものは入れない */
+/** 受け付けた中身を、ZIP のときと同じファイルの並びにする。サムネイルに使えないものは入れない */
 function inboxFiles({ code, cover }) {
   const image = coverBytes(cover);
   return [

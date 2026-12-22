@@ -20,15 +20,15 @@ export const runtime = {
   debug: false as boolean | "only",
   /** ゲームの時間の進む速さ（提出のときの起動テストで倍速にする。ふつうは 1） */
   speed: 1,
-  /** 表紙（遊んでいる場面の画像）。タイトル画面の背景にする。data URL。なければ決まった色 */
+  /** サムネイル（遊んでいる場面の画像）。タイトル画面の背景にする。data URL。なければ決まった色 */
   coverUrl: "",
   cover: null as HTMLImageElement | null,
-  /** 表紙の候補を撮るために、見えないところで自動で遊ぶ（capture.ts）。音は出さない */
+  /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。音は出さない */
   capture: false,
   /** 自動で遊ぶときに押すボタンとマウス。ふつうに遊ぶときは null */
   pilot: null as Pilot | null,
   /** 今の場面を撮る。今動いているシーンが入れる。遊んでいる途中でなければ null を返す */
-  takeShot: null as (() => string | null) | null,
+  takeShot: null as ((into?: HTMLCanvasElement) => HTMLCanvasElement | null) | null,
   /** 状態の書き出し用。今動いているシーンが入れる */
   snapshot: null as (() => unknown) | null,
   images: new Map<string, HTMLImageElement>(),

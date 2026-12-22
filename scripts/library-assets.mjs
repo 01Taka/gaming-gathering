@@ -1,4 +1,4 @@
-// 作品が使っているライブラリの素材を、data URL にして集める（ビルド・起動テスト・表紙の撮影で使う）
+// 作品が使っているライブラリの素材を、data URL にして集める（ビルド・起動テスト・サムネイルの撮影で使う）
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

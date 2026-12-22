@@ -199,7 +199,7 @@ h2 {
   display: none;
 }
 
-/* 作品のカードの上の部分。表紙。なければタイトル画面と同じ紺色 */
+/* 作品のカードの上の部分。サムネイル。なければタイトル画面と同じ紺色 */
 .card .card-cover {
   display: flex;
   align-items: center;

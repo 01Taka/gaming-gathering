@@ -281,7 +281,7 @@ console.log("samples: ok");
 }
 console.log("setup: ok");
 
-// 表紙: 640×360 の JPEG だけを受け取り、使えないものはないのと同じにする
+// サムネイル: 640×360 の JPEG だけを受け取り、使えないものはないのと同じにする
 {
   const { checkPackage, coverBytes, coverProblem, LIMITS } =
     await import("../apps/studio/rules.js");
@@ -322,7 +322,7 @@ console.log("setup: ok");
   const broken = pack(jpeg(1, 1));
   assert.equal(broken.cover, null);
   assert.deepEqual(broken.errors, []);
-  assert.match(broken.warnings[0], /表紙/);
+  assert.match(broken.warnings[0], /サムネイル/);
 }
 console.log("cover: ok");
 

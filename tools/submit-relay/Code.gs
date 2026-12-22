@@ -44,7 +44,7 @@ const MEMBER_ID_RE = /^(?=.*-)[a-z0-9][a-z0-9-]{2,39}$/;
 const GAME_ID_RE = /^[a-z](?=[a-z0-9]*\d)[a-z0-9]{7}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
 const MAX_CODE = 200 * 1024;
-// 表紙（JPEG の data URL。300 KB まで）。中身は GitHub Actions が確かめる
+// サムネイル（JPEG の data URL。300 KB まで）。中身は GitHub Actions が確かめる
 const COVER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_COVER = 420 * 1024;
 // 送りすぎ防止（1時間あたり）
@@ -124,7 +124,7 @@ function handleSubmit(body) {
   if (!code.trim() || !/GG\s*\.\s*defineGame\s*\(/.test(code))
     return fail("invalid", "game.js に GG.defineGame( がありません");
   if (code.length > MAX_CODE) return fail("invalid", "game.js が大きすぎます");
-  // おかしな表紙は、ないのと同じにする（自動で撮る）
+  // おかしなサムネイルは、ないのと同じにする
   const sent = typeof body.cover === "string" ? body.cover : "";
   const cover = sent.length <= MAX_COVER && COVER_RE.test(sent) ? sent : "";
   const limited = rateLimit(memberId);

@@ -80,7 +80,7 @@ function addAssets(assets: Record<string, string>) {
   }
 }
 
-/** 表紙を読み込む。読めなければ、表紙のない作品と同じにする */
+/** サムネイルを読み込む。読めなければ、サムネイルのない作品と同じにする */
 function loadCover(): Promise<void> {
   return new Promise((resolve) => {
     if (!runtime.coverUrl) return resolve();
@@ -238,8 +238,8 @@ const GG = {
   boot,
   /** 制作ページ用: 画面にある物の一覧（ゲームが始まる前は null） */
   snapshot: () => runtime.snapshot?.() ?? null,
-  /** 制作ページ用: 今の場面を表紙の大きさで撮る（遊んでいる途中でなければ null） */
-  shot: () => runtime.takeShot?.() ?? null,
+  /** 制作ページ用: 今の場面をサムネイルの大きさで撮る（遊んでいる途中でなければ null） */
+  shot: () => runtime.takeShot?.()?.toDataURL("image/jpeg", 0.85) ?? null,
 };
 
 (window as unknown as { GG: typeof GG }).GG = GG;

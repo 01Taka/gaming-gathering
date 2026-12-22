@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   # 起動テスト: 提出された game.js を本物のブラウザ（ヘッドレスの Chrome）で動かし、無限ループで固まらないかを見る。
-  # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON と、撮った表紙だけを report ジョブに渡す）。
+  # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON だけを report ジョブに渡す）。
   # 生徒を待たせないよう、submit ジョブ（PR を作る）とは並べて動かす
   launch:
     if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]')
@@ -74,19 +74,6 @@ jobs:
           fi
           echo "$result"
           echo "result=$result" >> "$GITHUB_OUTPUT"
-      # 表紙が送られてこなかったときに使う（使うかどうかは report ジョブが決める）
-      - name: 表紙を自動で撮る
-        if: contains(steps.test.outputs.result, '"state":"ok"')
-        continue-on-error: true
-        timeout-minutes: 2
-        run: node scripts/shoot-cover.mjs "$RUNNER_TEMP/game.js" "$RUNNER_TEMP/cover.jpg"
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: cover
-          path: ${{ runner.temp }}/cover.jpg
-          if-no-files-found: ignore
-          retention-days: 1
 
   submit:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]')
@@ -94,7 +81,6 @@ jobs:
     outputs:
       state: ${{ steps.check.outputs.state }}
       pr: ${{ steps.check.outputs.pr }}
-      cover: ${{ steps.check.outputs.cover }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -113,7 +99,7 @@ jobs:
           GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
           GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
 
-  # 起動テストの結果を、PR（固まったらラベル）・Issue・中継に知らせ、表紙のない提出には自動で撮ったものを入れる。中継の inbox ブランチもここで消す
+  # 起動テストの結果を、PR（固まったらラベル）・Issue・中継に知らせる。中継の inbox ブランチもここで消す
   report:
     needs: [launch, submit]
     if: always() && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]'))
@@ -125,12 +111,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
-        if: needs.submit.outputs.cover
-        continue-on-error: true
-        with:
-          name: cover
-          path: ${{ runner.temp }}/cover
       - name: 起動テストの結果を知らせる
         run: node scripts/submission.mjs
         env:
@@ -141,6 +121,3 @@ jobs:
           GG_LAUNCH_RESULT: ${{ needs.launch.outputs.result }}
           GG_SUBMIT_STATE: ${{ needs.submit.outputs.state }}
           GG_PR_URL: ${{ needs.submit.outputs.pr }}
-          # 表紙のない提出に入れる、自動で撮った表紙
-          GG_COVER_FILE: ${{ runner.temp }}/cover/cover.jpg
-          GG_COVER_FOLDER: ${{ needs.submit.outputs.cover }}

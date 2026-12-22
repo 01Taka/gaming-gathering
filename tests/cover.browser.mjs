@@ -1,7 +1,7 @@
-// 表紙を、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
-//   ・コードを貼ると、裏で3枚撮って、サムネイルのタブで選べる。遊びながら自分でも撮れる
-//   ・選んだ表紙はタイトル画面の背景になり、コードを貼り直しても変わらない
-//   ・提出のとき、表紙がない・前のバージョンのものなら確かめる。表紙も一緒に送る
+// サムネイルの絵を、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
+//   ・コードを貼るたびに、裏で適当に遊んで、終わる0.5秒前を1枚撮る
+//   ・自動更新をオフにすると固定され、遊びながら自分で撮れる。オンに戻すときは、今の絵がなくなると警告する
+//   ・提出には必ず付く。撮っている途中なら待つ
 //   ・オリジナル画像は写さず、代わりの絵で写す
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -58,7 +58,7 @@ page.on("dialog", (d) => {
   d.accept();
 });
 
-// にせの中継: 送られたものを覚える。old のあいだは、表紙を知らない前の版のふり
+// にせの中継: 送られたものを覚える。old のあいだは、サムネイルを知らない前の版のふり
 const sent = [];
 let oldRelay = false;
 await context.route(`${RELAY}**`, (route) => {
@@ -98,25 +98,29 @@ const pasteCode = async (code) => {
       .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
   }, code);
 };
-const picks = () => page.locator("#cover-list .cover-pick");
-const chosen = () =>
-  page
-    .locator('#cover-list .cover-pick[aria-pressed="true"] img')
-    .getAttribute("src", { timeout: 2000 });
+/** 今のサムネイル（なければ null） */
+const cover = () =>
+  page.evaluate(() => {
+    const img = document.getElementById("cover-image");
+    return img.hidden ? null : img.src;
+  });
 const shooting = () => page.locator("iframe.cover-frame").count();
-/** 画像の真ん中の色 [r, g, b] */
-const middle = (url) =>
-  page.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const g = c.getContext("2d");
-    g.drawImage(img, 0, 0);
-    return [...g.getImageData(img.width / 2, img.height / 2, 1, 1).data].slice(0, 3);
-  }, url);
+/** 画像の中の色 [r, g, b]。x, y は 0〜1 */
+const colorAt = (url, x, y) =>
+  page.evaluate(
+    async ({ src, x, y }) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      return [...g.getImageData(img.width * x, img.height * y, 1, 1).data].slice(0, 3);
+    },
+    { src: url, x, y },
+  );
 const near = (color, want, what) =>
   assert.ok(
     color.every((v, i) => Math.abs(v - want[i]) < 24),
@@ -124,7 +128,10 @@ const near = (color, want, what) =>
   );
 
 const OWN = "icon-mine-a2b3c4";
-/** 真ん中に大きなオリジナル画像（代わりは緑）がある作品 */
+/**
+ * 真ん中に大きなオリジナル画像（代わりは緑）がある作品。
+ * n で絵の回る速さが変わる。3秒で死ぬ。左上の四角は、2.25〜2.75秒（死ぬ0.5秒前のあたり）だけ白い
+ */
 const game = (n) => `GG.defineGame({
   api: 1,
   controls: "move",
@@ -133,14 +140,30 @@ const game = (n) => `GG.defineGame({
   imports: [],
   standIns: { "${OWN}": "#00ff00" },
   setup(g) {
-    this.pic = g.add.image({ name: "${OWN}", x: 640, y: 360, w: 400, h: 400 });
+    this.pic = g.add.image({ name: "${OWN}", x: 640, y: 360, w: 400, h: 400, layer: 20 });
+    this.mark = g.add.box({ x: 100, y: 100, w: 200, h: 200, color: "#0000ff", layer: 20 });
     this.n = ${n};
   },
   update(g, dt) {
-    this.pic.angle += 40 * dt;
+    this.pic.angle += ${n * 17} * dt;
+    this.mark.color = g.time >= 2.25 && g.time < 2.75 ? "#ffffff" : "#0000ff";
+    if (g.time >= 3) g.end({ cleared: false, stars: 0 });
   },
 });
 `;
+const paste = async (n) => {
+  await pasteCode(n === 1 ? `/* #GG-SETUP\ntitle: みどりの箱\nslug: box\n*/\n${game(1)}` : game(n));
+  await page.locator("#play-status").getByText("を実行中").waitFor();
+};
+/** 提出ボタンから送り終わるまで。サムネイルについては何も聞かれない */
+const submitWork = async (count) => {
+  await page.click("#oneclick-submit");
+  await page.locator("#choice-dialog").waitFor();
+  assert.doesNotMatch(await page.innerText("#choice-message"), /サムネイル(が|は)/);
+  await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
+  await until(() => sent.length === count, "提出");
+  await until(async () => !(await page.isDisabled("#oneclick-submit")), "提出の終わり");
+};
 
 try {
   if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
@@ -173,139 +196,101 @@ try {
   await page.reload();
   assert.ok(await page.isHidden("#covers"));
 
-  // 貼ると、裏で3枚撮る。ゲームの画面のまま、遊ぶのをじゃましない
-  await pasteCode(`/* #GG-SETUP\ntitle: みどりの箱\nslug: box\n*/\n${game(1)}`);
-  await page.locator("#play-status").getByText("を実行中").waitFor();
-  await until(shooting, "裏で撮り始める");
-  assert.ok(await page.isVisible("#view-game"));
-  await page.click('[data-view="thumb"]');
-  await shot("cover-shooting");
-  await until(async () => (await picks().count()) === 3 && !(await shooting()), "3枚");
-  assert.match(await page.innerText("#cover-note"), /まだ選んでいません/);
-  for (const url of await picks()
-    .locator("img")
-    .evaluateAll((list) => list.map((i) => i.src))) {
-    assert.ok(coverBytes(url), "640×360 の JPEG");
-    near(await middle(url), [0, 255, 0], "オリジナル画像は代わりの色で写る");
-  }
-  console.log("自動の3枚: OK");
-
-  // 遊びながら撮る。自分の画面ではオリジナル画像（赤）でも、写るのは代わり（緑）
-  await page.click("#cover-play");
-  await page.click("#cover-shot");
-  await page.locator(".toast", { hasText: "始まってから" }).first().waitFor();
-  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
-  await page.waitForTimeout(4500); // カウントダウン
-  await page.click("#cover-shot");
-  await page.locator(".toast", { hasText: "候補に入れました" }).first().waitFor();
-  await shot("cover-play");
-  await page.click('[data-view="thumb"]');
-  assert.equal(await picks().count(), 4);
-  near(await middle(await picks().nth(3).locator("img").getAttribute("src")), [0, 255, 0], "手");
-  console.log("自分で撮る: OK");
-
-  // 表紙がないまま提出: 1つの確認画面の中で選べる
+  // 貼ってすぐ提出しても、撮り終わるのを待って、サムネイルを付けて送る
+  await paste(1);
+  assert.ok(await page.isHidden("#cover-shot"), "自動のあいだは、自分では撮れない");
   await page.click('[data-tab="submit"]');
-  await page.fill("#game-how", "← → で動かそう");
-  await page.locator("#game-how").blur();
-  await page.click("#oneclick-submit");
-  assert.match(await page.innerText("#choice-message"), /表紙をまだ選んでいません[^]*自動で決まり/);
-  assert.equal(await page.locator("#choice-extra .cover-pick").count(), 4);
-  await shot("submit-none");
-  await page.locator("#choice-extra .cover-pick").nth(1).click();
-  await shot("submit-picked");
-  await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
-  await until(() => sent.length === 1, "提出");
-  assert.ok(coverBytes(sent[0].cover));
-  assert.equal(await chosen(), sent[0].cover);
-  await until(async () => !(await page.isDisabled("#oneclick-submit")), "提出の終わり");
-
-  // コードも表紙も同じなら送らない。表紙だけ変えたら送れる。今の表紙なら何も聞かない
-  await page.locator("#oneclick-result .now, #oneclick-result .ok").first().waitFor();
-  await page.waitForTimeout(7000); // 結果が届くのを待つ（6秒ごと）
-  await page.click("#oneclick-submit");
-  await until(
-    () => dialogs.some((d) => /コードも表紙もまったく同じ/.test(d)),
-    "同じ中身のお知らせ",
-  );
-  await picks().nth(3).click();
-  await shot("cover-chosen");
-  await page.click("#oneclick-submit");
-  assert.ok(!/表紙/.test(await page.innerText("#choice-message")));
-  assert.equal(await page.locator("#choice-extra > *").count(), 0);
-  await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
-  await until(() => sent.length === 2, "表紙だけの出し直し");
-  assert.equal(sent[1].code, sent[0].code);
-  assert.notEqual(sent[1].cover, sent[0].cover);
-  console.log("提出: OK");
-
-  // タイトル画面の背景になる。貼り直しても表紙はそのままで、前のバージョンのものだと知らせる
-  const kept = await chosen();
-  await pasteCode(game(2));
-  await page.locator("#play-status").getByText("を実行中").waitFor();
-  const frame = page.frames().find((f) => f.url().includes("play.html") && f.name() !== "cover");
-  assert.equal(await frame.evaluate(() => window.testRun.cover), kept);
-  await page.waitForTimeout(500);
-  await shot("title-cover");
-  await until(shooting, "貼り直したあとも撮る");
+  await submitWork(1);
   await page.click('[data-view="thumb"]');
-  await until(async () => !(await shooting()) && (await picks().count()) >= 4, "撮り直し");
-  assert.equal(await chosen(), kept);
-  await until(
-    async () => /前のバージョン/.test(await page.innerText("#cover-note")),
-    "古い表紙のお知らせ",
-  );
-  // 名前や説明を直しただけでは、古いことにならない
-  await picks().nth(0).click();
-  await until(async () => (await page.innerText("#cover-note")) === "", "選び直し");
-  await page.fill("#game-title", "あおの箱");
-  await page.locator("#game-title").blur();
-  await page.waitForTimeout(500);
-  assert.equal(await page.innerText("#cover-note"), "");
+  const auto1 = await cover();
+  assert.ok(coverBytes(auto1), "640×360 の JPEG");
+  assert.equal(sent[0].cover, auto1);
+  near(await colorAt(auto1, 0.5, 0.5), [0, 255, 0], "オリジナル画像は代わりの色で写る");
+  near(await colorAt(auto1, 0.08, 0.14), [255, 255, 255], "死ぬ0.5秒前");
+  assert.ok(await page.isChecked("#cover-auto"));
+  assert.ok(await page.isHidden("#cover-play"));
+  await shot("cover-auto");
+  console.log("自動の1枚と提出: OK");
 
-  // 前のバージョンの表紙で提出: その場で選び直すか、このまま出すか
-  await pasteCode(game(3));
+  // 貼り直すとサムネイルも新しくなり、次に動かしたときのタイトル画面の背景になる
+  await paste(2);
+  await page.click('[data-view="thumb"]');
+  await until(async () => (await cover()) !== auto1 && !(await shooting()), "自動更新");
+  const auto2 = await cover();
+  await page.click("#run");
   await page.locator("#play-status").getByText("を実行中").waitFor();
-  oldRelay = true;
-  await page.click("#oneclick-submit");
-  assert.match(await page.innerText("#choice-message"), /表紙は、前のバージョンで撮った/);
-  // 今の表紙と並べて、今のバージョンで撮った3枚も出す
-  await until(
-    async () => (await page.locator("#choice-extra .cover-pick").count()) >= 4,
-    "今のバージョンの候補",
-  );
-  await shot("submit-old");
-  await page.locator("#choice-buttons button", { hasText: "やめる" }).click();
-  assert.equal(sent.length, 2);
-  await page.click("#oneclick-submit");
-  await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
-  await until(() => sent.length === 3, "そのまま提出");
-  // 中継が前の版のままなら、表紙が届かないことを知らせる
-  await page.locator(".toast", { hasText: "表紙はまだ送れない" }).waitFor();
+  await page.waitForTimeout(1500);
+  await shot("title-cover");
+  assert.equal(await shooting(), 0, "同じ中身なら撮り直さない");
+  console.log("自動更新: OK");
 
-  // 開き直しても選んだ表紙は残り、書き出したファイルにも入る
+  // オフにすると固定され、自分で撮れる
+  await page.click('[data-view="thumb"]');
+  await page.uncheck("#cover-auto");
+  assert.ok(await page.isVisible("#cover-play"));
+  await paste(3);
+  await page.waitForTimeout(2000);
+  assert.equal(await shooting(), 0);
+  assert.equal(await cover(), auto2, "固定");
+  await page.click("#cover-shot");
+  await page.locator(".toast", { hasText: "始まってから" }).waitFor();
+  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
+  await until(async () => {
+    await page.click("#cover-shot");
+    return (await cover()) !== auto2;
+  }, "自分で撮る");
+  await page.waitForTimeout(500); // 続けて押した分が届くのを待つ
+  await page.click('[data-view="thumb"]');
+  const hand = await cover();
+  near(await colorAt(hand, 0.5, 0.5), [0, 255, 0], "自分で撮っても、写るのは代わり");
+  await shot("cover-fixed");
+  console.log("固定と自分で撮る: OK");
+
+  // 開き直しても残り、書き出したファイルにも入る
   await page.waitForTimeout(500);
-  const last = await chosen();
   await page.reload();
   await page.locator("#play-status").getByText("を実行中").waitFor();
   await page.click('[data-view="thumb"]');
-  assert.equal(await chosen(), last);
+  assert.equal(await cover(), hand);
+  assert.ok(!(await page.isChecked("#cover-auto")));
   await page.click('[data-tab="submit"]');
   const download = page.waitForEvent("download");
   await page.click("#export-work");
   const files = await readZip(readFileSync(await (await download).path()));
   assert.deepEqual(
     Buffer.from(files.find((f) => f.name === "cover.jpg").data),
-    Buffer.from(coverBytes(last)),
+    Buffer.from(coverBytes(hand)),
   );
-  assert.deepEqual(pageErrors, []);
-  console.log("貼り直しと保存: OK");
 
-  // ギャラリー: 公開中の作品の表紙が、カードに出る
+  // 中継が前の版のままなら、届かないことを知らせる
+  oldRelay = true;
+  await submitWork(2);
+  assert.equal(sent[1].cover, hand);
+  await page.locator(".toast", { hasText: "サムネイルは届きませんでした" }).waitFor();
+
+  // オンに戻すときは、今の絵がなくなると警告する。やめたらそのまま
+  await page.click('[data-view="thumb"]');
+  const turnOn = async (answer) => {
+    await page.click("#cover-auto");
+    await page.locator("#choice-dialog").waitFor();
+    assert.match(await page.innerText("#choice-message"), /今のサムネイル画像は破棄されます/);
+    await shot("cover-discard");
+    await page.locator("#choice-buttons button", { hasText: answer }).click();
+  };
+  await turnOn("やめる");
+  await until(async () => !(await page.isChecked("#cover-auto")), "オフのまま");
+  assert.equal(await cover(), hand);
+  await turnOn("オンにする");
+  await until(async () => (await cover()) !== hand && !(await shooting()), "撮り直し");
+  assert.ok(await page.isChecked("#cover-auto"));
+  assert.deepEqual(pageErrors, []);
+  console.log("保存・オンに戻す警告: OK");
+
+  // ギャラリー: 公開中の作品のサムネイルが、カードに出る
   await page.goto(`${base}/gallery.html`);
   await page.locator(".has-cover").first().waitFor();
   await shot("gallery");
-  console.log("ギャラリーの表紙: OK");
+  console.log("ギャラリーのサムネイル: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-cover-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors, dialogs);

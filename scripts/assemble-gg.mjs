@@ -57,11 +57,11 @@ if (catalogErrors.length) {
   process.exit(1);
 }
 
-/** 使える表紙があるか。決まりに合わないファイルは、ないのと同じにする */
+/** 使えるサムネイルがあるか。決まりに合わないファイルは、ないのと同じにする */
 function hasCover(file) {
   if (!existsSync(file)) return false;
   const problem = coverProblem(readFileSync(file));
-  if (problem) console.warn(`表紙を使いません: ${file}: ${problem}`);
+  if (problem) console.warn(`サムネイルを使いません: ${file}: ${problem}`);
   return !problem;
 }
 
@@ -79,7 +79,7 @@ const games = listGameRefs(gamesDir).map((ref) => {
   };
 });
 
-/** 作品ごとに枠の中へ渡すもの: 使っている素材と、表紙（タイトル画面の背景。枠の中からファイルは読めないので data URL） */
+/** 作品ごとに枠の中へ渡すもの: 使っている素材と、サムネイル（タイトル画面の背景。枠の中からファイルは読めないので data URL） */
 function extrasOf(game) {
   const dir = join(gamesDir, game.ref);
   return {
@@ -88,7 +88,7 @@ function extrasOf(game) {
   };
 }
 
-/** games/ をコピーし、作品ごとに、使っている素材と表紙をまとめた assets.js を作る（ギャラリー用） */
+/** games/ をコピーし、作品ごとに、使っている素材とサムネイルをまとめた assets.js を作る（ギャラリー用） */
 function copyGames(dest) {
   cpSync(gamesDir, dest, { recursive: true });
   for (const game of games) {
@@ -96,7 +96,7 @@ function copyGames(dest) {
     if (!Object.keys(assets).length && !cover) continue;
     writeFileSync(
       join(dest, game.ref, "assets.js"),
-      "// ビルド時に、使っているライブラリの素材と表紙から自動で作られるファイルです\n" +
+      "// ビルド時に、使っているライブラリの素材とサムネイルから自動で作られるファイルです\n" +
         `GG.addAssets(${JSON.stringify(assets)});\n` +
         (cover ? `GG.config(${JSON.stringify({ cover })});\n` : ""),
     );
@@ -104,7 +104,7 @@ function copyGames(dest) {
 }
 
 /**
- * 文化祭プレイヤー用: 作品ごとに、コードと素材と表紙を文字のまま入れた games/<場所>.js を作る。
+ * 文化祭プレイヤー用: 作品ごとに、コードと素材とサムネイルを文字のまま入れた games/<場所>.js を作る。
  * プレイヤーが読み込んで sandbox の中へ渡す（file:// では、sandbox の中から作品のファイルを読めないため）
  */
 function bundleGames(dest) {

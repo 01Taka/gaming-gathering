@@ -1622,71 +1622,33 @@ button.quiet {
     var(--cover) center / cover;
 }
 
-/* 表紙の候補 */
+/* サムネイルの絵と、自動更新のチェックボックス */
 .covers {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cover-side {
+  display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 8px;
 }
-.covers[hidden],
-#cover-note:empty {
-  display: none;
+#cover-image {
+  width: 200px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
-.covers h3,
 #cover-note {
   margin: 0;
 }
-.covers h3 {
-  font-size: 1em;
-}
-.cover-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
-}
-.cover-pick,
-.cover-wait {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #0d1626;
-}
-.cover-pick img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.cover-pick[aria-pressed="true"] {
-  outline: 3px solid var(--accent);
-  outline-offset: 1px;
-}
-.cover-pick[aria-pressed="true"]::after {
-  content: "✓ 表紙";
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  padding: 1px 8px;
-  border-radius: 99px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 700;
-}
-.cover-wait {
-  display: grid;
-  place-items: center;
-  color: #b0bec5;
-  font-size: 13px;
-}
-#choice-extra:empty {
+.covers[hidden],
+.covers [hidden],
+#cover-shot[hidden],
+#cover-note:empty {
   display: none;
-}
-#choice-extra {
-  margin-bottom: 14px;
 }
 /* 裏で撮る枠。画面の外に置く（display: none だと描かれない） */
 .cover-frame {

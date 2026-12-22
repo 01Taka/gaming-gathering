@@ -396,7 +396,7 @@
           </p>
         </div>
 
-        <!-- 表紙と、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない -->
+        <!-- サムネイルと、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない -->
         <div class="view" id="view-thumb">
           <div class="thumb-preview" id="thumb-preview" role="img" aria-label="タイトル画面の見本">
             <span class="thumb-title" id="thumb-show-title"></span>
@@ -406,24 +406,24 @@
             <span class="thumb-start">スペース / クリック でスタート</span>
           </div>
           <p class="note" id="thumb-empty">
-            コードを貼ると、ここで表紙・名前・説明を変えられます。
+            コードを貼ると、ここでサムネイル・名前・説明を変えられます。
           </p>
           <section class="covers" id="covers" hidden>
-            <div class="head">
-              <h3>表紙</h3>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  ギャラリーとタイトル画面に出る絵です。コードを貼ると、自動で遊んで3枚撮ります。好きな場面を撮りたいときは、「ゲーム」で遊びながら「📷
-                  表紙を撮る」を押してください。オリジナル素材は公開されないので、「代わり」の絵で写ります。コードを貼り直しても、選んだ表紙はそのままです。
-                </div>
-              </details>
-            </div>
-            <p class="note" id="cover-note" role="status"></p>
-            <div class="cover-list" id="cover-list" role="group" aria-label="表紙を選ぶ"></div>
-            <div class="row">
-              <button type="button" id="cover-again">撮り直す</button>
-              <button type="button" id="cover-play">遊びながら自分で撮る</button>
+            <img id="cover-image" alt="今のサムネイル" />
+            <div class="cover-side">
+              <div class="row">
+                <label class="inline toggle"
+                  ><input type="checkbox" id="cover-auto" /> サムネイルを自動で更新する</label
+                >
+                <details class="info">
+                  <summary aria-label="説明を見る" title="説明">i</summary>
+                  <div class="info-body">
+                    ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で適当に遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、遊びながら自分で撮れるようになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
+                  </div>
+                </details>
+              </div>
+              <p class="note" id="cover-note" role="status"></p>
+              <button type="button" id="cover-play">📷 遊びながら撮る</button>
             </div>
           </section>
           <div class="form-grid" id="thumb-form">
@@ -474,7 +474,7 @@
         <div class="view" id="view-game">
           <div class="row">
             <button type="button" id="fullscreen">大きく表示</button>
-            <button type="button" id="cover-shot">📷 表紙を撮る</button>
+            <button type="button" id="cover-shot">📷 サムネイルを撮る</button>
             <label class="inline toggle"
               >当たり判定
               <select id="debug-toggle">
@@ -592,7 +592,6 @@
 
     <dialog id="choice-dialog">
       <p id="choice-message"></p>
-      <div id="choice-extra"></div>
       <div class="choices" id="choice-buttons"></div>
     </dialog>
 

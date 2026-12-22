@@ -1,4 +1,4 @@
-// 提出のスクリプト（scripts/submission.mjs）の、表紙の扱いを確かめる。
+// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱いを確かめる。
 // 使い捨てのリポジトリと、にせの GitHub API の上で動かす（ネットにはつながない）
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -35,7 +35,6 @@ const inBranch = (path) => {
 
 // にせの GitHub: 開いている PR は1つだけ
 let pr = null;
-const comments = [];
 const api = createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
@@ -52,13 +51,12 @@ const api = createServer((req, res) => {
         head: JSON.parse(body).head,
       };
     if (req.method === "PATCH") out = pr;
-    if (url.pathname.endsWith("/comments")) comments.push(JSON.parse(body).body);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out));
   });
 });
 await new Promise((r) => api.listen(0, "127.0.0.1", r));
 
-/** JPEG に見える、640×360 の表紙（tag で中身を変える） */
+/** JPEG に見える、640×360 のサムネイル（tag で中身を変える） */
 const jpeg = (tag, width = 640) =>
   Buffer.from([
     ...[0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 1, 104, width >> 8, width & 255, 3],
@@ -68,7 +66,7 @@ const code = (n) =>
   `GG.defineGame({\n  api: 1,\n  gameId: "${GAME}",\n  meta: {\n    title: "ねこ",\n    slug: "cat-fish",\n    howToPlay: "x",\n  },\n  controls: "move",\n  setup() {\n    this.n = ${n};\n  },\n});\n`;
 
 /** Actions のジョブと同じように、main をチェックアウトしたところから動かす */
-async function run(env, inputs) {
+async function run(inputs) {
   git(work, "checkout", "-q", "-f", "main");
   const output = join(dir, "output");
   writeFileSync(output, "");
@@ -86,7 +84,6 @@ async function run(env, inputs) {
       GITHUB_EVENT_NAME: "workflow_dispatch",
       GITHUB_EVENT_PATH: join(dir, "event.json"),
       GITHUB_OUTPUT: output,
-      ...env,
     },
   });
   return Object.fromEntries(
@@ -109,24 +106,8 @@ async function submit(payload) {
   git(work, "add", "submission.json");
   git(work, "commit", "-q", "-m", "inbox");
   git(work, "push", "-q", "origin", `HEAD:refs/heads/inbox/${ticket}`);
-  return run({}, { mode: "submit", ticket, member: MEMBER, game: GAME, from: "" });
+  return run({ mode: "submit", ticket, member: MEMBER, game: GAME, from: "" });
 }
-/** 起動テストのあとの報告。shot は、起動テストのジョブが撮った表紙 */
-const report = (out, shot, state = "ok") => {
-  if (shot) writeFileSync(join(dir, "cover.jpg"), shot);
-  else rmSync(join(dir, "cover.jpg"), { force: true });
-  return run(
-    {
-      GG_STAGE: "launch-report",
-      GG_SUBMIT_STATE: out.state,
-      GG_PR_URL: out.pr,
-      GG_LAUNCH_RESULT: JSON.stringify({ state, message: "", errors: [] }),
-      GG_COVER_FILE: join(dir, "cover.jpg"),
-      GG_COVER_FOLDER: out.cover,
-    },
-    { ticket: "t000000" },
-  );
-};
 const dataUrl = (bytes) => `data:image/jpeg;base64,${bytes.toString("base64")}`;
 const cover = () => inBranch(`${folder}/cover.jpg`);
 
@@ -144,53 +125,38 @@ try {
   git(work, "remote", "add", "origin", `file://${origin}`);
   git(work, "push", "-q", "origin", "main");
 
-  // 選んだ表紙は、そのまま入る
+  // 送られたサムネイルが、作品と一緒に入る
   let out = await submit({ code: code(1), cover: dataUrl(jpeg(1)) });
   assert.equal(out.state, "ok");
-  assert.equal(out.cover, "");
   assert.deepEqual(cover(), jpeg(1));
-  await report(out, jpeg(9));
-  assert.deepEqual(cover(), jpeg(1), "選んだ表紙を、自動で撮ったもので上書きしない");
 
-  // コードが同じでも、表紙だけの出し直しができる
+  // コードが同じでも、サムネイルだけの出し直しができる
   out = await submit({ code: code(1), cover: dataUrl(jpeg(2)) });
   assert.equal(out.state, "ok");
   assert.deepEqual(cover(), jpeg(2));
-
-  // 表紙がなくコードが変わったら、自動で撮ったものに替わる。撮れなければ前のまま
-  out = await submit({ code: code(2) });
-  assert.equal(out.cover, folder);
-  assert.deepEqual(cover(), jpeg(2));
-  await report(out, null);
-  assert.deepEqual(cover(), jpeg(2));
-  await report(out, jpeg(3, 100));
-  assert.deepEqual(cover(), jpeg(2), "決まりに合わない画像は入れない");
-  await report(out, jpeg(3), "hang");
-  assert.deepEqual(cover(), jpeg(2), "起動テストで止まったら入れない");
-  assert.ok(!comments.some((c) => c.includes("自動で撮った")));
-  await report(out, jpeg(3));
-  assert.deepEqual(cover(), jpeg(3));
-  assert.match(comments.at(-1), /自動で撮った/);
-  assert.match(inBranch(`${folder}/game.js`).toString(), /this\.n = 2/);
-
-  // 中身も表紙も同じなら、変わらない。おかしな表紙は、ないのと同じ
-  out = await submit({ code: code(2) });
+  out = await submit({ code: code(1), cover: dataUrl(jpeg(2)) });
   assert.equal(out.state, "same");
-  assert.equal(out.cover, "");
-  out = await submit({ code: code(3), cover: "data:text/html;base64,AAAA" });
-  assert.equal(out.state, "ok");
-  assert.equal(out.cover, folder);
 
-  // フォルダの場所がおかしければ、何もしない
-  const before = cover();
-  await report({ ...out, cover: `${folder}/../../x` }, jpeg(4));
-  assert.deepEqual(cover(), before);
+  // 届かなかったとき（中継が前の版）と、決まりに合わないものは、前のサムネイルを残す
+  for (const [n, bad] of [
+    [2, undefined],
+    [3, dataUrl(jpeg(3, 100))],
+    [4, "data:text/html;base64,AAAA"],
+  ]) {
+    out = await submit({ code: code(n), cover: bad });
+    assert.equal(out.state, "ok");
+    assert.deepEqual(cover(), jpeg(2));
+    assert.ok(inBranch(`${folder}/game.js`).toString().includes(`this.n = ${n};`));
+  }
 
-  // メンバーIDを直して移すと、表紙も移る
-  await run(
-    {},
-    { mode: "move", ticket: "t000099", member: "2026-kind-gull", game: GAME, from: MEMBER },
-  );
+  // メンバーIDを直して移すと、サムネイルも移る
+  await run({
+    mode: "move",
+    ticket: "t000099",
+    member: "2026-kind-gull",
+    game: GAME,
+    from: MEMBER,
+  });
   const moved = execFileSync(
     "git",
     [
@@ -199,7 +165,7 @@ try {
     ],
     { cwd: origin },
   );
-  assert.deepEqual(moved, before);
+  assert.deepEqual(moved, jpeg(2));
   console.log("submission: ok");
 } finally {
   api.close();

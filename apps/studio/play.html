@@ -104,7 +104,7 @@
             return;
           }
           if (msg.type === "shot") {
-            // 「表紙を撮る」: 今の場面の画像を返す（遊んでいる途中でなければ空）
+            // 「サムネイルを撮る」: 今の場面の画像を返す（遊んでいる途中でなければ空）
             parent.postMessage({ source: "gg-play", type: "shot", image: GG.shot() || "" }, "*");
             return;
           }
@@ -117,7 +117,7 @@
           }
           if (msg.type !== "run" || started) return;
           started = true;
-          // capture: 見えないところで自動で遊び、表紙の候補を撮る
+          // capture: 見えないところで適当に遊び、サムネイルを撮る
           GG.config({
             debug: msg.debug === "only" ? "only" : !!msg.debug,
             cover: msg.cover,

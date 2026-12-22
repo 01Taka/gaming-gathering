@@ -22,7 +22,7 @@ export const WIDTH = 1280;
 export const HEIGHT = 720;
 export const MAX_TIME_LIMIT = 90;
 export const DEFAULT_TIME_LIMIT = 30;
-/** 表紙の大きさ。制作ページの rules.js と同じ */
+/** サムネイルの大きさ。制作ページの rules.js と同じ */
 const COVER_WIDTH = 640;
 const COVER_HEIGHT = 360;
 
@@ -142,7 +142,7 @@ export class GGScene extends Phaser.Scene {
       objects: describeObjects(this, this.objects),
     });
 
-    runtime.takeShot = () => this.takeShot();
+    runtime.takeShot = (into) => this.takeShot(into);
 
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
@@ -272,7 +272,7 @@ export class GGScene extends Phaser.Scene {
   }
 
   /**
-   * タイトル画面の背景: 表紙。なければ決まった2色のグラデーション。明るい絵でも文字が読めるよう暗くする。
+   * タイトル画面の背景: サムネイル。なければ決まった2色のグラデーション。明るい絵でも文字が読めるよう暗くする。
    * 暗くする四角を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に暗くした1枚を作っておく
    */
   private titleBackground() {
@@ -447,24 +447,23 @@ export class GGScene extends Phaser.Scene {
     }
   }
 
-  // ---------- 表紙を撮る ----------
+  // ---------- サムネイルを撮る ----------
   /** 自動で遊ぶ側（capture.ts）が見る様子 */
   progress() {
     const objects = this.objects.filter((o) => o.alive && o.layer >= 0);
     return {
       phase: this.phase,
       elapsed: this.elapsed,
-      timeLimit: this.timeLimit,
       allowed: this.allowed,
       points: objects.map((o) => ({ x: o.x, y: o.y })),
     };
   }
 
   /**
-   * 今の場面を、表紙の大きさの JPEG（data URL）にする。時間の棒・「スタート！」・当たり判定の枠は写さない。
+   * 今の場面を、サムネイルの大きさの絵にする。into があれば、そこに描く。時間の棒・「スタート！」・当たり判定の枠は写さない。
    * オリジナル素材は公開できないことがあるので、提出した作品と同じ代わりの絵に替えて撮る
    */
-  private takeShot(): string | null {
+  private takeShot(into?: HTMLCanvasElement): HTMLCanvasElement | null {
     if (this.phase !== "play") return null;
     this.debugView?.clear();
     const undo: (() => void)[] = [];
@@ -496,13 +495,13 @@ export class GGScene extends Phaser.Scene {
       renderer.preRender();
       this.game.scene.render(renderer);
       renderer.postRender();
-      const canvas = document.createElement("canvas");
+      const canvas = into ?? document.createElement("canvas");
       canvas.width = COVER_WIDTH;
       canvas.height = COVER_HEIGHT;
       const context = canvas.getContext("2d");
       if (!context) return null;
       context.drawImage(this.game.canvas, 0, 0, COVER_WIDTH, COVER_HEIGHT);
-      return canvas.toDataURL("image/jpeg", 0.85);
+      return canvas;
     } finally {
       for (const fn of undo) fn();
     }

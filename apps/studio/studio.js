@@ -67,14 +67,11 @@ import {
   WORK_KEY_RE,
 } from "./submit.js";
 import {
-  addHandShot,
-  coverIsOld,
-  coverPicker,
-  ensureCovers,
-  initCovers,
+  ensureCover,
+  initCover,
   readCover,
-  renderCovers,
-  shootCovers,
+  renderCover,
+  setHandShot,
   stopShooting,
 } from "./cover.js";
 import { absorbAssets } from "./own-assets.js";
@@ -110,7 +107,8 @@ let draft = {
   code: "",
   wishes: readWishes(), // 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.js）
   gameId: "", // コードに id がないときだけ使う作品ID
-  cover: null, // 選んだ表紙 { image: data URL, base: 撮ったときのゲームの中身の印 }（cover.js）
+  coverAuto: true, // コードを貼るたびに、サムネイルを自動で撮り直す
+  cover: null, // サムネイルの絵 { image: data URL, base: 撮ったときのゲームの中身の印 }（cover.js）
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
@@ -133,7 +131,6 @@ const runState = {
   changedSinceRun: true,
   error: null,
   timer: 0,
-  wantCovers: false, // 貼り付けたあと、動いたら表紙の候補を裏で撮る
   titleChanged: false, // サムネイルを変えたあと、まだ動かし直していない
   looped: false, // 終わらないくり返しを止めた
   code: "", // 今プレイ画面で動かしているコード
@@ -149,7 +146,7 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, gameId, cover, requests, purpose, prompts } = draft;
+    const { key, code, gameId, cover, coverAuto, requests, purpose, prompts } = draft;
     const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, wishes } = draft;
     if (!key) return;
     await saveProject({
@@ -157,6 +154,7 @@ async function saveNow() {
       code,
       gameId,
       cover,
+      coverAuto,
       requests,
       purpose,
       prompts,
@@ -228,8 +226,8 @@ function showView(name) {
   }
   if (name === "message") $("message-dot").hidden = true;
   if (name === "thumb") {
-    renderCovers();
-    ensureCovers();
+    ensureCover();
+    renderCover();
   }
 }
 
@@ -1216,7 +1214,6 @@ async function openProject(p) {
   if (savePending) await saveNow();
   stopGame();
   stopShooting();
-  runState.wantCovers = false;
   hideError();
   hideRequest();
   draft = {
@@ -1225,6 +1222,7 @@ async function openProject(p) {
     wishes: readWishes(p.wishes),
     gameId: p.gameId ?? "",
     cover: readCover(p.cover),
+    coverAuto: p.coverAuto !== false,
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
@@ -1284,6 +1282,7 @@ async function createProject({
   submittedAs = null,
   wishes,
   cover = null,
+  coverAuto = true,
 } = {}) {
   const p = {
     key: newProjectKey(),
@@ -1292,6 +1291,7 @@ async function createProject({
     submittedAs,
     wishes: readWishes(wishes),
     cover,
+    coverAuto,
   };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
@@ -1536,7 +1536,7 @@ window.addEventListener("message", (e) => {
     return;
   }
   if (msg.source === "gg-play" && msg.type === "shot") {
-    addHandShot(msg.image, runState.code);
+    setHandShot(msg.image, runState.code);
     return;
   }
   if (msg.source === "gg-play" && msg.type === "loop") {
@@ -1596,12 +1596,9 @@ function handleGameMessage(msg) {
     tellBoth();
     $("play-status").textContent = `「${msg.title}」を実行中`;
     runState.frame?.focus();
-    if (runState.wantCovers) {
-      runState.wantCovers = false;
-      // 遊び始めの読み込みと重ならないよう、少し待ってから撮る
-      const { frame } = runState;
-      setTimeout(() => runState.frame === frame && shootCovers(), 1000);
-    }
+    // 遊び始めの読み込みと重ならないよう、少し待ってからサムネイルを撮る
+    const { frame } = runState;
+    setTimeout(() => runState.frame === frame && ensureCover(), 1000);
   } else if (msg.type === "error") {
     if (runState.looped) return; // くり返しを止めたときのエラー。もう行番号つきで出している
     runState.ok = false;
@@ -1905,7 +1902,7 @@ function fillAuthor() {
   applyNames({ author: draft.memberId });
 }
 
-// ---------------- サムネイル（表紙と、タイトル画面の名前・説明） ----------------
+// ---------------- サムネイル（絵と、タイトル画面の名前・説明） ----------------
 
 /** サムネイルのタブで変えられる項目と、その入力欄 */
 const THUMB_INPUTS = {
@@ -1941,7 +1938,7 @@ function renderThumb() {
   const limit = Math.max(5, Math.min(90, Math.round(timeLimit ?? 30)));
   $("thumb-show-time").textContent = `制限時間 ${limit}秒`;
   renderThumbPreview();
-  renderCovers();
+  renderCover();
 }
 
 /** 入力中の値で、タイトル画面の見本を出す */
@@ -2072,6 +2069,7 @@ function packageFiles(work, { forSubmit = false } = {}) {
       own.map((a) => [a.id, { genre: a.genre, folder: a.folder }]),
     );
     if (cover) info.coverBase = work.cover.base;
+    info.coverAuto = work.coverAuto !== false;
     info.wishes = readWishes(work.wishes); // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
     if (work.submitKey) {
@@ -2149,7 +2147,7 @@ async function downloadSubmission() {
     return;
   }
   if (!readMeta(draft.code).howToPlay.trim() && !confirm(NO_HOW_TEXT)) return;
-  if (!(await confirmCover())) return;
+  if (!(await readyCover())) return;
   fillAuthor();
   download(
     `${draft.memberId}-${folderNameOf()}.zip`,
@@ -2548,31 +2546,17 @@ async function offerMove(oldMemberId) {
   if (c === "move") await moveProjects(list);
 }
 
-/**
- * 提出の前に、表紙について確かめることがあれば返す（なければ null）。
- * 候補を並べるので、その場で選べる
- * @returns {Promise<{ text: string, node: HTMLElement } | null>}
- */
-async function coverQuestion() {
-  if (draft.cover && !(await coverIsOld(draft))) return null;
-  ensureCovers();
-  return {
-    text: draft.cover
-      ? "⚠ 表紙は、前のバージョンで撮ったものです。このまま提出するか、下の絵を押して選び直してください。"
-      : "⚠ 表紙をまだ選んでいません。このまま提出すると自動で決まります。よいですか？（下の絵を押すと、それが表紙になります）",
-    node: coverPicker(),
-  };
-}
-
-/** ZIP で提出するときの、表紙の確認。続けてよければ true */
-async function confirmCover() {
-  const q = await coverQuestion();
-  if (!q) return true;
-  const choices = [
-    { label: "これで提出する", value: "go", primary: true },
-    { label: "やめる", value: "cancel" },
-  ];
-  return (await ask(q.text, choices, q.node)) === "go";
+/** 提出の前に、サムネイルが付いた状態にする。撮っている途中なら待つ。付けられなければ false */
+async function readyCover() {
+  const wait = setTimeout(() => toast("サムネイルを撮っています。少し待ってください", 4000), 300);
+  await ensureCover();
+  clearTimeout(wait);
+  if (draft.cover) return true;
+  alert(
+    "サムネイルを撮れませんでした。\n右側の「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
+  );
+  showView("thumb");
+  return false;
 }
 
 async function oneClickSubmit() {
@@ -2589,11 +2573,11 @@ async function oneClickSubmit() {
     fillAuthor();
     const meta = readMeta(draft.code);
     const gameId = draft.gameId;
-    const hashOf = () => codeHash(draft.code + (draft.cover?.image ?? ""));
-    let hash = await hashOf();
+    if (!(await readyCover())) return;
+    const hash = await codeHash(draft.code + draft.cover.image);
     if (isSameAsLast(draft.lastSubmit, { memberId: draft.memberId, gameId, hash })) {
       alert(
-        "前に提出したものと、コードも表紙もまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、変えてから押してください。",
+        "前に提出したものと、コードもサムネイルもまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、変えてから押してください。",
       );
       return;
     }
@@ -2620,7 +2604,6 @@ async function oneClickSubmit() {
       draft.submitKey &&
       draft.submittedAs?.memberId === draft.memberId &&
       draft.submittedAs?.gameId === gameId;
-    const coverAsk = await coverQuestion();
     const c = await ask(
       [
         `「${meta.title || gameId}」を提出します。`,
@@ -2631,16 +2614,13 @@ async function oneClickSubmit() {
           : "はじめての提出です。作者としてこのメンバーIDが公開されるので、学籍番号が合っているか確かめてください。",
         "作品は MIT ライセンスで公開されます（だれでも遊んだり、直したりできます）。",
         ...(meta.howToPlay.trim() ? [] : ["", NO_HOW_TEXT]),
-        ...(coverAsk ? ["", coverAsk.text] : []),
       ].join("\n"),
       [
         { label: "🚀 提出する", value: "go", primary: true },
         { label: "やめる", value: "cancel" },
       ],
-      coverAsk?.node,
     );
     if (c !== "go") return;
-    hash = await hashOf(); // 確認画面で表紙を選んだかもしれない
 
     // 鍵は送る前に保存する（受け付けのあとにページが閉じても、出し直せるように）
     if (!draft.submitKey) draft.submitKey = newWorkKey();
@@ -2661,7 +2641,7 @@ async function oneClickSubmit() {
       key: draft.submitKey,
       title: meta.title,
       code: draft.code,
-      ...(draft.cover ? { cover: draft.cover.image } : {}),
+      cover: draft.cover.image,
     });
     if (!r.ok) {
       await updateProject(draft.key, {
@@ -2669,9 +2649,11 @@ async function oneClickSubmit() {
       });
       return;
     }
-    // 中継がまだ前の版だと、表紙は届かない
-    if (draft.cover && !r.cover)
-      toast("表紙はまだ送れないので、自動で撮ったものになります", 6000, { warn: true });
+    // 中継がまだ前の版だと、サムネイルは届かない
+    if (!r.cover)
+      toast("提出はできましたが、サムネイルは届きませんでした。部員に知らせてください", 8000, {
+        warn: true,
+      });
     const last = { ...sending, ticket: r.ticket };
     await updateProject(draft.key, {
       submittedAs: { memberId: draft.memberId, gameId },
@@ -2718,6 +2700,7 @@ async function importZip(file) {
   let submittedAs = null;
   let wishes;
   let coverBase = "";
+  let coverAuto = true;
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
@@ -2725,6 +2708,7 @@ async function importZip(file) {
       if (typeof meta.id === "string") gameId = meta.id;
       wishes = meta.wishes;
       if (typeof meta.coverBase === "string") coverBase = meta.coverBase;
+      coverAuto = meta.coverAuto !== false;
       const labels =
         meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
       const metas = meta.assetMeta && typeof meta.assetMeta === "object" ? meta.assetMeta : {};
@@ -2757,7 +2741,15 @@ async function importZip(file) {
     image: await bytesToDataUrl(result.cover, "image/jpeg"),
     base: coverBase,
   };
-  await createProject({ code: result.code, gameId, submitKey, submittedAs, wishes, cover });
+  await createProject({
+    code: result.code,
+    gameId,
+    submitKey,
+    submittedAs,
+    wishes,
+    cover,
+    coverAuto,
+  });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
@@ -2853,7 +2845,6 @@ async function init() {
     renderPlayBanner();
     if (await handlePasted(text)) {
       stopShooting();
-      runState.wantCovers = true;
       runGame();
     }
   };
@@ -2983,16 +2974,13 @@ async function init() {
 
   $("student-badge").addEventListener("click", () => askStudentId());
   initThumb();
-  initCovers({
+  initCover({
     work: () => draft,
-    changed: () => {
-      runState.titleChanged = true;
-      scheduleSave();
-    },
+    changed: scheduleSave,
     play: () => {
       if (runState.playSeq === null && runState.titleChanged) runGame();
       else showView("game");
-      toast("遊びながら、好きな場面で「📷 表紙を撮る」を押してください", 5000);
+      toast("遊びながら、好きな場面で「📷 サムネイルを撮る」を押してください", 5000);
     },
     shot: () => {
       if (!runState.frame) return toast("ゲームが始まってから押してください");

@@ -32,5 +32,5 @@ export function toCssColor(color: string | number | undefined, fallback = "#ffff
   return color;
 }
 
-/** 表紙がまだない作品のタイトル画面（上・下）。制作ページの見本（studio.css）とギャラリーのカード（site.css）も同じ色にする */
+/** サムネイルがまだない作品のタイトル画面（上・下）。制作ページの見本（studio.css）とギャラリーのカード（site.css）も同じ色にする */
 export const TITLE_COLORS: [string, string] = ["#24476b", "#0d1626"];

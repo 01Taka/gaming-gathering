@@ -886,7 +886,7 @@ try {
   console.log("1作品の ZIP: OK");
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
-  // 表紙を裏で撮る枠（name="cover"）ではないほう
+  // サムネイルを裏で撮る枠（name="cover"）ではないほう
   const frameOf = () =>
     page.frames().find((f) => f.url().includes("play.html") && f.name() !== "cover");
   const play = async (body) => {

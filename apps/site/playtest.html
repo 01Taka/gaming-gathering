@@ -108,7 +108,7 @@
         return Object.fromEntries(await Promise.all(entries));
       }
 
-      /** 表紙（タイトル画面の背景）。なければ undefined */
+      /** サムネイル（タイトル画面の背景）。なければ undefined */
       async function loadCover(folder) {
         try {
           const res = await fetch(`${folder}/${COVER_FILE}`);

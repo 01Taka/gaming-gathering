@@ -186,15 +186,15 @@ export function workFolderName(id, slug) {
   return `${id}-${sanitizeSlug(slug)}`;
 }
 
-// ---------------- 表紙（遊んでいる場面の画像） ----------------
+// ---------------- サムネイル（遊んでいる場面の画像） ----------------
 
-/** 作品のフォルダに入れる表紙のファイル名と、大きさ（エンジンの scene.ts と同じ） */
+/** 作品のフォルダに入れるサムネイルのファイル名と、大きさ（エンジンの scene.ts と同じ） */
 export const COVER_FILE = "cover.jpg";
 export const COVER_WIDTH = 640;
 export const COVER_HEIGHT = 360;
 
 /**
- * 表紙に使えるファイルか確かめる（JPEG の印・縦横・容量）。使えなければわけを返す
+ * サムネイルに使えるファイルか確かめる（JPEG の印・縦横・容量）。使えなければわけを返す
  * @param {Uint8Array} bytes
  * @returns {string} 使えるなら ""
  */
@@ -217,7 +217,7 @@ export function coverProblem(bytes) {
   return "JPEG として読めません";
 }
 
-/** 表紙の data URL を中身（バイト列）にする。表紙に使えなければ null */
+/** サムネイルの data URL を中身（バイト列）にする。サムネイルに使えなければ null */
 export function coverBytes(url) {
   const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(url ?? ""));
   if (!m || m[1].length > LIMITS.cover * 1.4) return null;
@@ -432,9 +432,10 @@ export function checkPackage(files) {
     }
     if (name === "gg.json") continue;
     if (name === COVER_FILE) {
-      // 使えない表紙は、ないのと同じにする（提出のときは自動で撮る）
+      // 使えないサムネイルは、ないのと同じにする
       const problem = coverProblem(file.data);
-      if (problem) warnings.push(`表紙（${COVER_FILE}）は使えないので無視しました: ${problem}`);
+      if (problem)
+        warnings.push(`サムネイル（${COVER_FILE}）は使えないので無視しました: ${problem}`);
       else cover = file.data;
       continue;
     }
