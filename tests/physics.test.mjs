@@ -371,6 +371,70 @@ for (const speed of [5, 400, 3000]) {
   near(c.x - lift.x, gap, "横にも運ばれる");
 }
 
+// ---- はね返りは、物と壁の大きいほう ----
+for (const [own, floorBounce, ratio] of [
+  [0, 0.8, 0.8],
+  [0.8, 0, 0.8],
+  [0.3, 0.8, 0.8],
+  [0.8, 0.3, 0.8],
+]) {
+  const b = ball(0, 100, 20, { gravity: 1500, bounce: own });
+  const floor = wall(0, 520, 400, 40, { bounce: floorBounce });
+  while (b._contacts.length === 0) run([b, floor], 1);
+  near(b.vy, -Math.sqrt(2 * 1500 * 380) * ratio, `bounce ${own} と ${floorBounce}`, 1);
+}
+{
+  // bounce のない物は、はねる床からふつうの床に移ると止まる
+  const p = player(0, 0, { gravity: 1500 });
+  const world = [p, wall(0, 200, 100, 40, { bounce: 1 }), wall(300, 200, 400, 40)];
+  run(world, 120);
+  assert.ok(Math.abs(p.vy) > 0, "トランポリンの上では、はね続ける");
+  p.x = 300;
+  run(world, 120);
+  near(p.vy, 0, "ふつうの床では止まる", 1e-9);
+  assert.equal(sides(p), "down");
+}
+
+// ---- contacts の speed: ぶつかった瞬間だけ、壁に向かっていた速さが入る ----
+for (const bounce of [0, 0.5]) {
+  for (const dt of [1 / 144, 1 / 60, 1 / 20]) {
+    const p = player(0, 100, { gravity: 1500, vx: 200, bounce });
+    const world = [p, wall(0, 520, 4000, 40)];
+    while (p._contacts.length === 0) run(world, 1, undefined, dt);
+    // 380px 落ちた速さ。横の速さ 200 は入らない
+    near(p._contacts[0].speed, Math.sqrt(2 * 1500 * 380), `着地の速さ（dt ${dt}）`, 1);
+    if (bounce === 0) {
+      run(
+        world,
+        30,
+        (i) => i > 0 && assert.equal(p._contacts[0].speed, 0, "立っているあいだは 0"),
+        dt,
+      );
+    }
+  }
+}
+{
+  // 壁に押しつけたまま、並んだ壁にそって動いても、鳴り続けない
+  const p = player(100, 0);
+  const tiles = Array.from({ length: 30 }, (_, i) => wall(200, i * 40, 40, 40));
+  let hits = 0;
+  run([p, ...tiles], 90, () => {
+    p.vx = 300;
+    p.vy = 400;
+    if (p._contacts.some((c) => c.speed > 0)) hits += 1;
+  });
+  assert.equal(hits, 1);
+  // 止まっている物に壁がぶつかってきたときは、壁の速さ
+  for (const x of [200, 203]) {
+    const still = player(x, 0);
+    const world = [still, wall(100, 0, 20, 200, { vx: 300 })];
+    let max = 0;
+    run(world, 60, () => (max = Math.max(max, ...still._contacts.map((c) => c.speed))));
+    near(max, 300, "動く壁にぶつかられた速さ", 1e-6);
+    assert.equal(still._contacts[0].speed, 0, "押され続けているあいだは 0");
+  }
+}
+
 // ---- 空気の抵抗・上限・回転 ----
 for (const dt of [1 / 144, 1 / 30]) {
   const o = make("box", 0, 0, 40, 40, { vx: 400, drag: 0.25, spin: 180 });

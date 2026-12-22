@@ -13,6 +13,8 @@ export interface Contact<T = Body> {
   normal: { x: number; y: number };
   /** このフレームに押し戻した深さ（触れているだけなら 0） */
   depth: number;
+  /** ぶつかった速さ（壁から見た、壁に向かう速さ）。触れ続けているあいだは 0 */
+  speed: number;
 }
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -27,7 +29,7 @@ export interface Body {
   angle: number;
   /** 下向きの重力（1秒あたりに vy が増える量） */
   gravity: number;
-  /** 壁に当たったときのはね返り（0〜1） */
+  /** はね返り（0〜1）。物と壁の大きいほうを使う */
   bounce: number;
   /** 空気の抵抗。1秒でこの割合まで速度が残る（1 なら抵抗なし） */
   drag: number;
@@ -133,15 +135,37 @@ function overlapOf(m: Mover, w: Wall): Overlap {
   return qx > qy ? { nx: sx, ny: 0, depth: r - qx } : { nx: 0, ny: sy, depth: r - qy };
 }
 
+/** 触れた瞬間に、壁に向かっていた速さ（離れていくところならマイナス） */
+function intoSpeed(b: Body, nx: number, ny: number, depth: number): number {
+  const into = -(b.vx * nx + b.vy * ny);
+  if (into <= 0) return into;
+  // めり込んだぶん重力で速くなりすぎているので引き戻す（bounce: 1 で高さが変わらない）
+  const pull = Math.max(0, -b.gravity * ny);
+  return Math.sqrt(Math.max(0, into * into - 2 * pull * depth));
+}
+
+/** 壁の、normal の向きの速さ */
+const wallSpeed = (w: Wall, nx: number, ny: number) => w.body.vx * nx + w.body.vy * ny;
+
+/** contacts に入れる speed。前のフレームもその向きで触れていたら、新しくぶつかったのではないので 0 */
+function hitSpeed(m: Mover, w: Wall, nx: number, ny: number, depth: number): number {
+  if (m.body._contacts.some((c) => c.normal.x * nx + c.normal.y * ny > 0.9)) return 0;
+  const speed = intoSpeed(m.body, nx, ny, depth) + wallSpeed(w, nx, ny);
+  return speed > EPS ? speed : 0;
+}
+
+/** 速度を変える前に呼ぶ（ぶつかった速さを残すため） */
 function addContact(m: Mover, w: Wall, nx: number, ny: number, depth: number) {
+  const speed = hitSpeed(m, w, nx, ny, depth);
   const same = m.contacts.find(
     (c) => c.other === w.body && c.normal.x * nx + c.normal.y * ny > 0.99,
   );
   if (same) {
     same.normal = { x: nx, y: ny };
     same.depth = Math.max(same.depth, depth);
+    same.speed = Math.max(same.speed, speed);
   } else {
-    m.contacts.push({ other: w.body, normal: { x: nx, y: ny }, depth });
+    m.contacts.push({ other: w.body, normal: { x: nx, y: ny }, depth, speed });
   }
 }
 
@@ -175,24 +199,25 @@ function fall(b: Body, dt: number): number {
   return ((before + b.vy) / 2) * dt;
 }
 
+/** はね返りは、物と壁の大きいほう（どちらか片方に書けば効く） */
+const bounceOf = (m: Mover, w: Wall) => Math.max(m.body.bounce, w.body.bounce);
+
 /** 壁に当たったときの速度。bounce が 0 なら止まり、あればはね返る。dt は1フレームの秒数 */
 function respond(m: Mover, w: Wall, nx: number, ny: number, depth: number, dt: number) {
   const b = m.body;
-  if (b.bounce <= 0) return stopInto(b, nx, ny);
-  const pull = Math.max(0, -b.gravity * ny);
-  const into = -(b.vx * nx + b.vy * ny);
-  // めり込んだぶん重力で速くなりすぎているので、触れた瞬間の速さに直す（bounce: 1 で高さが変わらない）
-  const speed = into > 0 ? Math.sqrt(Math.max(0, into * into - 2 * pull * depth)) : into;
+  const bounce = bounceOf(m, w);
+  if (bounce <= 0) return stopInto(b, nx, ny);
+  const speed = intoSpeed(b, nx, ny, depth);
   // 重力1〜2フレーム分より弱いはね返りは止める（床の上で細かく震え続けないように）
-  const rest = pull * dt * 1.5;
+  const rest = Math.max(0, -b.gravity * ny) * dt * 1.5;
   const wasTouching = b._contacts.some((c) => c.other === w.body);
   if (rest > 0 && wasTouching && speed <= rest + EPS) return stopInto(b, nx, ny);
   // 動く壁には、壁から見た速さではね返る
-  const wallSpeed = w.body.vx * nx + w.body.vy * ny;
-  const approach = speed + wallSpeed;
+  const wall = wallSpeed(w, nx, ny);
+  const approach = speed + wall;
   if (approach <= 0) return;
-  if (approach * b.bounce <= rest) return stopInto(b, nx, ny);
-  const change = into + wallSpeed + approach * b.bounce;
+  if (approach * bounce <= rest) return stopInto(b, nx, ny);
+  const change = wall + approach * bounce - (b.vx * nx + b.vy * ny);
   b.vx += change * nx;
   b.vy += change * ny;
   limitSpeed(b);
@@ -270,9 +295,11 @@ function moveByVelocity(m: Mover, walls: Wall[], dt: number) {
   const b = m.body;
   // このフレームで出る可能性のある最大の速さ（重力と、動く壁にはじかれた分も入れる）
   let top = Math.hypot(b.vx, b.vy) + Math.abs(b.gravity) * dt;
-  if (b.bounce > 0) {
-    top += 2 * walls.reduce((v, w) => Math.max(v, Math.hypot(w.body.vx, w.body.vy) || 0), 0);
+  let fastest = 0;
+  for (const w of walls) {
+    if (bounceOf(m, w) > 0) fastest = Math.max(fastest, Math.hypot(w.body.vx, w.body.vy) || 0);
   }
+  top += 2 * fastest;
   const distance = top * dt;
   if (distance === 0) return;
   const near = nearby(m, walls, distance);
@@ -322,12 +349,12 @@ function moveWall(w: Wall, walls: Wall[], movers: Mover[], dt: number) {
     m.x = x;
     m.y = y;
     if (Math.abs(pushX) <= EPS && Math.abs(pushY) <= EPS) continue;
-    if (!riding && m.body.bounce > 0) {
-      // 動いてきた壁に、はじかれる
+    if (!riding) {
+      // 動いてきた壁にぶつかられた
       const length = Math.hypot(pushX, pushY);
       const [nx, ny] = [pushX / length, pushY / length];
       addContact(m, w, nx, ny, length);
-      respond(m, w, nx, ny, 0, dt);
+      if (bounceOf(m, w) > 0) respond(m, w, nx, ny, 0, dt);
     }
     shift(m, pushX, pushY, others);
   }

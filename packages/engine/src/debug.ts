@@ -65,8 +65,10 @@ function describeTouching(o: GGObject): string {
 /** 書き方のせいで、壁が思ったとおりに働かないときの注意 */
 function physicsNotes(o: GGObject): string[] {
   const notes: string[] = [];
-  if (o.bounce > 0 && (o.solid || !o.blocked)) {
-    notes.push("bounce は、はね返る側の blocked の物に書いたときだけ効きます");
+  if (o.bounce > 0 && !o.solid && !o.blocked) {
+    notes.push(
+      "bounce は、blocked の物が solid の壁に当たったときだけ効きます（この物にはどちらもありません）",
+    );
   }
   if (!o.solid && !o.blocked) return notes;
   const a = o._area();

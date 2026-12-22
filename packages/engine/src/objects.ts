@@ -98,7 +98,7 @@ export class GGObject {
     this._gravity = numberOr(v, 0);
   }
 
-  /** 壁に当たったときのはね返り（0 = 止まる、1 = 同じ速さで返る） */
+  /** 壁に当たったときのはね返り（0 = 止まる、1 = 同じ速さで返る）。物と壁の大きいほうを使う */
   get bounce(): number {
     return this._bounce;
   }
