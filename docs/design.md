@@ -41,7 +41,7 @@
 | `packages/engine/src/`                           | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE）             |
 | `apps/studio/`                                   | 制作ページと AI への説明書 `guide.md`                                             |
 | `apps/site/`                                     | トップページとギャラリー                                                          |
-| `apps/festival/`                                 | 文化祭プレイヤー（`index.html`）と、作品を1本ずつ動かす `runner.html`             |
+| `apps/festival/`                                 | 文化祭プレイヤー。作品は1本ずつ sandbox 付きの iframe で動かす                    |
 | `games/samples/`                                 | お手本5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ） |
 | `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。                                                           |
 | `festival/2027.js`                               | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）                   |
@@ -240,7 +240,9 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 
 - 待機画面: ↑↓ でセット、←→ で人数（1〜4人）、スペースで開始。
 - 作品ごとに交代画面。星をチームで合計し、最後に最終結果。
-- 作品は1本ずつ新しい iframe（`runner.html`）で動かして捨てる。エラー・タイムアウトは星0でスキップ。
+- 作品は1本ずつ新しい iframe（`sandbox`、`srcdoc`）で動かして捨てる。エンジンと作品は、ビルドが文字のまま入れた `engine.js` と `games/<場所>.js` をプレイヤーが読み、`postMessage` で枠の中へ渡す。file:// でも sandbox を付けられるので、固まった作品にプレイヤーが巻き込まれない。
+- 飛ばす条件（どれも星0）: エラー / 15秒たっても準備ができない / エンジンの合図（`alive`、1秒ごと）が10秒途切れた / 制限時間 + 30秒たっても終わらない。画面が隠れているあいだは数えない。結果は1本につき最初の1回だけ記録する。
+- 固まった作品のあとは、次の枠を5秒待ってから作る。ブラウザが固まった処理を数秒残し、すぐに作った枠もその中で動かそうとするため（作った枠が4秒たっても開かないときも、作り直す）。
 - 管理者キー: `Ctrl+Shift+S`（スキップ）、`Ctrl+Shift+L`（待機画面へ）。
 - `dist/festival/` は全作品入りで、ネットなしで `index.html` から動く。
 
@@ -254,4 +256,6 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 
 - `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
-- 画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。
+- `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
+- `npm run test:browser`: 文化祭プレイヤーを本物の Chrome で動かし、固まる・エラー・ない作品を飛ばすこと、二重に数えないことを確かめる（`tests/festival.browser.mjs`）。
+- 制作ページの画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。

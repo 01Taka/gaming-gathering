@@ -10,7 +10,7 @@ import Phaser from "phaser";
 import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
-import { GGScene, HEIGHT, WIDTH } from "./scene";
+import { clampTimeLimit, GGScene, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
@@ -188,8 +188,11 @@ async function boot() {
     type: "ready",
     title: def.title,
     author: def.author,
-    timeLimit: Math.min(90, Math.max(5, Number(def.timeLimit) || 30)),
+    timeLimit: clampTimeLimit(def.timeLimit),
   });
+  if (runtime.mode === "festival") {
+    setInterval(() => runtime.post({ source: "gg", type: "alive" }), 1000);
+  }
 }
 
 const GG = {

@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { libraryIdsIn } from "../apps/studio/library.js";
 import { ASSET_TYPES, extOf } from "../apps/studio/rules.js";
+import { findChrome } from "./find-chrome.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 画面が固まったとみなす時間（この間、ページが1度も返事をしない）
@@ -35,15 +36,6 @@ const KEYS = [
   ["Space", 32],
   ["KeyX", 88],
 ];
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "/opt/pw-browsers/chromium",
-].filter(Boolean);
 
 function out(result) {
   // 次のジョブに1行で渡すので、長くしない
@@ -125,7 +117,7 @@ async function main() {
     return;
   }
   const { existsSync } = await import("node:fs");
-  const executablePath = CHROME_CANDIDATES.find((p) => existsSync(p));
+  const executablePath = findChrome();
   if (!executablePath) {
     out({ state: "skipped", message: "Chrome が見つかりません", errors: [] });
     return;
