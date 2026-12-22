@@ -40,7 +40,7 @@ const repo = /"repo": "([^"]+)"/.exec(readFileSync(join(dist, "config.js"), "utf
 const catalog = JSON.parse(readFileSync(join(root, "library", "catalog.json"), "utf8"));
 const se = catalog.assets.find((a) => a.genre === "se").id;
 const define = (title, body) =>
-  `GG.defineGame({ api: 1, title: "${title}", author: "2026-maple-otter", timeLimit: 30, ${body} });`;
+  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "2026-maple-otter" }, timeLimit: 30, ${body} });`;
 const WORKS = {
   k7q2xm4p: define(
     "ボタン",

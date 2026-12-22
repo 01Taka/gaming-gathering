@@ -7,12 +7,14 @@
 */
 GG.defineGame({
   api: 1,
-  title: "ペンキだいさくせん",
+  meta: {
+    ver: 2,
+    author: "2026-ivory-snail",
+    title: "ペンキだいさくせん",
+    howToPlay: "矢印/WASDで移動、マウス長おし(かスペース)でペンキ発射、シフトで自分の色にもぐって高速移動＆補給！",
+  },
   id: "penki-battle",
-  ver: 2,
-  author: "2026-ivory-snail",
   controls: "all",
-  howToPlay: "矢印/WASDで移動、マウス長おし(かスペース)でペンキ発射、シフトで自分の色にもぐって高速移動＆補給！",
   timeLimit: 45,
   background: "#2b2d42",
 

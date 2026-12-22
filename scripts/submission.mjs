@@ -21,6 +21,7 @@ import {
   GAME_ID_RE,
   LIMITS,
   readMeta,
+  setMetaFields,
   workFolderName,
 } from "../apps/studio/rules.js";
 import { readZip } from "../apps/studio/zip.js";
@@ -148,15 +149,6 @@ async function publish({ branch, paths, commit, title, body }) {
   return open
     ? await api("PATCH", `/repos/${repo}/pulls/${open.number}`, { title, body })
     : await api("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: defaultBranch });
-}
-
-/** game.js の author を書き換える（先頭のメモ #GG-NOTES の中は見ない） */
-function setAuthor(code, memberId) {
-  const notes = /^\s*\/\*\s*#GG-NOTES[\s\S]*?\*\//.exec(code);
-  const head = notes ? notes[0] : "";
-  const rest = code.slice(head.length);
-  const re = /(\bauthor\s*:\s*)(["'`])(?:\\.|(?!\2).)*\2/;
-  return head + (re.test(rest) ? rest.replace(re, `$1"${memberId}"`) : rest);
 }
 
 // ---------------- 作品のチェック ----------------
@@ -465,7 +457,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
 
   const gamePath = join(root, target, "game.js");
   const code = readFileSync(gamePath, "utf8");
-  writeFileSync(gamePath, setAuthor(code, to));
+  writeFileSync(gamePath, setMetaFields(code, { author: to }));
 
   // 文化祭のセットに入っていれば、場所を書き換える（games/ からの場所が書いてある）
   const changed = [target, ...olds];

@@ -1,10 +1,12 @@
-import type { EngineMode, FestivalMessage, GameDefinition } from "./types";
+import type { EngineMode, FestivalMessage, GameDefinition, GameMeta } from "./types";
 
 /** エンジン全体で共有する状態 */
 export const runtime = {
   mode: "studio" as EngineMode,
   player: 0,
   definition: null as GameDefinition | null,
+  /** 作品の情報。ゲームのコードが this.meta を書きかえても変わらないよう、読み込んだときに写しておく */
+  meta: { title: "(不明)", author: "(不明)" } as GameMeta,
   defineCount: 0,
   skipTitleOnce: false,
   /** 当たり判定と重なり順を表示する（制作ページのスイッチ）。"only" は当たり判定だけを表示 */

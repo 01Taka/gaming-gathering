@@ -2,12 +2,14 @@
 GG.defineGame({
   api: 1,
   gameId: "b6xr3tqn",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "ボールよけ",
+    slug: "ball-dodge",
+    howToPlay: "← → で動いて、スペースでジャンプ。はねるボールと回るバーをよけきろう！",
+  },
 
-  title: "ボールよけ",
-  slug: "ball-dodge",
   controls: "move-space",
-  howToPlay: "← → で動いて、スペースでジャンプ。はねるボールと回るバーをよけきろう！",
   timeLimit: 30,
   background: "#fef9ef",
 

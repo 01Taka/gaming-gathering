@@ -7,12 +7,14 @@
 */
 GG.defineGame({
   api: 1,
-  title: "インクバトル！",
+  meta: {
+    ver: 2,
+    author: "2026-ivory-snail",
+    title: "インクバトル！",
+    howToPlay: "矢印キーで移動！スペースでインクを撃って、自分の色で床を塗りつぶそう！",
+  },
   id: "ink-battle-arena",
-  ver: 2,
-  author: "2026-ivory-snail",
   controls: "move-space",
-  howToPlay: "矢印キーで移動！スペースでインクを撃って、自分の色で床を塗りつぶそう！",
   timeLimit: 30,
   background: "#eeeeee",
 

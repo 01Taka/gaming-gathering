@@ -261,7 +261,7 @@ export class GGScene extends Phaser.Scene {
    * 画像や、暗くする四角を重ねる描き方は、描画の遅い PC でコマ数が大きく落ちるので、暗くした2色で直接塗る
    */
   private titleBackground() {
-    const [top, bottom] = titleColors(this.def.colorTop, this.def.colorBottom).map((c) => {
+    const [top, bottom] = titleColors(runtime.meta.colorTop, runtime.meta.colorBottom).map((c) => {
       const n = toColorNumber(c);
       const dark = (shift: number) => Math.round(((n >> shift) & 255) * 0.7) << shift;
       return dark(16) | dark(8) | dark(0);
@@ -278,10 +278,10 @@ export class GGScene extends Phaser.Scene {
     if (runtime.mode === "festival" && runtime.player) {
       this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
     }
-    this.uiText(WIDTH / 2, 220, this.def.title, 72);
-    this.uiText(WIDTH / 2, 310, `作: ${this.def.author}`, 30, "#b0bec5");
-    if (this.def.howToPlay) {
-      this.uiText(WIDTH / 2, 430, this.def.howToPlay, 34, "#e0f7fa");
+    this.uiText(WIDTH / 2, 220, runtime.meta.title, 72);
+    this.uiText(WIDTH / 2, 310, `作: ${runtime.meta.author}`, 30, "#b0bec5");
+    if (runtime.meta.howToPlay) {
+      this.uiText(WIDTH / 2, 430, runtime.meta.howToPlay, 34, "#e0f7fa");
     }
     this.uiText(WIDTH / 2, 540, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
     this.uiText(WIDTH / 2, 630, "スペース / クリック でスタート", 30, "#ffd54f");
@@ -400,8 +400,8 @@ export class GGScene extends Phaser.Scene {
       runtime.post({
         source: "gg",
         type: "result",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         cleared: r.cleared,
         stars: r.stars,
       });
@@ -439,8 +439,8 @@ export class GGScene extends Phaser.Scene {
       runtime.post({
         source: "gg",
         type: "error",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         message,
       });
     } else {
@@ -448,8 +448,8 @@ export class GGScene extends Phaser.Scene {
       runtime.post({
         source: "gg",
         type: "error",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         message,
         line,
         code: 500,

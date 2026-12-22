@@ -1,12 +1,17 @@
 // 生徒の game.js が GG.defineGame() に渡すオブジェクトの型
-export interface GameDefinition {
-  api: number;
+/** 作品の情報。制作ページが管理し、AI には見せない（ver と slug はエンジンでは使わない） */
+export interface GameMeta {
   title: string;
   author: string;
   howToPlay?: string;
   /** タイトル画面の背景（上から下へのグラデーション）。#rrggbb */
   colorTop?: string;
   colorBottom?: string;
+}
+
+export interface GameDefinition {
+  api: number;
+  meta: GameMeta;
   timeLimit?: number;
   /** 使う操作のテンプレート（controls.ts） */
   controls?: string;

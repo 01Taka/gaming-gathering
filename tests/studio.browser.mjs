@@ -45,7 +45,7 @@ const catalog = JSON.parse(readFileSync(join(root, "library", "catalog.json"), "
 const [first, second, third] = catalog.assets.filter((a) => a.genre === "se");
 const audio = (a) => readFileSync(join(root, "library", a.file));
 const game = (title, id, body) =>
-  `GG.defineGame({ api: 1, title: "${title}", gameId: "${id}", slug: "test", ver: 1, author: "2026-maple-otter", timeLimit: 30, setup(g) { ${body} } });`;
+  `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, timeLimit: 30, setup(g) { ${body} } });`;
 const oldAsset = (n, label, fallback, body = "AAAA") => ({
   name: `sound00${n}`,
   label,
@@ -460,7 +460,7 @@ try {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");
     await pasteCode(
-      `GG.defineGame({ api: 1, title: "くり返し", author: "a", timeLimit: 30,\n${body}\n});`,
+      `GG.defineGame({ api: 1, meta: { title: "くり返し", author: "a" }, timeLimit: 30,\n${body}\n});`,
     );
     await page.locator("#play-status").getByText("を実行中").waitFor();
     // タイトルから始める。遅い環境では、「実行中」になってもタイトルがまだ出ていないことがあるので、出てから押す
@@ -567,7 +567,7 @@ try {
 
   // フォームのクリア
   const formGame = (n) =>
-    `GG.defineGame({ api: 1, title: "フォーム", author: "a", timeLimit: 30, setup() { this.n = ${n}; } });`;
+    `GG.defineGame({ api: 1, meta: { title: "フォーム", author: "a" }, timeLimit: 30, setup() { this.n = ${n}; } });`;
   const purpose = (id) => page.click(`[data-purpose="${id}"]`);
   /** コードが入って、動き出すまで待つ（動き出すとゲーム画面にフォーカスが移るので、入力はそのあと） */
   const placedVer = async (n) => {
@@ -694,7 +694,7 @@ try {
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(process.env.SHOTS, "thumb-game.png") });
   }
-  await pasteCode(thumbGame(2, '  title: "AIの名前",\n  howToPlay: "AIの説明",\n'));
+  await pasteCode(thumbGame(2, '  meta: { title: "AIの名前", howToPlay: "AIの説明" },\n'));
   await placedVer(2);
   await codeHas('title: "ねこのおさかな大作戦"');
   await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');

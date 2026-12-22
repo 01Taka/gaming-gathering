@@ -15,7 +15,7 @@ import { clampTimeLimit, GGScene, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.6.0";
+const ENGINE_VERSION = "0.7.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -29,6 +29,7 @@ window.addEventListener("error", (e) => {
 function defineGame(def: GameDefinition) {
   runtime.defineCount += 1;
   runtime.definition = def;
+  runtime.meta = { ...runtime.meta, ...def.meta };
 }
 
 function config(opts: {
@@ -79,9 +80,11 @@ function validate(def: GameDefinition | null): string[] {
   if (def.api !== API_VERSION) {
     problems.push(`api: ${API_VERSION} を書いてください（今は ${String(def.api)}）`);
   }
-  if (!def.title || typeof def.title !== "string") problems.push("title（タイトル）がありません");
-  if (!def.author || typeof def.author !== "string") {
-    problems.push("author（作者のメンバーID）がありません");
+  if (!def.meta?.title || typeof def.meta.title !== "string") {
+    problems.push("meta の title（タイトル）がありません");
+  }
+  if (!def.meta?.author || typeof def.meta.author !== "string") {
+    problems.push("meta の author（作者のメンバーID）がありません");
   }
   if (def.setup !== undefined && typeof def.setup !== "function") {
     problems.push("setup は関数にしてください");
@@ -101,8 +104,8 @@ function reportBootError(title: string, message: string, line?: number) {
   runtime.post({
     source: "gg",
     type: "error",
-    title: runtime.definition?.title ?? "(不明)",
-    author: runtime.definition?.author ?? "(不明)",
+    title: runtime.meta.title,
+    author: runtime.meta.author,
     message,
     line,
     code: 400,
@@ -192,8 +195,8 @@ async function boot() {
   runtime.post({
     source: "gg",
     type: "ready",
-    title: def.title,
-    author: def.author,
+    title: def.meta.title,
+    author: def.meta.author,
     timeLimit: clampTimeLimit(def.timeLimit),
   });
   if (runtime.mode === "festival") {

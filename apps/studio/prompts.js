@@ -1,7 +1,7 @@
 // 開発エディタ（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
-import { controlsText, hideFields, titleColors } from "./rules.js";
+import { controlsText, hideMeta, titleColors } from "./rules.js";
 
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
@@ -145,9 +145,9 @@ export function guideBody(guide, { withoutSample = false } = {}) {
     .trimEnd();
 }
 
-/** AI に見せるコード。制作ページが管理する項目（名前・説明・色・作者・ver）の行は外す */
+/** AI に見せるコード。制作ページが管理する meta（名前・説明・色・作者・ver）は外す */
 function codeBlock(code) {
-  return ["```js", hideFields(code).trimEnd(), "```"].join("\n");
+  return ["```js", hideMeta(code).trimEnd(), "```"].join("\n");
 }
 
 /** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
