@@ -1585,7 +1585,7 @@ function snapshotBody(data) {
     `## おかしな場面の画面の状態（開始から ${data.time} 秒、${PHASE_NAMES[data.phase] || data.phase}）`,
     "",
     "### 画面にある物（作った順。layer が大きいほど手前、同じ layer なら後に作ったほうが手前）",
-    "当たり判定は、下の「当たり判定」の形と大きさです（hitbox で変えられます）。",
+    "「大きさ」は見た目、「当たり判定」はぶつかったかを調べるときに使う形と大きさです（hitbox で変えられます）。",
   ];
   for (const o of objects) {
     const hidden = !o.visible ? "・非表示" : o.alpha < 1 ? `・alpha ${o.alpha}` : "";
@@ -1644,7 +1644,7 @@ function errorTextForAi() {
   }
   lines.push(
     "",
-    "原因を直した game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
+    "エラーの原因を直して、game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。直したところはメモの「バグ修正」に書いてください。",
   );
   return lines.join("\n");
 }
@@ -2947,7 +2947,7 @@ function assetNamesText() {
 function catalogText() {
   if (!lib.assets.length) return "";
   return [
-    "## 素材一覧（このゲームで使える素材のすべて）",
+    "## 素材一覧（素材ライブラリ）",
     "",
     "コードでは素材ID を使ってください。素材名は元の英語のファイル名を訳したものです。",
     "「se-ui-switch-1〜38」のように番号の範囲を書いた行は、番号だけ違う似た音です（se-ui-switch-1 から se-ui-switch-38 まで使えます）。",

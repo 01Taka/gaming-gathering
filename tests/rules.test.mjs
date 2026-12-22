@@ -178,7 +178,7 @@ console.log("prompts: ok");
     assert.ok(!/\bver\s*[:\d]/.test(text.replace("g.add.box({ ver: 2 })", "")), id);
   }
   assert.ok(
-    buildPrompt("newai", ctxV).text.includes("（それより前の版に戻して作り直した版）: 変更: c"),
+    buildPrompt("newai", ctxV).text.includes("（ここで、もっと前の版に戻して作り直した）変更: c"),
   );
 }
 console.log("prompts (ver): ok");
