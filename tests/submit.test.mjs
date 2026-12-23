@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 globalThis.window = {};
-const { codeHash, isSameAsLast, submitStage, waitResult } =
+const { codeHash, isSameAsLast, sendSubmit, submitStage, waitResult } =
   await import("../apps/studio/submit.ts");
 
 const submit = (o) => submitStage({ kind: "submit", ...o });
@@ -52,7 +52,8 @@ const { fetch, setTimeout: realTimeout } = globalThis;
 const { now } = Date;
 const { warn } = console;
 /** answers を順番に返す中継で待つ。最後の答えはくり返す。待ち時間は、時計だけを進める */
-const waitWith = async (answers) => {
+const requests = [];
+const withAnswers = async (answers, run) => {
   let clock = 0;
   Date.now = () => clock;
   console.warn = () => {};
@@ -60,17 +61,20 @@ const waitWith = async (answers) => {
     clock += ms;
     return realTimeout(f, 0);
   };
-  globalThis.fetch = async () => ({
-    json: async () => (answers.length > 1 ? answers.shift() : answers[0]),
-  });
+  requests.length = 0;
+  globalThis.fetch = async (_url, { body }) => {
+    requests.push(JSON.parse(body));
+    return { json: async () => (answers.length > 1 ? answers.shift() : answers[0]) };
+  };
   try {
-    return await waitResult("t000001", () => {});
+    return await run();
   } finally {
     Object.assign(globalThis, { fetch, setTimeout: realTimeout });
     Date.now = now;
     console.warn = warn;
   }
 };
+const waitWith = (answers) => withAnswers(answers, () => waitResult("t000001", () => {}));
 const refused = { ok: false, code: "notfound", message: "受付番号が見つかりません" };
 const passed = { ok: true, state: "ok", launch: "ok", prUrl: "x" };
 assert.deepEqual(await waitWith([refused, { ok: true, state: "受付" }, refused, passed]), passed);
@@ -82,4 +86,19 @@ assert.deepEqual(await waitWith([{ ...passed, launch: "" }, refused]), {
 assert.equal(submit(await waitWith([refused])), "submitting");
 // Apps Script が doGet の返事を返したとき
 assert.deepEqual(await waitWith([{ ok: true }, passed]), passed);
+
+// 送った返事が届かなくても、受け付けられていれば、同じ受付番号で続ける
+const sendWith = (answers) => withAnswers(answers, () => sendSubmit({ code: "x" }));
+const accepted = await sendWith([{ ok: true }, refused, { ok: true, state: "受付" }]);
+assert.equal(accepted.ok, true);
+assert.match(accepted.ticket, /^t[0-9a-z]{6,20}$/);
+assert.deepEqual(
+  requests.map((q) => [q.action, q.ticket]),
+  ["submit", "status", "status"].map((action) => [action, accepted.ticket]),
+);
+// 確かめられなければ、5回であきらめる。合言葉の間違いなど、断られたときは聞かない
+assert.equal((await sendWith([{ ok: true }, refused])).code, "network");
+assert.equal(requests.length, 6);
+assert.equal((await sendWith([{ ok: false, code: "passphrase" }])).code, "passphrase");
+assert.equal(requests.length, 1);
 console.log("submit: ok");
