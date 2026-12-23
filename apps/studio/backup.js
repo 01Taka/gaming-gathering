@@ -4,7 +4,6 @@
 //   history.json   … これまでのバージョン。似たコードが続くので、1つのファイルにまとめるとよく縮む
 //   own.json       … オリジナル素材の名前・ジャンル・フォルダ。ファイルは assets/<id>.<拡張子>
 import { ASSET_TYPES, GENRES, OWN_ID_RE } from "../../packages/shared/src/index.ts";
-import { commonId } from "./own-assets.js";
 import { newProjectKey } from "./db.ts";
 
 export const BACKUP_MARK = "gg-backup.json";
@@ -73,10 +72,9 @@ export function readBackup(files) {
   for (const a of list("own.json")) {
     const type = ASSET_TYPES[a.ext];
     const data = byName.get(`assets/${a.id}.${a.ext}`);
-    const id = commonId(a);
-    if (!type || !data || !OWN_ID_RE.test(id) || GENRES[a.genre]?.kind !== type.kind) continue;
+    if (!type || !data || !OWN_ID_RE.test(a.id) || GENRES[a.genre]?.kind !== type.kind) continue;
     own.push({
-      id,
+      id: a.id,
       label: String(a.label ?? a.id),
       ext: a.ext,
       size: data.length,

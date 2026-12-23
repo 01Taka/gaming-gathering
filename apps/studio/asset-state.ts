@@ -1,31 +1,8 @@
 // この作品の素材の状態: コードと、覚えてある変更（wishes）を合わせて読むところ。貼り付けたコードを整え、AI に伝える材料も作る。
-// 計算は asset-work.js、画面は asset-editor.js
-import {
-  assetName,
-  describeAsset,
-  importedText,
-  lib,
-  libDataUrl,
-  libraryReady,
-  ownAssets,
-  ownById,
-  promptName,
-  standInOf,
-} from "./asset-store.js";
-import {
-  assetsInCode,
-  countWishes,
-  desiredAssets,
-  dropMissing,
-  importsOf,
-  readWishes,
-  standInOnly,
-  takeCode,
-  unmetWishes,
-  usedAssets,
-} from "./asset-work.js";
+// 計算は asset-work.ts、画面は AssetEditor.tsx と AssetWarning.tsx
 import {
   defaultStandIn,
+  type Genre,
   GENRES,
   hideAssets,
   hideImports,
@@ -37,32 +14,49 @@ import {
   setAssets,
   unknownLibraryIdsIn,
 } from "../../packages/shared/src/index.ts";
-import { swapsText } from "./prompts.ts";
+import {
+  assetName,
+  describeAsset,
+  importedText,
+  lib,
+  libDataUrl,
+  libraryReady,
+  ownAssets,
+  ownById,
+  promptName,
+  standInOf,
+} from "./asset-store.ts";
+import {
+  type Assets,
+  assetsInCode,
+  type CodeAssets,
+  countWishes,
+  desiredAssets,
+  dropMissing,
+  importsOf,
+  readWishes,
+  standInOnly,
+  takeCode,
+  unmetWishes,
+  usedAssets,
+} from "./asset-work.ts";
+import type { Project, Wishes } from "./db.ts";
+import { type AssetState, swapsText } from "./prompts.ts";
+import { getStudio } from "./state.ts";
 import { toast } from "./ui.js";
 
-/**
- * 制作ページ本体とのつなぎ
- *   work(): 今の作品 / works(): 全作品 / change(値): 今の作品の値を変えて保存する
- *   extra: 「ついでに頼みたいこと」 { get(), set(text), copied(text) }
- */
-export let host = null;
-
-/** @param {NonNullable<typeof host>} app */
-export function connect(app) {
-  host = app;
-}
-
-export const hasCode = () => Boolean(host.work().code.trim());
+export const hasCode = () => Boolean(getStudio().draft.code.trim());
 
 /** ファイルを消したオリジナル素材は、コードで使っているときだけ数える */
-export const exists = (id, used) => !OWN_ID_RE.test(id) || Boolean(ownById(id)) || used.has(id);
+export const exists = (id: string, used: Set<string>) =>
+  !OWN_ID_RE.test(id) || Boolean(ownById(id)) || used.has(id);
 
 /** 前に読んだコードの状態。1文字打つたびに何度も聞かれるので、コードと素材が同じあいだは読み直さない */
-let cache = {};
+let cache: { code: string; library: unknown; own: unknown; state: CodeAssets } | null = null;
 
 /** コードに書いてある状態（使っていなくて、ファイルも消した素材は除く） */
-function stateOf(code) {
-  if (cache.code === code && cache.library === lib.byId && cache.own === ownAssets)
+function stateOf(code: string): CodeAssets {
+  if (cache?.code === code && cache.library === lib.byId && cache.own === ownAssets)
     return cache.state;
   const base = assetsInCode(code, lib);
   const standIns = Object.entries(base.standIns).filter(([id]) => exists(id, base.used));
@@ -72,18 +66,28 @@ function stateOf(code) {
 }
 
 /** 覚えてある変更（ファイルを消した素材のものは除く） */
-const savedWishes = (used) => dropMissing(readWishes(host.work().wishes), (id) => exists(id, used));
+const savedWishes = (used: Set<string>) =>
+  dropMissing(readWishes(getStudio().draft.wishes), (id) => exists(id, used));
 
-/** 今の状態: base = コード、wishes = まだコードに入っていない変更、now = 変更が全部入ったときの状態 */
-export function current() {
-  const base = stateOf(host.work().code);
+export type AssetsNow = {
+  /** コードの状態 */
+  base: CodeAssets;
+  /** まだコードに入っていない変更 */
+  wishes: Wishes;
+  /** 変更が全部入ったときの状態 */
+  now: Assets;
+};
+
+/** 開いている作品の、今の状態 */
+export function current(): AssetsNow {
+  const base = stateOf(getStudio().draft.code);
   const wishes = unmetWishes(base, savedWishes(base.used));
   return { base, wishes, now: desiredAssets(base, wishes) };
 }
 
 /** まだコードに入っていない変更の説明（1件につき1行） */
-export function changeLines({ wishes, now } = current()) {
-  const standIn = (id) => `代わりは${standInOf(id, now.standIns[id]).text}`;
+export function changeLines({ wishes, now } = current()): string[] {
+  const standIn = (id: string) => `代わりは${standInOf(id, now.standIns[id]).text}`;
   return [
     ...Object.entries(wishes.imports).map(([id, wanted]) => {
       if (!wanted) return `${assetName(id)}の取り込みをやめる`;
@@ -99,19 +103,22 @@ export function changeLines({ wishes, now } = current()) {
 /** まだコードに入っていない変更があるか */
 export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
 
-/**
- * 素材をジャンルごとに分ける（使っている素材が先、あとは名前の順）。素材のないジャンルは入れない
- * @param {Iterable<string>} ids
- * @param {Set<string>} used コードで使っている素材
- */
-export function assetsByGenre(ids, used) {
+/** 素材をジャンルごとに分ける（used（コードで使っている素材）が先、あとは名前の順）。素材のないジャンルは入れない */
+export function assetsByGenre(ids: Iterable<string>, used: Set<string>) {
   const items = [...ids]
     .filter((id) => exists(id, used))
     .map(describeAsset)
     .filter((a) => a.source !== "missing" || OWN_ID_RE.test(a.id))
-    .sort((a, b) => used.has(b.id) - used.has(a.id) || a.name.localeCompare(b.name, "ja"));
+    .sort(
+      (a, b) =>
+        Number(used.has(b.id)) - Number(used.has(a.id)) || a.name.localeCompare(b.name, "ja"),
+    );
   return Object.entries(GENRES)
-    .map(([genre, { label }]) => ({ genre, label, items: items.filter((a) => a.genre === genre) }))
+    .map(([genre, { label }]) => ({
+      genre: genre as Genre,
+      label,
+      items: items.filter((a) => a.genre === genre),
+    }))
     .filter((g) => g.items.length > 0);
 }
 
@@ -124,7 +131,7 @@ export function importedAssets() {
 // ---------------- 作品とコード ----------------
 
 /** 作品のオリジナル素材の ID: 使っているもの・取り込んだもの・これから取り込むもの（ファイルを消したものは、使っているときだけ） */
-export function ownIdsOf(work) {
+export function ownIdsOf(work: Pick<Project, "code" | "wishes">): string[] {
   const used = new Set(ownIdsIn(hideAssets(work.code)));
   const imported = Object.keys(readAssets(work.code).standIns);
   const { imports, swaps } = readWishes(work.wishes);
@@ -136,16 +143,19 @@ export function ownIdsOf(work) {
 
 // ---------------- コードと素材 ----------------
 
-const names = (ids) => ids.map(assetName).join("");
+const names = (ids: string[]) => ids.map(assetName).join("");
 
 /**
  * 貼り付けたコードの素材を、今の作品に合わせて整える。合った変更は忘れる
- * @param {string} code 貼り付けたコード
- * @param {string | null} before 前のコード（「前のバージョンに戻して作る」なら戻る版。新しい作品なら null）
- * @param {string[]} notices 知らせることがあれば足す
- * @returns {Promise<{ code: string, wishes: ReturnType<typeof readWishes> }>}
+ * @param code 貼り付けたコード
+ * @param before 前のコード（「前のバージョンに戻して作る」なら戻る版。新しい作品なら null）
+ * @param notices 知らせることがあれば足す
  */
-export async function takePastedAssets(code, before, notices) {
+export async function takePastedAssets(
+  code: string,
+  before: string | null,
+  notices: string[],
+): Promise<{ code: string; wishes: Wishes }> {
   await libraryReady();
   const written = assetsInCode(code, lib);
   if (before === null) {
@@ -176,7 +186,7 @@ export async function takePastedAssets(code, before, notices) {
 }
 
 /** ライブラリにない素材ID（AI が作ってしまったもの）があれば知らせる */
-export async function warnUnknownAssets(code) {
+export async function warnUnknownAssets(code: string) {
   await libraryReady();
   if (lib.failed) return;
   const { own } = usedAssets(code, lib);
@@ -194,9 +204,9 @@ export async function warnUnknownAssets(code) {
 }
 
 /** ゲーム画面に渡す素材: コードに出てくるライブラリ・オリジナルの素材（代わりも入れる） */
-export async function playAssets(code, { own = true } = {}) {
+export async function playAssets(code: string, { own = true } = {}) {
   await libraryReady();
-  const assets = {};
+  const assets: Record<string, string> = {};
   for (const id of libraryIdsIn(hideImports(code), lib)) {
     const url = await libDataUrl(id);
     if (url) assets[id] = url;
@@ -209,11 +219,11 @@ export async function playAssets(code, { own = true } = {}) {
 }
 
 /** 提出の前の確認に出す、オリジナル素材の項目。代わりが使えないものと、初期値のままのものを知らせる */
-export function assetChecks() {
-  const { code } = host.work();
+export function assetChecks(): { state: "ok" | "warn"; text: string }[] {
+  const { code } = getStudio().draft;
   if (!hasCode()) return [];
   const { standIns } = readAssets(code);
-  const items = [];
+  const items: ReturnType<typeof assetChecks> = [];
   let covered = 0;
   for (const id of usedAssets(code, lib).own) {
     const value = standIns[id] ?? defaultStandIn(id);
@@ -250,7 +260,7 @@ export function assetChecks() {
 export const importedAssetsText = () => importedText(importsOf(current().base));
 
 /** 今のコードの素材（AI に送る形） */
-export function codeAssets() {
+export function codeAssets(): AssetState {
   const { library, standIns } = current().base;
   return { imports: library, standIns, fixed: [] };
 }
@@ -258,7 +268,7 @@ export function codeAssets() {
 /** 素材の理想の状態を伝える材料（一覧・imports と standIns・入れ替え） */
 export function wishedAssets() {
   const { wishes, now } = current();
-  const named = (id) => ({ id, name: promptName(id) });
+  const named = (id: string) => ({ id, name: promptName(id) });
   return {
     assetsText: importedText(importsOf(now)),
     assets: {

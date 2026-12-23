@@ -14,7 +14,7 @@ import {
   wishImport,
   wishStandIn,
   wishSwap,
-} from "../apps/studio/asset-work.js";
+} from "../apps/studio/asset-work.ts";
 import {
   ASSET_NAME_RE,
   hideAssets,
@@ -28,13 +28,7 @@ import {
   setMetaFields,
   standInKind,
 } from "../packages/shared/src/index.ts";
-import {
-  absorbAssets,
-  commonId,
-  foldersOf,
-  newOwnId,
-  uniqueLabel,
-} from "../apps/studio/own-assets.js";
+import { absorbAssets, foldersOf, newOwnId, uniqueLabel } from "../apps/studio/own-assets.ts";
 import { buildAssetSyncPrompt, buildPrompt, swapsText } from "../apps/studio/prompts.ts";
 
 let n = 0;
@@ -55,9 +49,6 @@ for (const genre of ["se", "bgm", "icon", "bg"]) {
   assert.match(newOwnId(genre), OWN_ID_RE);
   assert.match(newOwnId(genre), ASSET_NAME_RE);
 }
-// 前の形の ID は、何度直しても同じ ID になる
-assert.equal(commonId({ id: "omabc123", genre: "se" }), "se-mine-omabc123");
-assert.equal(commonId({ id: "se-mine-omabc123", genre: "se" }), "se-mine-omabc123");
 
 // 名前
 assert.equal(uniqueLabel("ジャンプ", []), "ジャンプ");

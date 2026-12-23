@@ -8,7 +8,7 @@
 //   coverKept                自動更新をオフにしてから、絵が一度も変わっていないか。そのままオンに戻したら、撮り直さない
 //   coverPast = [image, …]   前の絵。新しい順に PAST_MAX 枚まで
 import { parse } from "acorn";
-import { playAssets } from "./asset-state.js";
+import { playAssets } from "./asset-state.ts";
 import {
   coverBytes,
   guardLoops,

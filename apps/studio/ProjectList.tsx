@@ -1,5 +1,5 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
-import { ownIdsOf } from "./asset-state.js";
+import { ownIdsOf } from "./asset-state.ts";
 import type { Project } from "./db.ts";
 import { useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";

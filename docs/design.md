@@ -220,7 +220,7 @@ React と TypeScript に少しずつ移している途中。移した画面は `
 
 ### 6.6 保存
 
-- IndexedDB `gg-studio`（version 5）: `drafts`（設定。`setting:<名前>` のキー）、`projects`（作品）、`history`（バージョン）、`outbox`（自動送信の送信済みの目印）、`ownAssets`（オリジナル素材）。#80 より前のオリジナル素材には、開いたときにコードに書ける ID を付ける（`giveOwnIds`）。
+- IndexedDB `gg-studio`（version 5）: `drafts`（設定。`setting:<名前>` のキー）、`projects`（作品）、`history`（バージョン）、`outbox`（自動送信の送信済みの目印）、`ownAssets`（オリジナル素材）。
 - localStorage は 5MB ほどしか入らないので使わない。
 - 同じ PC・同じブラウザでしか見えない。別の PC へは ZIP で移す。全作品・全バージョン・全素材をまとめた ZIP（読み込むと今の作品に合流）と、1作品だけの ZIP がある。しばらく保存していないとお知らせを出し、ブラウザには自動で消さないように頼む。詳しくは [backup.md](./backup.md)。
 

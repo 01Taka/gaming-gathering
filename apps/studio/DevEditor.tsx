@@ -1,6 +1,7 @@
 // 開発エディタ: 今の状況を選び、書くところだけを書いて、AI に送る文章をコピーする画面
 import { useRef } from "react";
 
+import { AssetWarning } from "./AssetWarning.tsx";
 import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { ImportedAssets } from "./ImportedAssets.tsx";
@@ -157,6 +158,7 @@ export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }
           {text}
         </pre>
       </details>
+      {state.tab === "prompt" && <AssetWarning openAssetEditor={openAssetEditor} />}
     </>
   );
 }
