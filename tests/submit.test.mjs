@@ -47,7 +47,7 @@ assert.equal(isSameAsLast(last({ state: "ok", memberId: "2026-other-one" }), me)
 // 前の版の記録（codeHash がない）は止めない
 assert.equal(isSameAsLast({ kind: "submit", state: "ok", gameId: me.gameId }, me), false);
 
-// 結果の問い合わせを断られても、提出の失敗にはせずに聞き直す
+// 結果の問い合わせを断られても、中身のない返事が来ても、提出の失敗にはせずに聞き直す
 const { fetch, setTimeout: realTimeout } = globalThis;
 const { now } = Date;
 const { warn } = console;
@@ -80,4 +80,6 @@ assert.deepEqual(await waitWith([{ ...passed, launch: "" }, refused]), {
   timeout: true,
 });
 assert.equal(submit(await waitWith([refused])), "submitting");
+// Apps Script が doGet の返事を返したとき
+assert.deepEqual(await waitWith([{ ok: true }, passed]), passed);
 console.log("submit: ok");

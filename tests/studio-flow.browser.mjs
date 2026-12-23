@@ -221,12 +221,12 @@ const scenes = [
           ),
           submitKey: "a".repeat(64),
           submittedAs: { memberId: OLD_ID, gameId: A },
-          // 前の版で、結果の問い合わせだけが失敗して残ったもの
+          // 前の版で、中身のない返事を結果として残したもの
           lastSubmit: {
             kind: "submit",
             ticket: "t000009",
-            state: "error",
-            message: "受付番号が見つかりません",
+            state: "",
+            message: "",
             at: Date.now(),
             gameId: A,
             memberId: OLD_ID,

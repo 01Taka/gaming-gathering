@@ -103,7 +103,9 @@ export function resumeWaiting({ key, lastSubmit: s }: Draft) {
   const stage = submitStage(s); // 移動も、結果待ちなら submitting になる
   // 受け付けたあとで「失敗」になったものも、もう一度聞く（結果の問い合わせだけが失敗していたことがあるため）
   const unsettled =
-    stage === "submitting" || stage === "checking" || (s?.state === "error" && s.ticket);
+    stage === "submitting" ||
+    stage === "checking" ||
+    (s?.ticket && (s.state === "error" || !s.state));
   if (!oneClickEnabled() || !key || !s || !unsettled) return;
   if (!s.ticket) {
     // 送っている途中でページを閉じた: 届いたか分からないので、送り直せるようにする

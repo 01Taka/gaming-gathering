@@ -97,15 +97,14 @@ async function call(body: Record<string, string>): Promise<RelayAnswer> {
         "提出の受け付けにつながりませんでした。インターネットにつながっているか確かめて、もう一度押してください。",
     };
   }
-  try {
-    return await res.json();
-  } catch {
-    return {
-      ok: false,
-      code: "network",
-      message: "提出の受け付けから正しい返事が来ませんでした。少しあとでもう一度押してください。",
-    };
-  }
+  const data: RelayAnswer | null = await res.json().catch(() => null);
+  // Apps Script は、まれに中身のない { ok: true }（doGet の返事）を返す。受付番号も状態もなければ、返事とみなさない
+  if (data && (!data.ok || data.ticket || data.state)) return data;
+  return {
+    ok: false,
+    code: "network",
+    message: "提出の受け付けから正しい返事が来ませんでした。少しあとでもう一度押してください。",
+  };
 }
 
 /** 作品を送る。学籍番号は送らない（中継のシートにも残さない。taka01） */
