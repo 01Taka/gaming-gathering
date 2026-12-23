@@ -18,6 +18,9 @@ assert.equal(submit({ state: "ok", launch: "boot-error" }), "failed");
 assert.equal(submit({ state: "ok", launch: "ok" }), "waiting");
 assert.equal(submit({ state: "ok", launch: "skipped" }), "waiting");
 assert.equal(submit({ state: "ok", launch: "ok", merged: true }), "approved");
+// 前と同じ内容: 待っている PR がなければ、もう公開されている
+assert.equal(submit({ state: "same", launch: "ok", prUrl: "" }), "approved");
+assert.equal(submit({ state: "same", launch: "ok", prUrl: "x" }), "waiting");
 // 起動テストのない前の中継（launch を返さない）
 assert.equal(submit({ state: "ok" }), "waiting");
 // 作品の移動には起動テストがない

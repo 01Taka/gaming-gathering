@@ -110,7 +110,10 @@ function submitText(s: LastSubmit, stage: SubmitStage | null): Text {
   if (stage === "approved")
     return {
       look: "ok",
-      text: `🎉 取り込まれました。数分でギャラリーに載ります（提出 ${when}）。`,
+      text:
+        s.state === "same" && !s.prUrl
+          ? `✅ ギャラリーに載っているものと同じ内容なので、変わりはありません（${when}）。`
+          : `🎉 取り込まれました。数分でギャラリーに載ります（提出 ${when}）。`,
     };
   return {
     look: "danger",

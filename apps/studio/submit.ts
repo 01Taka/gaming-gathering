@@ -48,14 +48,16 @@ export const LAUNCH_FAILED = ["hang", "boot-error"];
  * submitting（提出中）→ checking（自動チェック中）→ waiting（提出完了・承認待ち）→ approved（承認済み）、または failed（提出失敗）
  */
 export function submitStage(
-  s: Pick<LastSubmit, "kind" | "state" | "launch" | "merged"> | null,
+  s: Pick<LastSubmit, "kind" | "state" | "launch" | "merged" | "prUrl"> | null,
 ): SubmitStage | null {
   if (!s) return null;
   if (isPending(s.state)) return "submitting";
   if (s.state !== "ok" && s.state !== "same") return "failed";
   if (s.kind === "submit" && s.launch === "") return "checking";
   if (s.kind === "submit" && LAUNCH_FAILED.includes(s.launch ?? "")) return "failed";
-  return s.merged ? "approved" : "waiting";
+  // 前と同じ内容で、待っている PR もなければ、もう公開されている
+  const published = s.kind === "submit" && s.state === "same" && !s.prUrl;
+  return s.merged || published ? "approved" : "waiting";
 }
 
 /** 提出したコードの印（SHA-256 の頭16けた）。まったく同じコードかを比べるだけに使う */
