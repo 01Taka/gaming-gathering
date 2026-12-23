@@ -1632,7 +1632,6 @@ button.quiet {
 }
 .covers[hidden],
 .covers [hidden],
-#cover-shot[hidden],
 #cover-note:empty {
   display: none;
 }

@@ -1,7 +1,11 @@
 // サムネイルの絵（ギャラリーとタイトル画面に出る、遊んでいる場面の画像）。
 // 自動更新がオンのあいだは、コードを貼るたびに見えない枠の中で適当に遊び、終わる0.5秒前を1枚撮る（engine の capture.ts）。
 // オフにすると今の絵で固定され、遊びながら自分で撮れる。
-// 作品には draft.cover = { image, base } と draft.coverAuto を保存する。
+// 作品に保存するもの:
+//   cover = { image, base }  今の絵と、撮ったときのゲームの中身の印
+//   coverAuto                自動更新がオンか
+//   coverInput               裏で撮るときの動き。"random"（適当に押す）か "none"（何も押さない）
+//   coverKept                自動更新をオフにしたときのゲームの中身の印。オンに戻しても、同じ中身なら今の絵を残す
 import { parse } from "./acorn.js";
 import { playAssets } from "./asset-state.js";
 import { guardLoops } from "./loop-guard.js";
@@ -12,7 +16,7 @@ import { $, ask, toast } from "./ui.js";
 /** 撮り終わらないときに、あきらめるまでの時間 */
 const GIVE_UP_MS = 60 * 1000;
 
-let shooting = null; // 今撮っている { key, base, code, assets, frame, timer, done, finish }
+let shooting = null; // 今撮っている { key, base, input, code, assets, frame, timer, done, finish }
 let hooks = { work: () => ({}), changed: () => {} };
 
 /** ゲームの中身の印。作品ID・名前・説明などを直しただけなら変わらない */
@@ -30,14 +34,22 @@ export function stopShooting() {
 
 /** 自動更新がオンで、今の中身のサムネイルがまだなければ撮る。撮り終わる（かあきらめる）まで待てる */
 export async function ensureCover() {
-  const { key, code, cover, coverAuto } = hooks.work();
-  if (!key || !code.trim() || !coverAuto) return;
+  const work = hooks.work();
+  const { key, code } = work;
+  if (!key || !code.trim() || !work.coverAuto) return;
   const base = await baseOf(code);
-  if (cover?.base === base || hooks.work().key !== key) return;
-  if (shooting?.key === key && shooting.base === base) return shooting.done;
+  if (work.cover?.base === base || hooks.work() !== work) return;
+  return shoot(base);
+}
+
+/** 今の作品を裏で遊んで、1枚撮る。撮れたかどうかは、終わってから cover を見る */
+async function shoot(base) {
+  const { key, code, coverInput: input } = hooks.work();
+  if (shooting?.key === key && shooting.base === base && shooting.input === input)
+    return shooting.done;
 
   stopShooting();
-  const job = { key, base, code: "", assets: {}, frame: null, timer: 0 };
+  const job = { key, base, input, code: "", assets: {}, frame: null, timer: 0 };
   job.done = new Promise((resolve) => (job.finish = resolve));
   shooting = job;
   renderCover();
@@ -82,13 +94,13 @@ window.addEventListener("message", (e) => {
   if (!job?.frame || e.source !== job.frame.contentWindow) return;
   const msg = e.data || {};
   if (msg.source === "gg-play" && msg.type === "hello") {
-    const { code, assets } = job;
+    const { code, assets, input } = job;
     job.frame.contentWindow.postMessage(
-      { source: "gg-studio", type: "run", code, assets, capture: true },
+      { source: "gg-studio", type: "run", code, assets, capture: input },
       "*",
     );
   } else if (msg.source === "gg" && msg.type === "shot") {
-    setCover(msg.image, job.base);
+    if (setCover(msg.image, job.base)) hooks.work().coverKept = "";
     end();
   } else if (msg.source === "gg" && msg.type === "error" && msg.code === 400) {
     end(); // 起動できなかった。途中で止まったときは、それまでの絵が届く
@@ -108,52 +120,92 @@ export async function setHandShot(image, code) {
 
 /** サムネイルのタブと、ゲームの画面のボタンを今の作品に合わせる */
 export function renderCover() {
-  const { key, code, cover, coverAuto } = hooks.work();
+  const { key, code, cover, coverAuto, coverInput } = hooks.work();
+  const busy = shooting?.key === key;
   $("covers").hidden = !code?.trim();
   $("cover-auto").checked = coverAuto;
-  $("cover-play").hidden = coverAuto;
-  $("cover-shot").hidden = coverAuto;
+  $("cover-input").value = coverInput;
+  // 自動更新がオンのあいだは、自分では撮れない
+  for (const id of ["cover-play", "cover-again", "cover-shot"]) {
+    $(id).disabled = coverAuto || (id === "cover-again" && busy);
+    $(id).title = coverAuto ? "「サムネイルを自動で更新する」をオフにすると使えます" : "";
+  }
   $("cover-image").hidden = !cover;
   if (cover) $("cover-image").src = cover.image;
-  $("cover-note").textContent = shooting?.key === key ? "撮影中…" : "";
+  $("cover-note").textContent = busy ? "撮影中…" : "";
   $("thumb-preview").style.setProperty("--cover", cover ? `url("${cover.image}")` : "none");
   $("thumb-preview").classList.toggle("has-cover", Boolean(cover));
 }
 
-/** 自動更新をオンにすると今の絵がなくなることを、先に確かめる */
-async function askDiscard() {
+/** 自分で残した絵が、自動で撮ったものに替わることを、先に確かめる */
+async function askDiscard(what, yes) {
   const c = await ask(
-    "自動更新をオンにすると、今のサムネイル画像は破棄されます。\n新しく自動で撮ったものに替わり、元に戻せません。",
+    `${what}と、今のサムネイル画像は破棄されます。\n新しく自動で撮ったものに替わり、元に戻せません。`,
     [
-      { label: "オンにする", value: "on", primary: true },
+      { label: yes, value: "on", primary: true },
       { label: "やめる", value: "cancel" },
     ],
   );
   return c === "on";
 }
 
+async function switchAuto(auto) {
+  const work = hooks.work();
+  const base = await baseOf(work.code);
+  if (hooks.work() !== work) return;
+  if (!auto) {
+    // 撮り終わる前にオフにしたときは、今の絵は前の中身のものなので、残す印を付けない
+    work.coverKept = work.cover?.base === base ? base : "";
+    stopShooting();
+  } else if (work.cover && work.coverKept === base) {
+    work.cover = { ...work.cover, base };
+    toast("今のサムネイルはそのままです。次に新しいコードを貼ると、自動で替わります", 5000);
+  } else if (work.cover) {
+    const ok = await askDiscard("自動更新をオンにする", "オンにする");
+    if (!ok || hooks.work() !== work) return renderCover(); // チェックを外した状態に戻す
+    work.cover = { ...work.cover, base: "" }; // 今の中身を撮った絵でも、撮り直す
+  }
+  work.coverAuto = auto;
+  hooks.changed();
+  ensureCover();
+  renderCover();
+}
+
+/** 裏で撮るときの動きを変える。自動更新がオンなら、その動きですぐ撮り直す */
+async function switchInput(input) {
+  const work = hooks.work();
+  if (work.coverAuto && work.cover && work.coverKept) {
+    const ok = await askDiscard("動きを変える", "変える");
+    if (!ok || hooks.work() !== work) return renderCover();
+  }
+  work.coverInput = readCoverInput(input);
+  if (work.coverAuto && work.cover) work.cover = { ...work.cover, base: "" };
+  hooks.changed();
+  ensureCover();
+  renderCover();
+}
+
+/** 「撮り直す」: 自動更新がオフのときに、1回だけ裏で撮る */
+async function shootAgain() {
+  const work = hooks.work();
+  const before = work.cover;
+  const base = await baseOf(work.code);
+  if (hooks.work() !== work || work.coverAuto) return;
+  await shoot(base);
+  if (hooks.work() !== work) return;
+  if (work.cover !== before) toast("サムネイルを替えました");
+  else toast("うまく撮れませんでした", 4000, { warn: true });
+}
+
 /**
- * @param {{ work: () => { key: string, code: string, cover: { image: string, base: string } | null, coverAuto: boolean },
+ * @param {{ work: () => { key: string, code: string, cover: { image: string, base: string } | null, coverAuto: boolean, coverInput: string, coverKept: string },
  *   changed: () => void, play: () => void, shot: () => void }} o
  */
 export function initCover(o) {
   hooks = o;
-  $("cover-auto").addEventListener("change", async (e) => {
-    const work = hooks.work();
-    const auto = e.target.checked;
-    if (auto && work.cover && !(await askDiscard())) {
-      renderCover(); // チェックを外した状態に戻す
-      return;
-    }
-    if (hooks.work() !== work) return;
-    work.coverAuto = auto;
-    // 自分で撮った絵が今の中身のものでも、撮り直す
-    if (auto && work.cover) work.cover = { ...work.cover, base: "" };
-    hooks.changed();
-    if (auto) ensureCover();
-    else stopShooting();
-    renderCover();
-  });
+  $("cover-auto").addEventListener("change", (e) => switchAuto(e.target.checked));
+  $("cover-input").addEventListener("change", (e) => switchInput(e.target.value));
+  $("cover-again").addEventListener("click", shootAgain);
   $("cover-play").addEventListener("click", o.play);
   $("cover-shot").addEventListener("click", o.shot);
 }
@@ -163,3 +215,6 @@ export function readCover(cover) {
   if (!cover || !coverBytes(cover.image)) return null;
   return { image: cover.image, base: String(cover.base ?? "") };
 }
+
+/** 裏で撮るときの動き。知らない値は "random" */
+export const readCoverInput = (input) => (input === "none" ? "none" : "random");

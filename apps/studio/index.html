@@ -419,12 +419,24 @@
                 <details class="info">
                   <summary aria-label="説明を見る" title="説明">i</summary>
                   <div class="info-body">
-                    ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で適当に遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、遊びながら自分で撮れるようになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
+                    ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、自分で撮れるようになります。「撮り直す」は裏でもう1回撮り、「遊びながら撮る」は好きな場面で
+                    X キーを押して撮ります（そのあいだ、ゲームのシフトは Shift
+                    キーだけになります）。オリジナル素材は公開されないので、「代わり」の絵で写ります。
                   </div>
                 </details>
               </div>
               <p class="note" id="cover-note" role="status"></p>
-              <button type="button" id="cover-play">📷 遊びながら撮る</button>
+              <label class="inline"
+                >裏で撮るときの動き
+                <select id="cover-input">
+                  <option value="random">ランダムに入力する</option>
+                  <option value="none">何も入力しない</option>
+                </select>
+              </label>
+              <div class="row">
+                <button type="button" id="cover-again">🔄 撮り直す</button>
+                <button type="button" id="cover-play">📷 遊びながら撮る</button>
+              </div>
             </div>
           </section>
           <div class="form-grid" id="thumb-form">
@@ -443,7 +455,7 @@
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  ゲームを作っているチャットに送ってください。ここで変わるのは、名前・説明だけです。ゲームのコードは変わりません。
+                  どのチャットに送ってもかまいません（今のコードも一緒に送ります）。ここで変わるのは、名前・説明だけです。ゲームのコードは変わりません。
                 </div>
               </details>
             </div>
@@ -475,7 +487,7 @@
         <div class="view" id="view-game">
           <div class="row">
             <button type="button" id="fullscreen">大きく表示</button>
-            <button type="button" id="cover-shot">📷 サムネイルを撮る</button>
+            <button type="button" id="cover-shot">📷 サムネイルを撮る（X）</button>
             <label class="inline toggle"
               >当たり判定
               <select id="debug-toggle">

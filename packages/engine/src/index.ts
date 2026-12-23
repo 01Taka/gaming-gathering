@@ -39,7 +39,7 @@ function config(opts: {
   debug?: boolean | "only";
   speed?: number;
   cover?: string;
-  capture?: boolean;
+  capture?: "random" | "none";
 }) {
   if (opts.mode) runtime.mode = opts.mode;
   // 起動テスト用。1〜4倍だけ受け付ける
@@ -49,7 +49,7 @@ function config(opts: {
   if (typeof opts.player === "number") runtime.player = opts.player;
   if (typeof opts.cover === "string" && opts.cover.startsWith("data:image/jpeg;base64,"))
     runtime.coverUrl = opts.cover;
-  if (opts.capture) runtime.capture = true;
+  if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
 }
 
 /** assets.js から呼ばれる。{ 名前: "data:..." } の形で素材を登録する */
@@ -212,7 +212,7 @@ async function boot() {
     scene: [GGScene],
   });
   if (runtime.capture) {
-    startCapture(game);
+    startCapture(game, runtime.capture === "random");
     return;
   }
 

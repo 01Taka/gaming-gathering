@@ -299,6 +299,7 @@ try {
   await close();
   await until(async () => (await work("p1")).wishes?.imports[second.id], "変更の保存");
   await page.reload();
+  await page.locator("#play-status").getByText("を実行中").waitFor(); // 開き終わると、タブが選び直される
   await openLibrary();
   await mine(second.id).waitFor();
   assert.ok(await staged(second.id));
@@ -1150,6 +1151,10 @@ try {
   const thumbAsk = await page.evaluate(() => navigator.clipboard.readText());
   await context.clearPermissions();
   assert.match(thumbAsk, /もっと明るく/);
+  assert.match(
+    thumbAsk,
+    /GG\.defineGame[\s\S]*## 今の #GG-SETUP[\s\S]*title: ねこのおさかな大作戦/,
+  );
   for (const [text, reason] of [
     [thumbAsk, /AI に送る文章/],
     [thumbGame(3), /ゲームのコードです/],

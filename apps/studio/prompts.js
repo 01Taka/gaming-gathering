@@ -2,7 +2,7 @@
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
 import { BUILTIN_SE } from "./library.js";
-import { assetFieldsText, controlsText, hideMeta } from "./rules.js";
+import { assetFieldsText, controlsText, hideMeta, readMeta } from "./rules.js";
 
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
@@ -521,32 +521,48 @@ export function buildPrompt(purposeId, ctx) {
   return { text: out.join("\n").trim() + "\n", missing, problems };
 }
 
+/** サムネイルの修正依頼だと見分ける目印 */
+export const THUMB_MARK = "## 今の #GG-SETUP";
+
 /**
- * サムネイル（名前・説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る
- * @param {{ title: string, howToPlay: string, controls: string }} meta 今の値
+ * サムネイル（名前・説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る。
+ * ゲームを作った会話の続きでも、新しい会話でも同じ結果になるよう、必要なものを全部入れて、会話の前の内容は使わせない
+ * @param {string} code 今のコード
  * @param {string} wish 直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
  */
-export function buildThumbPrompt(meta, wish) {
+export function buildThumbPrompt(code, wish) {
+  const { title, howToPlay, controls } = readMeta(code);
+  const how = howToPlay.replace(/\s*\n\s*/g, " ");
   return (
     [
-      "今作っているゲームの、タイトル画面（名前・説明）だけを直したいです。ゲームのコードは変えないので、game.js は出さないでください。",
+      "下のゲームのタイトル画面に出す、名前（title）と説明（howToPlay）だけを直してください。ゲームのコードは変えないので、game.js は出さないでください。",
       "",
-      "## 今のタイトル画面",
+      "この会話の前のほうに、ほかの game.js や #GG-SETUP があっても使わないでください。この文章に書いてあるコードと値だけをもとにしてください。",
       "",
-      `- 名前: ${meta.title || "（まだない）"}`,
-      `- 説明: ${meta.howToPlay.replace(/\n/g, " ") || "（まだない）"}`,
-      `- 使う操作: ${controlsText(meta.controls)}`,
+      "## 今のゲームのコード",
+      "",
+      codeBlock(code),
+      "",
+      THUMB_MARK,
+      "",
+      "```text",
+      "#GG-SETUP",
+      `title: ${title}`,
+      `howToPlay: ${how}`,
+      "```",
+      "",
+      `このゲームで使う操作: ${controlsText(controls)}`,
       "",
       "## 直してほしいこと",
       "",
       String(wish ?? "").trim() ||
-        (meta.howToPlay
-          ? "説明を、はじめて遊ぶ人にもっと分かりやすくしてください。"
-          : "説明を書いてください。"),
+        (how
+          ? "説明を、はじめて遊ぶ人にもっと分かりやすくしてください。名前は変えないでください。"
+          : "説明がまだないので、書いてください。名前は変えないでください。"),
       "",
       "## お願い",
       "",
-      "次の形の **1つのコードブロック** だけを出力してください。直さない項目の行は書かないでください。",
+      "直したあとの #GG-SETUP を、次の形の **1つのコードブロック** だけで出力してください。前置きや解説は書かないでください。",
       "",
       "```text",
       "#GG-SETUP",
@@ -554,7 +570,9 @@ export function buildThumbPrompt(meta, wish) {
       "howToPlay: 説明",
       "```",
       "",
-      "- 説明は、何をどう操作して、何をめざすのかが分かる1文にする（60文字まで）。上の「使う操作」だけを書き、「スペース」「シフト」のようにキーの名前で書く（「Aボタン」とは書かない）。",
+      "- 2行とも必ず書く。直さない項目は、今の値を1文字も変えずに書き写す（今の値が空なら、新しく書く）。",
+      "- どちらも1行で書き、途中で改行しない。",
+      "- 説明は、上のコードの実際の動きに合わせて、何をどう操作して、何をめざすのかが分かる1文にする（60文字まで）。「このゲームで使う操作」だけを書き、「スペース」「シフト」のようにキーの名前で書く（「Aボタン」とは書かない）。",
     ].join("\n") + "\n"
   );
 }
