@@ -2,13 +2,13 @@
 // 変更はコードに直接入れず、AI に頼む。貼り付けたコードが合うまで、違うところを目立たせる。
 // 計算は asset-work.js、素材を選ぶモーダルは asset-picker.js
 import { describeAsset, refreshOwnAssets, standInOf } from "./asset-store.js";
-import { assetLine, copyButton, copyOnClick, iconButton } from "./asset-rows.js";
+import { assetLine, copyOnClick, iconButton } from "./asset-rows.js";
 import { initPicker, openPicker, renderPicker } from "./asset-picker.js";
 import {
+  assetsByGenre,
   changeLines,
   connect,
   current,
-  exists,
   hasCode,
   host,
   ownIdsOf,
@@ -24,16 +24,10 @@ import {
   wishStandIn,
   wishSwap,
 } from "./asset-work.js";
-import {
-  defaultStandIn,
-  GENRES,
-  LIMITS,
-  OWN_ID_RE,
-  readMeta,
-} from "../../packages/shared/src/index.ts";
-import { buildAssetSyncPrompt } from "./prompts.js";
-import { deleteOwnAsset } from "./store.js";
-import { $, copyText, makeButton, makeText, toast } from "./ui.js";
+import { defaultStandIn, LIMITS, OWN_ID_RE, readMeta } from "../../packages/shared/src/index.ts";
+import { buildAssetSyncPrompt } from "./prompts.ts";
+import { deleteOwnAsset } from "./db.ts";
+import { $, copyText, makeText, toast } from "./ui.js";
 
 // ---------------- 変更を覚える ----------------
 
@@ -44,8 +38,7 @@ function change(edit) {
     return;
   }
   const { base, wishes } = current();
-  host.work().wishes = unmetWishes(base, edit(wishes));
-  host.saved();
+  host.change({ wishes: unmetWishes(base, edit(wishes)) });
   renderAssets();
 }
 
@@ -82,63 +75,21 @@ export function renderAssets() {
   $("work-assets-total").textContent = count ? `（${count} 個）` : "";
   renderWishes(state);
   renderPicker();
-  host.rendered();
 }
 
-/** 素材をジャンルごとに並べる（使っている素材が先）。並べた数を返す */
+/** 素材をジャンルごとに並べる。並べた数を返す */
 function listByGenre(box, ids, used, makeCard) {
-  box.textContent = "";
-  let count = 0;
-  for (const [genre, { label }] of Object.entries(GENRES)) {
-    const items = [...ids]
-      .filter((id) => exists(id, used))
-      .map(describeAsset)
-      .filter((a) => a.genre === genre && (a.source !== "missing" || OWN_ID_RE.test(a.id)))
-      .sort((a, b) => used.has(b.id) - used.has(a.id) || a.name.localeCompare(b.name, "ja"));
-    if (!items.length) continue;
-    count += items.length;
-    const ul = document.createElement("ul");
-    ul.className = "asset-list";
-    ul.append(...items.map(makeCard));
-    box.append(makeText("h3", `${label}（${items.length}）`), ul);
-  }
-  return count;
+  const genres = assetsByGenre(ids, used);
+  box.replaceChildren(
+    ...genres.flatMap(({ label, items }) => {
+      const ul = document.createElement("ul");
+      ul.className = "asset-list";
+      ul.append(...items.map(makeCard));
+      return [makeText("h3", `${label}（${items.length}）`), ul];
+    }),
+  );
+  return genres.reduce((n, { items }) => n + items.length, 0);
 }
-
-/**
- * 今のコードに取り込んである素材と代わりを、見るだけの形で並べる（「素材に関する依頼」で名前を確かめるため）。
- * 編集はできず、ID も出さない。並べた数を返す
- */
-export function renderImported(box) {
-  const { base } = current();
-  return listByGenre(box, importsOf(base), base.used, (item) => {
-    const card = document.createElement("li");
-    card.className = "asset";
-    card.dataset.id = item.id;
-    const buttons = [copyButton(item)];
-    card.append(assetLine(item, { meta: withoutId(item), buttons }));
-    if (!OWN_ID_RE.test(item.id)) return card;
-    // 代わりは、押したときだけ出す
-    const { item: standIn } = standInOf(item.id, base.standIns[item.id]);
-    const line = standInLine(standIn, {
-      meta: withoutId(standIn),
-      buttons: [copyButton(standIn)],
-    });
-    line.hidden = true;
-    const toggle = makeButton("代わり ▾", () => {
-      line.hidden = !line.hidden;
-      toggle.textContent = line.hidden ? "代わり ▾" : "代わり ▴";
-      toggle.setAttribute("aria-expanded", String(!line.hidden));
-    });
-    toggle.className = "toggle";
-    toggle.setAttribute("aria-expanded", "false");
-    card.firstChild.lastChild.before(toggle);
-    card.append(line);
-    return card;
-  });
-}
-
-const withoutId = ({ id, meta }) => (meta === id ? "" : meta);
 
 /** 今のコードに合わせるボタン（変更をやめる） */
 function undoButton(name, kind, id, title = "やめて、今のコードに合わせる") {

@@ -164,7 +164,7 @@ wishes: {
 | `apps/studio/own-assets.js`        | ID・名前・フォルダ・ZIP からの読み込みの計算                              |
 | `packages/shared/src/library.ts`   | ID の形（`OWN_ID_RE`）、代わりに書ける値（`standInKind`）、内蔵の音の名前 |
 | `packages/shared/src/game-code.ts` | コードの中の `imports` と `standIns` の読み書き                           |
-| `apps/studio/prompts.js`           | 素材の理想の状態（`assetRules`）と、AI に伝える文章                       |
+| `apps/studio/prompts.ts`           | 素材の理想の状態（`assetRules`）と、AI に伝える文章                       |
 | `packages/engine/src/scene.ts`     | 代わりの素材を使うところ（`standIn`）                                     |
 | `tests/own-assets.test.mjs`        | 計算と文章のテスト（`npm test`）                                          |
 | `tests/studio.browser.mjs`         | 本物の Chrome で通しで動かすテスト（`npm run test:browser`）              |

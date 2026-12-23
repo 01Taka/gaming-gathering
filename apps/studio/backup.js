@@ -5,7 +5,7 @@
 //   own.json       … オリジナル素材の名前・ジャンル・フォルダ。ファイルは assets/<id>.<拡張子>
 import { ASSET_TYPES, GENRES, OWN_ID_RE } from "../../packages/shared/src/index.ts";
 import { commonId } from "./own-assets.js";
-import { newProjectKey } from "./store.js";
+import { newProjectKey } from "./db.ts";
 
 export const BACKUP_MARK = "gg-backup.json";
 /** 展開したあとの大きさの上限（壊れたファイルや、わざと大きくしたファイルでブラウザを止めないため） */

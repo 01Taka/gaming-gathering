@@ -10,8 +10,12 @@ import {
   OWN_ID_RE,
   standInKind,
 } from "../../packages/shared/src/index.ts";
-import { listOwnAssets } from "./store.js";
+import { listOwnAssets } from "./db.ts";
+import { setStudio } from "./state.ts";
 import { bytesToDataUrl, fresh } from "./ui.js";
+
+/** 素材を読み直したことを、画面（React）に知らせる */
+const tellRead = () => setStudio(({ assetsRead }) => ({ assetsRead: assetsRead + 1 }));
 
 // ---------------- ライブラリ ----------------
 
@@ -47,6 +51,7 @@ async function readLibrary() {
   }
   lib.byId = new Map(lib.assets.map((a) => [a.id, a]));
   lib.loaded = true;
+  tellRead();
 }
 
 export function libUrl(a) {
@@ -95,6 +100,7 @@ export let ownAssets = [];
 
 export async function refreshOwnAssets() {
   ownAssets = await listOwnAssets();
+  tellRead();
 }
 
 export function ownById(id) {

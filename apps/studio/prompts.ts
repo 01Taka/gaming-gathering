@@ -5,17 +5,71 @@ import {
   assetFieldsText,
   BUILTIN_SE,
   controlsText,
+  type GameAssets,
   hideMeta,
   readMeta,
 } from "../../packages/shared/src/index.ts";
+import type { FormValues, HistoryItem, SavedRequest } from "./db.ts";
 
-/**
- * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/
- * check（チェックボックス。最初は入っていて、外すと値が "off" になる）
- * tip は補足の説明（欄の名前の横の ⓘ を押すと出る）。
- * required が付いた欄が空なら、コピーする前に知らせる。
- */
-export const PURPOSES = [
+/** 状況ごとの入力欄 */
+export type Field = {
+  key: string;
+  label: string;
+  /** 既定は textarea。check は最初は入っていて、外すと値が "off" になる */
+  type?: "version" | "snapshot" | "check";
+  /** 空なら、コピーする前に知らせる */
+  required?: boolean;
+  placeholder?: string;
+  /** 補足の説明（欄の名前の横の ⓘ を押すと出る） */
+  tip?: string;
+};
+
+export type Purpose = {
+  id: "new" | "assets" | "bug" | "unstable" | "revert" | "newai";
+  label: string;
+  hint: string;
+  detail: string;
+  fields: Field[];
+};
+
+/** 送る文章に入れる、素材の理想の状態 */
+export type AssetState = GameAssets & {
+  /** 自分で選んだ代わりのうち、初期値と同じもの（AI が仮の代わりで埋めないように伝える） */
+  fixed: string[];
+};
+
+type NamedAsset = { id: string; name: string };
+type Swap = { from: NamedAsset; to: NamedAsset };
+
+/** 送る文章の材料 */
+export type PromptContext = {
+  values: FormValues;
+  /** 作品ID入りの説明書 */
+  guide: string;
+  /** この作品に取り込んだ素材の一覧（なければ ""） */
+  assetsText: string;
+  /** ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""） */
+  catalogText: string;
+  /** 今のコードの素材（素材に関する依頼で使う） */
+  assets?: AssetState;
+  /** まだコードに入っていない素材の変更がある（あいだは、素材に関する依頼を送れない） */
+  assetsPending?: boolean;
+  /** 最新のコード */
+  code: string;
+  /** 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く） */
+  codeParses?: boolean;
+  /** 「新しく作る」で AI に渡す作品ID（制作ページが先に作る） */
+  newGameId?: string;
+  /** 古い順 */
+  history: Version[];
+  requests: SavedRequest[];
+  /** 今のエンジンのバージョン */
+  engineVersion?: string;
+  revertTo?: { code: string };
+};
+type Version = Pick<HistoryItem, "ver" | "notes" | "engine">;
+
+export const PURPOSES: Purpose[] = [
   {
     id: "new",
     label: "新しく作る",
@@ -127,12 +181,7 @@ export const PURPOSES = [
   },
 ];
 
-/** 今の入力で出す欄（showIf があれば、それが true のときだけ） */
-export function visibleFields(purpose, values) {
-  return purpose.fields.filter((f) => !f.showIf || f.showIf(values ?? {}));
-}
-
-export function purposeById(id) {
+export function purposeById(id: string): Purpose {
   return PURPOSES.find((p) => p.id === id) ?? PURPOSES[0];
 }
 
@@ -140,8 +189,8 @@ export function purposeById(id) {
  * 説明書の本文。最後の「準備OKと返事して」の行を外す（ほかの指示とぶつかるので）。
  * withoutSample のときは「お手本」の章を外す（今のコードがお手本の代わりになるとき）
  */
-export function guideBody(guide, { withoutSample = false } = {}) {
-  let text = String(guide ?? "");
+export function guideBody(guide: string, { withoutSample = false } = {}): string {
+  let text = guide;
   if (withoutSample) text = text.replace(/\n## お手本[^\n]*\n[\s\S]*?(?=\n## |$)/, "\n");
   return text
     .split("\n")
@@ -152,33 +201,33 @@ export function guideBody(guide, { withoutSample = false } = {}) {
 }
 
 /** AI に見せるコード。制作ページが管理する meta（名前・説明・作者・ver）は外す */
-function codeBlock(code) {
+function codeBlock(code: string) {
   return ["```js", hideMeta(code).trimEnd(), "```"].join("\n");
 }
 
-/** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
 /** 今と違うエンジンのときのものか（記録がないものも古い扱い） */
-function fromOldEngine(entry, engineVersion) {
+function fromOldEngine(entry: { engine?: string }, engineVersion?: string) {
   return !engineVersion || entry.engine !== engineVersion;
 }
 
-function engineTag(entry, engineVersion) {
+function engineTag(entry: { engine?: string }, engineVersion?: string) {
   return fromOldEngine(entry, engineVersion) ? `［エンジン ${entry.engine || "不明"} のとき］` : "";
 }
 
 /** 古いエンジンのときの記録が混ざっているときに付ける注意 */
-function oldEngineNote(engineVersion, what) {
+function oldEngineNote(engineVersion: string | undefined, what: string) {
   return `※ ［エンジン ○○ のとき］が付いた${what}は、今のエンジン（${engineVersion || "不明"}）になる前の記録です。今は、できることややり方が変わっているかもしれません。上の説明書と食い違うときは、説明書に従ってください。`;
 }
 
 /** これまでの流れに、古いエンジンのときの版が入っているか */
-export function timelineHasOld(history, engineVersion) {
+export function timelineHasOld(history: Version[], engineVersion?: string) {
   return history.some((h) => h.notes && fromOldEngine(h, engineVersion));
 }
 
-export function timelineText(history, engineVersion) {
-  const lines = [];
-  let prevVer = null;
+/** これまでの版を、1版1〜2行の年表にする（全部そのまま入れると長すぎるので） */
+export function timelineText(history: Version[], engineVersion?: string): string {
+  const lines: string[] = [];
+  let prevVer: number | null = null;
   for (const h of history) {
     const n = h.notes;
     if (!n) continue;
@@ -195,10 +244,9 @@ export function timelineText(history, engineVersion) {
   return lines.slice(-30).join("\n");
 }
 
-/**
- * この作品の素材（imports と standIns）の書き方と、理想の状態
- * @param {AssetState} assets
- */
+const NO_ASSETS: AssetState = { imports: [], standIns: {}, fixed: [] };
+
+/** この作品の素材（imports と standIns）の書き方と、理想の状態 */
 function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
   const builtins = Object.entries(BUILTIN_SE)
     .map(([id, name]) => `${id}（${name}）`)
@@ -226,20 +274,11 @@ function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
   ];
 }
 
-/**
- * @typedef {{ imports: string[], standIns: Record<string, string | null>, fixed: string[] }} AssetState
- *   fixed: 自分で選んだ代わりのうち、初期値と同じもの（AI が仮の代わりで埋めないように伝える）
- */
-const NO_ASSETS = { imports: [], standIns: {}, fixed: [] };
+const showAsset = ({ id, name }: NamedAsset) => `"${id}"（${name}）`;
 
-const showAsset = ({ id, name }) => `"${id}"（${name}）`;
-
-/**
- * 入れ替えを頼む文章。何度送っても同じ結果になる書き方にする。なければ ""
- * @param {{ from: { id: string, name: string }, to: { id: string, name: string } }[]} swaps
- */
-export function swapsText(swaps) {
-  if (!swaps?.length) return "";
+/** 入れ替えを頼む文章。何度送っても同じ結果になる書き方にする。なければ "" */
+export function swapsText(swaps: Swap[]): string {
+  if (!swaps.length) return "";
   return [
     "## 入れ替えてほしい素材",
     "",
@@ -256,11 +295,17 @@ export function swapsText(swaps) {
 }
 
 /**
- * 素材エディタの変更をコードに入れてもらう文章。差分ではなく理想の状態を全部書くので、いつ何度送ってもよい
- * @param {AssetState} assets 理想の状態
- * @param {{ assetsText?: string, swapsText?: string, wish?: string }} parts wish: ついでに頼みたいこと
+ * 素材エディタの変更をコードに入れてもらう文章。差分ではなく理想の状態（assets）を全部書くので、いつ何度送ってもよい。
+ * wish はついでに頼みたいこと
  */
-export function buildAssetSyncPrompt(assets, { assetsText = "", swapsText = "", wish = "" } = {}) {
+export function buildAssetSyncPrompt(
+  assets: AssetState,
+  {
+    assetsText = "",
+    swapsText = "",
+    wish = "",
+  }: { assetsText?: string; swapsText?: string; wish?: string } = {},
+): string {
   wish = wish.trim();
   return (
     [
@@ -283,40 +328,28 @@ export function buildAssetSyncPrompt(assets, { assetsText = "", swapsText = "", 
   );
 }
 
-/**
- * 送る文章を組み立てる
- * @param {string} purposeId
- * @param {{
- *   values: Record<string, string>,
- *   guide: string,          // メンバーID入りの説明書
- *   assetsText: string,     // この作品に取り込んだ素材の一覧（なければ ""）
- *   catalogText: string,    // ライブラリの全素材の一覧（素材に関する依頼で使う。なければ ""）
- *   assets?: AssetState,    // 今のコードの素材（素材に関する依頼で使う）
- *   assetsPending?: boolean, // まだコードに入っていない素材の変更がある（あいだは、素材に関する依頼を送れない）
- *   code: string,           // 最新のコード
- *   codeParses?: boolean,   // 最新のコードに文法エラーがない（不安定・新しいAIで、お手本を省く）
- *   ver: number | null,     // 最新のコードの ver（制作ページだけが数える。AI に送る文章には出さない）
- *   newGameId?: string,     // 「新しく作る」で AI に渡す作品ID（制作ページが先に作る）
- *   history: { ver: number | null, code: string, notes: object | null }[], // 古い順
- *   requests: { text: string, summary?: string, ver?: number | null, engine?: string }[],
- *   engineVersion?: string, // 今のエンジンのバージョン
- *   revertTo?: { ver: number | null, code: string },
- * }} ctx
- * @returns {{ text: string, missing: string[], problems: string[] }}
- */
-export function buildPrompt(purposeId, ctx) {
+export type BuiltPrompt = {
+  text: string;
+  /** 書いていない、書かないといけない欄の名前 */
+  missing: string[];
+  /** 送っても意味がないわけ（あるあいだはコピーできない） */
+  problems: string[];
+};
+
+/** 送る文章を組み立てる */
+export function buildPrompt(purposeId: string, ctx: PromptContext): BuiltPrompt {
   const purpose = purposeById(purposeId);
-  const v = ctx.values ?? {};
-  const missing = visibleFields(purpose, v)
+  const v = ctx.values;
+  const missing = purpose.fields
     .filter((f) => f.required && !String(v[f.key] ?? "").trim())
     .map((f) => f.label);
-  const problems = [];
+  const problems: string[] = [];
   // どの状況でも最後は「全文をメモ付きで」。後ろに状況ごとの一言を足す
   const answer = (extra = "") =>
     `game.js の全文を、メモ（#GG-NOTES）付きで1つのコードブロックで出力してください。${extra}`;
   // 説明書のあとに置く区切り（ここから先が今回のお願い）
   const afterGuide = ["", "---", "", "ここまでが説明書です。ここからが今回のお願いです。", ""];
-  const out = [];
+  const out: string[] = [];
 
   switch (purpose.id) {
     case "new":
@@ -532,10 +565,9 @@ export const THUMB_MARK = "## 今の #GG-SETUP";
 /**
  * サムネイル（名前・説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る。
  * ゲームを作った会話の続きでも、新しい会話でも同じ結果になるよう、必要なものを全部入れて、会話の前の内容は使わせない
- * @param {string} code 今のコード
- * @param {string} wish 直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
+ * wish は直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
  */
-export function buildThumbPrompt(code, wish) {
+export function buildThumbPrompt(code: string, wish = ""): string {
   const { title, howToPlay, controls } = readMeta(code);
   const how = howToPlay.replace(/\s*\n\s*/g, " ");
   return (
@@ -560,7 +592,7 @@ export function buildThumbPrompt(code, wish) {
       "",
       "## 直してほしいこと",
       "",
-      String(wish ?? "").trim() ||
+      wish.trim() ||
         (how
           ? "説明を、はじめて遊ぶ人にもっと分かりやすくしてください。名前は変えないでください。"
           : "説明がまだないので、書いてください。名前は変えないでください。"),

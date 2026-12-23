@@ -2,7 +2,7 @@
 // 送り先は Google Apps Script（tools/feedback-sheet/Code.gs）。
 // 同じものを二度送らないように、本文から作った「目印（fp）」をブラウザに残す（受け口でも重複を捨てる）。
 
-import { getOutbox, getSetting, listPendingOutbox, putOutbox, setSetting } from "./store.js";
+import { getOutbox, getSetting, listPendingOutbox, putOutbox, setSetting } from "./db.ts";
 
 /** 1つのブラウザから1日に送る上限（送りすぎ防止） */
 export const DAILY_LIMIT = 30;

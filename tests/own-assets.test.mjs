@@ -35,7 +35,7 @@ import {
   newOwnId,
   uniqueLabel,
 } from "../apps/studio/own-assets.js";
-import { buildAssetSyncPrompt, buildPrompt, swapsText } from "../apps/studio/prompts.js";
+import { buildAssetSyncPrompt, buildPrompt, swapsText } from "../apps/studio/prompts.ts";
 
 let n = 0;
 const makeId = (genre) => `${genre}-mine-n${++n}`;

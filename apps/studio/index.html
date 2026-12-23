@@ -55,78 +55,8 @@
 
         <!-- 開発エディタ（プロンプトエディタ） -->
         <div class="panel" id="tab-prompt" role="tabpanel">
-          <div id="error-box" class="error-box" hidden>
-            <p class="error-code" id="error-code">400</p>
-            <p class="error-lead" id="error-lead"></p>
-            <div class="row">
-              <button type="button" class="error-copy" id="copy-error">修正依頼をコピー</button>
-            </div>
-            <details>
-              <summary>くわしく</summary>
-              <p class="error-title" id="error-title"></p>
-              <pre id="error-message"></pre>
-              <button type="button" id="goto-line" hidden>その行を見る</button>
-            </details>
-          </div>
-
-          <div class="head">
-            <h2>今どうしたい？</h2>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                いまの状況を選ぶと、書くところだけが出ます。説明書・コード・素材の一覧・これまでの流れは、AIに送る文章へ自動で入ります。<br />コードがまだないときは「新しく作る」だけ選べます。
-              </div>
-            </details>
-          </div>
-          <div class="purposes" id="purpose-list" role="radiogroup"></div>
-          <!-- 「素材に関する依頼」を選んだときだけ出す -->
-          <div class="assets-area" id="assets-area" hidden>
-            <div class="row">
-              <strong>素材</strong>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  「足りない素材は、AIがライブラリから選ぶ」にチェックがあると、AIは「取り込んだ素材」を優先して使い、足りない分をライブラリの一覧から選びます。外すと「取り込んだ素材」だけを使います。<br />コードで使われた素材は「📋
-                  貼り付けて実行」のときに自動で「取り込んだ素材」に入ります。<br />使ってほしい素材があるときは、素材エディタの「素材を取り込む」で選び、下に出る文章を
-                  AI に送ってください。
-                </div>
-              </details>
-              <span class="spacer"></span>
-              <button type="button" id="goto-library">🎨 素材エディタを開く</button>
-            </div>
-            <details class="imported" id="imported">
-              <summary id="imported-title"></summary>
-              <p class="note" id="imported-empty" hidden>取り込んだ素材は、まだありません。</p>
-              <div id="imported-list"></div>
-            </details>
-          </div>
-          <div class="purpose-form" id="purpose-form"></div>
-          <div class="row form-tools">
-            <label class="inline" id="auto-clear-row"
-              ><input type="checkbox" id="auto-clear" checked />
-              貼り付けて実行したら、送った文章を自動で消す</label
-            >
-            <span class="spacer"></span>
-            <button type="button" id="clear-form">フォームをすべてクリア</button>
-          </div>
-          <p class="prompt-problem" id="prompt-problem" hidden></p>
-          <div class="row">
-            <button type="button" class="primary" id="copy-prompt">📋 AIに送る文章をコピー</button>
-            <details class="ai-menu" id="open-ai">
-              <summary class="button">AIを開く ▾</summary>
-              <div class="ai-menu-list">
-                <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>
-                <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>
-                <a href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a>
-              </div>
-            </details>
-            <span class="spacer"></span>
-            <span class="meta" id="prompt-length"></span>
-          </div>
-          <details>
-            <summary>送る文章を見る</summary>
-            <pre id="prompt-preview" class="guide-text"></pre>
-          </details>
+          <!-- 中身は DevEditor.tsx。下に、素材の警告（asset-pending）が並ぶことがある -->
+          <div class="mount" id="dev-editor"></div>
         </div>
 
         <!-- 素材エディタ -->
