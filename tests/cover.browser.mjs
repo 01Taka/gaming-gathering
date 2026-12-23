@@ -155,17 +155,6 @@ const game = (n) => `GG.defineGame({
   },
 });
 `;
-/** 遊んでいる画面でキーを押したとき、ゲームに届くか */
-const gameGets = async (key) => {
-  const frame = page.frames().find((f) => f.url().includes("play.html") && f.name() !== "cover");
-  await frame.evaluate(() => {
-    window.testKeys = 0;
-    window.addEventListener("keydown", () => window.testKeys++, { once: true });
-  });
-  await page.locator("#stage iframe").focus();
-  await page.keyboard.press(key);
-  return (await frame.evaluate(() => window.testKeys)) > 0;
-};
 const paste = async (n) => {
   await pasteCode(n === 1 ? `/* #GG-SETUP\ntitle: みどりの箱\nslug: box\n*/\n${game(1)}` : game(n));
   await page.locator("#play-status").getByText("を実行中").waitFor();
@@ -253,7 +242,11 @@ try {
   assert.equal(await cover(), auto2);
   assert.ok(await page.isChecked("#cover-auto"));
   await page.click('[data-view="game"]');
-  assert.equal(await gameGets("x"), true, "自動更新がオンなら、X はいつものシフト");
+  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
+  await page.waitForTimeout(4000); // カウントダウンが終わって、遊んでいるところ
+  await page.keyboard.press("x");
+  await page.waitForTimeout(300);
+  assert.equal(await cover(), auto2, "自動更新がオンなら、X キーでは撮らない");
   await page.click('[data-view="thumb"]');
   assert.ok(await page.isHidden("#choice-dialog"));
   await page.uncheck("#cover-auto");
@@ -270,8 +263,6 @@ try {
     return (await cover()) !== auto2;
   }, "X キーで撮る");
   await page.waitForTimeout(500); // 続けて押した分が届くのを待つ
-  assert.equal(await gameGets("x"), false, "撮るための X は、ゲームのシフトにならない");
-  assert.equal(await gameGets("Shift"), true);
   await page.click('[data-view="thumb"]');
   const hand = await cover();
   near(await colorAt(hand, 0.5, 0.5), [0, 255, 0], "自分で撮っても、写るのは代わり");

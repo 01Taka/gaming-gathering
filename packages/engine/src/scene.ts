@@ -36,8 +36,8 @@ const KEY_MAP: Record<ButtonName, string[]> = {
   down: ["DOWN", "S"],
   left: ["LEFT", "A"],
   right: ["RIGHT", "D"],
-  space: ["SPACE", "Z", "ENTER"],
-  shift: ["SHIFT", "X"],
+  space: ["SPACE"],
+  shift: ["SHIFT"],
 };
 /** 0.4 までのボタン名。前に作った作品が動くように、読みかえる */
 const OLD_NAMES: Record<string, ButtonName> = { a: "space", b: "shift" };

@@ -33,7 +33,7 @@ const KEYS = [
   ["ArrowUp", 38],
   ["ArrowDown", 40],
   ["Space", 32],
-  ["KeyX", 88],
+  ["ShiftLeft", 16],
 ];
 
 function out(result) {

@@ -374,7 +374,7 @@
     state.lastInput = Date.now();
     if (e.ctrlKey && e.shiftKey && e.code === "KeyS") return admin("skip");
     if (e.ctrlKey && e.shiftKey && e.code === "KeyL") return admin("lobby");
-    var isA = e.code === "Space" || e.code === "KeyZ" || e.code === "Enter";
+    var isA = e.code === "Space";
 
     if (state.screen === "lobby") {
       if (e.code === "ArrowUp" || e.code === "KeyW") {
