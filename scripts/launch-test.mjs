@@ -63,7 +63,7 @@ function makePages(dir, code) {
     `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}#gg-root{width:100vw;height:100vh}</style>
 <div id="gg-root"></div>
 <script src="gg-engine.js"></script>
-<script>GG.config({ mode: "festival", player: 1, speed: ${SPEED} });</script>
+<script>GG.config({ mode: "festival", speed: ${SPEED} });</script>
 <script src="assets.js"></script>
 <script>
   // 遊んだ時間（ゲームの時間）を数える。機械が遅いとゲームも遅くなるので、時計では測れない
@@ -88,7 +88,9 @@ function makePages(dir, code) {
 <script>
   window.__gg = [];
   addEventListener("message", (e) => {
-    if (e.data && e.data.source === "gg") window.__gg.push(e.data);
+    if (!e.data || e.data.source !== "gg") return;
+    window.__gg.push(e.data);
+    if (e.data.type === "ready") e.source.postMessage({ source: "gg-festival", type: "start" }, "*");
   });
 </script>
 <iframe id="frame" src="runner.html" allow="autoplay"></iframe>`,

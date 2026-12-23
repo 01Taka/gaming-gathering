@@ -206,29 +206,39 @@ kbd.next {
   }
 }
 
-/* ---------- 交代画面 ---------- */
+/* ---------- 準備画面（次の人への交代と、ゲームのタイトル画面を兼ねる） ---------- */
+/* 1280×720 の画面での大きさ（--u の何倍か）で決め、画面に入るように全体を同じ割合で変える */
 #swap {
-  align-items: stretch;
+  --u: min(calc(100vw / 1280), calc(100vh / 720));
+  /* 裏で読み込んでいるゲームを隠す */
+  z-index: 1;
+  background: var(--night);
   justify-content: flex-start;
   text-align: left;
   gap: 0;
+  font-weight: 700;
 }
-#swap > * {
-  padding-inline: 6vw;
-}
-#swap .row {
-  justify-content: flex-start;
+/* ぼかして暗くした、次のゲームのサムネイル */
+#swap-back {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.28;
 }
 #swap-band {
   box-sizing: border-box;
-  height: 34vh;
+  width: 100%;
+  height: calc(var(--u) * 150);
+  padding-inline: max(calc(var(--u) * 56), calc(50vw - var(--u) * 584));
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1vh;
+  align-items: center;
+  gap: calc(var(--u) * 24);
   background: var(--player);
   color: var(--night);
-  font-weight: 600;
+  white-space: nowrap;
   animation: slide 0.35s ease-out;
 }
 @keyframes slide {
@@ -236,67 +246,118 @@ kbd.next {
     transform: translateX(-100%);
   }
 }
-#swap-player {
-  display: flex;
-  align-items: center;
-  gap: 3vh;
-  font: 400 11vh/1.2 var(--heading);
-}
 #swap-number {
-  width: 14vh;
-  height: 14vh;
+  width: calc(var(--u) * 104);
   border-radius: 50%;
   background: var(--night);
   color: var(--player);
-  font-size: 9vh;
-  line-height: 14vh;
+  font: 400 calc(var(--u) * 64) / calc(var(--u) * 104) var(--heading);
   text-align: center;
 }
-#swap-number:empty,
-#swap-hint:empty {
+#swap-number:empty {
   display: none;
 }
+#swap-turn {
+  font: 400 calc(var(--u) * 62) / 1.2 var(--heading);
+}
+#swap-hint {
+  font-size: calc(var(--u) * 26);
+}
+#swap-set {
+  margin-left: auto;
+  text-align: right;
+}
+#swap-progress {
+  font-size: calc(var(--u) * 32);
+}
+#swap-total {
+  margin-top: calc(var(--u) * 8);
+  padding: calc(var(--u) * 4) calc(var(--u) * 18);
+  border-radius: 99vh;
+  background: var(--night);
+  color: #fff;
+  font-size: calc(var(--u) * 20);
+}
+/* 本数の多いセットでも、帯に入るように縮める */
+#swap-stars {
+  font-size: calc(var(--u) * min(20, 260 / var(--total)));
+  letter-spacing: 0.15em;
+}
 #swap-game {
-  flex: 1;
   display: flex;
   align-items: center;
-  gap: 4vw;
+  gap: calc(var(--u) * 44);
+  height: calc(var(--u) * 360);
+  margin-block: calc(var(--u) * 42) calc(var(--u) * 54);
 }
 #swap-cover {
   flex: none;
-  width: 78vh;
-  max-width: 46vw;
+  width: calc(var(--u) * 640);
+  border-radius: calc(var(--u) * 14);
+  box-shadow: 0 0 0 calc(var(--u) * 4) #fff;
 }
 #swap-info {
-  min-width: 0;
+  width: calc(var(--u) * 490);
   display: flex;
   flex-direction: column;
-  gap: 2.4vh;
+  gap: calc(var(--u) * 18);
+}
+/* --size は fitText（festival.ts）が決める */
+#swap-title,
+#swap-description {
+  font-size: calc(var(--u) * var(--size));
+  white-space: pre;
 }
 #swap-title {
-  font: 400 6.4vh/1.25 var(--heading);
-  overflow-wrap: anywhere;
+  font-family: var(--heading);
+  font-weight: 400;
+  line-height: 1.2;
+}
+#swap-author {
+  margin-top: calc(var(--u) * -10);
+  color: var(--quiet);
+  font-size: calc(var(--u) * 20);
+}
+#swap-description {
+  line-height: 1.4;
+}
+#swap-info > :empty {
+  display: none;
 }
 #swap-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.6vh 4vh;
-  margin: 0 0 1.6vh;
+  display: grid;
+  justify-content: start;
+  gap: calc(var(--u) * 10) calc(var(--u) * 18);
+  margin: 0;
   padding: 0;
   list-style: none;
+  font-size: calc(var(--u) * 27);
+  line-height: 1.2;
+  word-break: auto-phrase;
 }
 #swap-controls li {
   display: flex;
   align-items: center;
-  gap: 1.4vh;
-  font-size: 3.6vh;
+  gap: calc(var(--u) * 12);
 }
 #swap-controls img {
-  height: 9vh;
+  height: calc(var(--u) * 64);
 }
-#swap-total {
-  padding-bottom: 4vh;
+/* 3つ以上は、小さくして2列に */
+#swap-controls:has(:nth-child(3)) {
+  grid-template-columns: auto auto;
+  font-size: calc(var(--u) * 21);
+}
+#swap-controls:has(:nth-child(3)) img {
+  height: calc(var(--u) * 46);
+}
+#swap-start {
+  padding: calc(var(--u) * 12) calc(var(--u) * 34);
+  border-radius: 99vh;
+  background: var(--star);
+  color: var(--night);
+  font-size: calc(var(--u) * 32);
+  line-height: 1.4;
 }
 
 /* ---------- 最終結果 ---------- */

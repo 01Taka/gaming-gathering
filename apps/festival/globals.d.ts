@@ -11,6 +11,8 @@ declare global {
   interface FestivalWork {
     title: string;
     author: string;
+    /** ゲームの内容（めざすこと・気をつけること） */
+    description?: string;
     /** 使う操作と、その説明 */
     controls: ControlItem[];
     timeLimit?: number;
@@ -22,8 +24,6 @@ declare global {
   interface FestivalBundle {
     code: string;
     assets: Record<string, string>;
-    /** タイトル画面の背景（data URL） */
-    cover?: string;
   }
 
   /** index.html が、このプレイヤーより先に読むスクリプトが入れるもの */

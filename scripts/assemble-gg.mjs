@@ -83,6 +83,7 @@ const games = listGameRefs(gamesDir).map((ref) => {
     group: ref.split("/")[0],
     title: meta.title || path,
     author: meta.author,
+    description: meta.description,
     controls: meta.controls,
     timeLimit: meta.timeLimit,
     cover: hasCover(join(gamesDir, ref, COVER_FILE)),
@@ -114,14 +115,14 @@ function copyGames(dest) {
 }
 
 /**
- * 文化祭プレイヤー用: 作品ごとに、コードと素材とサムネイルを文字のまま入れた games/<場所>.js を作る。
+ * 文化祭プレイヤー用: 作品ごとに、コードと素材を文字のまま入れた games/<場所>.js を作る。
  * プレイヤーが読み込んで sandbox の中へ渡す（file:// では、sandbox の中から作品のファイルを読めないため）
  */
 function bundleGames(dest) {
   for (const game of games) {
     const { ref } = game;
     const code = readFileSync(join(gamesDir, ref, "game.js"), "utf8");
-    const bundle = { ...extrasOf(game), code };
+    const bundle = { assets: extrasOf(game).assets, code };
     const file = join(dest, `${ref}.js`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `GG_GAME(${JSON.stringify(ref)}, ${JSON.stringify(bundle)});\n`);
@@ -161,10 +162,11 @@ writeFileSync(
   `window.__ggEngine = ${JSON.stringify(readFileSync(engine, "utf8"))};\n`,
 );
 bundleGames(join(festival, "games"));
-// 待機画面と交代画面に出す、作品の情報とサムネイル
+// 待機画面と準備画面に出す、作品の情報とサムネイル
 const festivalWorks = {};
-for (const { ref, title, author, controls, timeLimit, cover } of games) {
-  festivalWorks[ref] = { title, author, controls: controlItems(controls), timeLimit, cover };
+for (const { ref, controls, title, author, description, timeLimit, cover } of games) {
+  const items = controlItems(controls);
+  festivalWorks[ref] = { title, author, description, controls: items, timeLimit, cover };
   if (cover) cpSync(join(gamesDir, ref, COVER_FILE), join(festival, "games", `${ref}.jpg`));
 }
 writeFileSync(

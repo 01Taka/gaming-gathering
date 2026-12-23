@@ -1,8 +1,9 @@
 // 文化祭プレイヤー: 選んだセットの作品を順番に流し、作品の切れ目でプレイヤーを交代する
 import { playBuiltin } from "../../packages/engine/src/builtin-sounds.js";
-import type { FestivalMessage } from "../../packages/engine/src/types.ts";
+import type { FestivalMessage, StartMessage } from "../../packages/engine/src/types.ts";
 import { controlIconUrl } from "../../packages/shared/src/control-icons.ts";
 import { CONTROL_NAMES } from "../../packages/shared/src/controls.ts";
+import { wrapText } from "../../packages/shared/src/title-screen.ts";
 import { $, fillStars, make } from "./dom.ts";
 import { loadBundle, type RunMessage, RUNNER_HTML } from "./runner.ts";
 
@@ -17,7 +18,7 @@ const START_SILENCE_LIMIT_SEC = 8;
 // すると次の作品まで固まるので、消えるまで待つ（4秒で足りた。余裕をみて5秒）
 const AFTER_HANG_MS = 5000;
 const FRAME_LOAD_MS = 4000; // 空の枠が開くまで。これより遅ければ、固まった処理の中に入ったとみて作り直す
-const EXTRA_SEC = 30; // 制限時間のほかに待つ時間（タイトル・カウントダウン・結果画面と、遅いPCの分）
+const EXTRA_SEC = 30; // 制限時間のほかに待つ時間（カウントダウン・結果画面と、遅いPCの分）
 const RESULT_WAIT_MS = 2800;
 const IDLE_TO_LOBBY_SEC = 90;
 const REVEAL_MS = 600; // 最終結果で、1本ずつ星を出す間
@@ -27,11 +28,16 @@ type Screen = "lobby" | "swap" | "play" | "final";
 
 type Result = { title: string; author: string; stars: number; skipped?: boolean };
 
-/** 遊んでいる作品の見張り（作品ごとに作り直す） */
+/** 準備中か、遊んでいる作品の見張り（作品ごとに作り直す） */
 type Play = {
   title: string;
   author: string;
+  timeLimit: number;
+  /** 準備画面でスペースが押された。準備ができしだい始める */
+  pressed: boolean;
   ready: boolean;
+  /** 準備のあいだに止まった。スペースが押されたら飛ばす */
+  failed: boolean;
   /** 最初の合図（alive）が届いた */
   started: boolean;
   /** 結果は1本につき1回だけ数える */
@@ -92,7 +98,7 @@ function removeFrame() {
 function show(name: Screen) {
   state.screen = name;
   for (const id of ["lobby", "swap", "final"]) $(id).classList.toggle("active", id === name);
-  if (name !== "play") removeFrame();
+  if (name === "lobby" || name === "final") removeFrame();
 }
 
 function clearTimers() {
@@ -156,15 +162,40 @@ function startSet() {
   showSwap();
 }
 
-// ---------- 交代画面 ----------
+// ---------- 準備画面（交代とタイトル画面を兼ねる） ----------
 /** i 本目（0から）を遊ぶ人の番号（1から） */
 const playerOf = (i: number) => (i % state.players) + 1;
+
+/** text を言葉の切れ目で折り返し、maxLines 行に収まるまで小さくする（大きさは 1280×720 の画面での値） */
+function fitText(el: HTMLElement, text: string, max: number, min: number, maxLines: number) {
+  let size = max;
+  let lines = wrapText(text, size, 490);
+  while (size > min && lines.length > maxLines) lines = wrapText(text, --size, 490);
+  el.style.setProperty("--size", String(size));
+  el.textContent = lines.join("\n");
+}
+
+/** 背景に、次のゲームのサムネイルをぼかして敷く。動くたびに計算しなくてよいよう、1回だけぼかす */
+function drawBack(image: HTMLImageElement | null) {
+  const canvas = $("swap-back") as HTMLCanvasElement;
+  const context = canvas.getContext("2d")!;
+  const { width, height } = canvas;
+  context.clearRect(0, 0, width, height);
+  if (!image) return;
+  context.filter = "blur(4px)";
+  // はしが薄くならないよう、少しはみ出して描く
+  context.drawImage(image, -16, -9, width + 32, height + 18);
+}
 
 function showSwap() {
   clearTimers();
   state.lastInput = Date.now();
   const ref = state.games[state.index];
-  const { title, author, controls } = works[ref] ?? { title: "", author: "", controls: [] };
+  const { title, author, description, controls } = works[ref] ?? {
+    title: "",
+    author: "",
+    controls: [],
+  };
   const many = state.players > 1;
   const player = many ? String(playerOf(state.index)) : "";
   $("swap").dataset.player = player;
@@ -172,8 +203,12 @@ function showSwap() {
   $("swap-number").textContent = player;
   $("swap-turn").textContent = many ? `プレイヤー${player}の番！` : "次のゲーム！";
   $("swap-hint").textContent = many && state.index > 0 ? "キーボードを交代してね" : "";
-  fillCover($("swap-cover"), ref);
-  $("swap-title").textContent = title;
+  drawBack(null);
+  const cover = fillCover($("swap-cover"), ref).querySelector("img");
+  cover?.addEventListener("load", () => cover.isConnected && drawBack(cover));
+  // 小さくしても1行に入らない名前は、2行にする
+  fitText($("swap-title"), title, 54, 36, 1);
+  fitText($("swap-description"), description ?? "", 25, 16, 3);
   $("swap-author").textContent = author ? `作: ${author}` : "";
   $("swap-controls").replaceChildren(
     ...controls.map(({ icon, text }) => {
@@ -185,27 +220,24 @@ function showSwap() {
       return row;
     }),
   );
+  $("swap-stars").style.setProperty("--total", String(state.games.length * 3));
   fillStars($("swap-stars"), sumStars(state.results), state.games.length * 3);
+  $("swap-start").textContent = "スペース でスタート";
   show("swap");
   sound("powerup");
+  prepare(ref);
 }
 
-// ---------- プレイ ----------
-function startGame() {
-  clearTimers();
-  const wait = state.freshAt - Date.now();
-  if (wait > 0) {
-    $("swap-hint").textContent = "準備しています…";
-    state.advanceTimer = setTimeout(startGame, wait);
-    return;
-  }
-  show("play");
+/** 準備画面の裏で、作品を読み込んでおく */
+function prepare(ref: string) {
   removeFrame();
-  const ref = state.games[state.index];
   const play: Play = {
     title: works[ref]?.title || ref,
     author: works[ref]?.author || "",
+    timeLimit: 0,
+    pressed: false,
     ready: false,
+    failed: false,
     started: false,
     recorded: false,
     limitSec: LOAD_TIMEOUT_SEC,
@@ -214,25 +246,60 @@ function startGame() {
     lastTick: Date.now(),
   };
   state.play = play;
-  loadBundle(ref, (bundle) => {
-    if (!isPlaying(play)) return;
-    if (!bundle || !engineCode) {
+  const load = () => {
+    if (!isActive(play)) return;
+    play.elapsed = 0;
+    loadBundle(ref, (bundle) => {
+      if (!isActive(play)) return;
+      if (bundle && engineCode) return openFrame(play, bundle);
       console.warn("作品を読み込めませんでした:", ref);
-      finishGame(play, skipped(play), 0);
-      return;
-    }
-    openFrame(play, bundle);
-  });
+      fail(play, 0);
+    });
+  };
+  setTimeout(load, Math.max(0, state.freshAt - Date.now()));
 }
 
-/** まだこの作品を遊んでいるか（待機画面に戻った・スキップした・結果が出たあとは false） */
-const isPlaying = (play: Play) => state.play === play && state.screen === "play" && !play.recorded;
+/** まだこの作品を準備しているか、遊んでいるか（待機画面に戻った・スキップした・結果が出たあとは false） */
+const isActive = (play: Play) =>
+  state.play === play && (state.screen === "swap" || state.screen === "play") && !play.recorded;
+
+/** スペースが押されていて、準備もできていれば始める */
+function startGame(play: Play) {
+  if (!play.pressed || !isActive(play)) return;
+  if (play.failed) {
+    $("swap-start").textContent = "このゲームは動かないので、とばします";
+    finishGame(play, skipped(play), RESULT_WAIT_MS);
+  } else if (!play.ready || !frame) {
+    $("swap-start").textContent = "準備しています…";
+  } else {
+    play.elapsed = 0;
+    play.limitSec = play.timeLimit + EXTRA_SEC;
+    show("play");
+    frame.inert = false;
+    frame.focus();
+    const message: StartMessage = { source: "gg-festival", type: "start" };
+    frame.contentWindow!.postMessage(message, "*");
+  }
+}
+
+/** 動かない作品を飛ばす。準備画面では、急に次の人の番にならないよう、スペースが押されてから飛ばす */
+function fail(play: Play, waitMs: number) {
+  if (!isActive(play)) return;
+  if (state.screen === "play") {
+    finishGame(play, skipped(play), waitMs);
+  } else if (!play.failed) {
+    play.failed = true;
+    removeFrame();
+    startGame(play);
+  }
+}
 
 function openFrame(play: Play, bundle: FestivalBundle) {
   const el = make("iframe");
   frame = el;
   el.id = "frame";
   el.title = "game";
+  el.inert = true; // 始まるまで、キーボードの入力はこの画面で受ける
   // 作品のコードが制作ページの保存データ（下書き・学籍番号）に触れないよう、sandbox の中で動かす。
   // 別オリジン扱いになるので、作品が無限ループで固まっても、この画面（自動スキップの見張り）は止まらない。
   el.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
@@ -242,19 +309,17 @@ function openFrame(play: Play, bundle: FestivalBundle) {
     console.warn("枠が開かないので作り直します:", play.title);
     removeFrame();
     setTimeout(() => {
-      if (isPlaying(play)) openFrame(play, bundle);
+      if (isActive(play)) openFrame(play, bundle);
     }, AFTER_HANG_MS);
   }, FRAME_LOAD_MS);
   el.onload = () => {
     clearTimeout(retry);
     if (frame !== el) return;
-    el.focus();
     const message: RunMessage = {
       ...bundle,
       source: "gg-festival",
       engine: engineCode,
       font: window.__ggFont,
-      player: playerOf(state.index),
     };
     el.contentWindow!.postMessage(message, "*");
   };
@@ -266,7 +331,7 @@ function openFrame(play: Play, bundle: FestivalBundle) {
 // 画面が隠れているあいだと、PCのスリープなどでこの画面も止まっていたあいだは数えない（ブラウザが作品も止めるため）
 setInterval(() => {
   const { play } = state;
-  if (!play || !isPlaying(play)) return;
+  if (!play || !isActive(play) || play.failed) return;
   const now = Date.now();
   const sec = (now - play.lastTick) / 1000;
   play.lastTick = now;
@@ -280,7 +345,7 @@ setInterval(() => {
   if (play.elapsed > play.limitSec || (play.ready && play.silence > silenceLimit)) {
     console.warn("作品が止まったのでスキップします:", play.title);
     state.freshAt = now + AFTER_HANG_MS;
-    finishGame(play, skipped(play), 0);
+    fail(play, 0);
   }
 }, 500);
 
@@ -288,7 +353,7 @@ const skipped = ({ title, author }: Play): Result => ({ title, author, stars: 0,
 
 /** 作品の結果を1回だけ記録し、waitMs のあとに次へ進む */
 function finishGame(play: Play, result: Result, waitMs: number) {
-  if (!isPlaying(play)) return;
+  if (!isActive(play)) return;
   play.recorded = true;
   state.results.push(result);
   clearTimers();
@@ -368,14 +433,15 @@ window.addEventListener("message", (e: MessageEvent<FestivalMessage | undefined>
     play.ready = true;
     play.title = String(msg.title);
     play.author = String(msg.author);
-    play.elapsed = 0;
-    play.limitSec = Math.max(5, Math.min(90, Number(msg.timeLimit) || 90)) + EXTRA_SEC;
-  } else if (msg.type === "result") {
+    play.limitSec = Infinity; // スペースが押されるまでは、いくらでも待つ
+    play.timeLimit = Math.max(5, Math.min(90, Number(msg.timeLimit) || 90));
+    startGame(play);
+  } else if (msg.type === "result" && state.screen === "play") {
     const stars = Math.max(0, Math.min(3, Number(msg.stars) || 0));
     finishGame(play, { title: play.title, author: play.author, stars }, RESULT_WAIT_MS);
   } else if (msg.type === "error") {
     console.warn("作品でエラー:", play.title, msg.message);
-    finishGame(play, skipped(play), RESULT_WAIT_MS);
+    fail(play, RESULT_WAIT_MS);
   } else if (msg.type === "admin") {
     admin(msg.action);
   }
@@ -385,7 +451,7 @@ function admin(action: "skip" | "lobby") {
   const { play } = state;
   if (action === "lobby") {
     toLobby();
-  } else if (action === "skip" && state.screen === "play" && play) {
+  } else if (play && (state.screen === "play" || (state.screen === "swap" && play.pressed))) {
     // もう結果が出ているときは、数え直さずに次へ進むだけ
     if (play.recorded) next();
     else finishGame(play, skipped(play), 0);
@@ -420,8 +486,11 @@ window.addEventListener("keydown", (e) => {
     renderLobby();
   } else if (state.screen === "swap" && isA) {
     e.preventDefault();
-    sound("start");
-    startGame();
+    const { play } = state;
+    if (!play || play.pressed) return;
+    sound("click");
+    play.pressed = true;
+    startGame(play);
   } else if (state.screen === "final" && isA) {
     if (!state.finalDoneAt) revealFinal(true);
     else if (Date.now() - state.finalDoneAt > FINAL_GUARD_MS) toLobby();

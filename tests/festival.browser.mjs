@@ -1,6 +1,7 @@
 // 文化祭プレイヤーを本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・無限ループ・エラー・読み込めない作品を飛ばして、次の作品に進む（ファイルから直接開いたときも）
-//   ・待機・交代・最終結果の画面に、作品の情報（works.js）とプレイヤーの番が出る
+//   ・準備画面の裏で読み込み、スペース1回で始まる
+//   ・待機・準備・最終結果の画面に、作品の情報（works.js）とプレイヤーの番が出る
 //   ・結果が出たあとに管理者キーでスキップしても、1本は1回だけ数える
 // Playwright は作品の枠（iframe）にも入りこむので、固まった作品があると、次の作品まで止まって見える。
 // ふだんの Chrome と同じ動きで確かめるため、Chrome を自分で起動し、外側のページだけに DevTools でつなぐ。
@@ -45,6 +46,8 @@ const GAMES = {
   "load-hang": "while (true) {}",
   error: define("error", "update(g) { if (g.time > 0.3) nothing.x = 1; }"),
   syntax: "GG.defineGame({ api: 1, ",
+  // 準備画面の裏で、キーボードの入力を取ろうとする
+  focus: `${define("focus", "update(g) { if (g.time > 0.3) g.end({ stars: 1 }); }")} setInterval(() => window.focus(), 100);`,
 };
 const SETS = {
   hang: ["test/hang", "test/quick"],
@@ -52,6 +55,7 @@ const SETS = {
   "load-hang": ["test/load-hang", "test/quick"],
   skip: ["test/quick", "test/quick"],
   sound: ["test/sound"],
+  focus: ["test/focus"],
   screens: ["test/quick", "test/missing", "test/quick"],
 };
 
@@ -84,13 +88,14 @@ writeFileSync(
   })});`,
 );
 
-// 待機画面と交代画面に出す情報。test/quick だけ、サムネイルもある
+// 待機画面と準備画面に出す情報。test/quick だけ、サムネイルもある
 writeFileSync(
   join(site, "works.js"),
   `window.__ggWorks = ${JSON.stringify({
     "test/quick": {
       title: "はやいゲーム",
       author: "test-member",
+      description: "すぐに終わるよ",
       controls: [
         { icon: "move", text: "移動" },
         { icon: "space", text: "ジャンプ" },
@@ -225,10 +230,20 @@ function recorder(isHidden) {
   let shown = "";
   const watch = () => {
     const screen = document.querySelector(".screen.active")?.id ?? "play";
-    if (screen !== shown) add((shown = screen));
+    // 準備画面で飛ばすと、すぐ次の作品の準備画面になるので、何本目かも見る
+    const progress = document.getElementById("swap-progress").textContent;
+    const now = screen === "swap" ? screen + progress : screen;
+    if (now === shown) return;
+    shown = now;
+    add(screen);
   };
   addEventListener("DOMContentLoaded", () => {
-    const options = { subtree: true, attributes: true, attributeFilter: ["class"] };
+    const options = {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    };
     new MutationObserver(watch).observe(document.body, options);
     watch();
   });
@@ -287,7 +302,7 @@ async function final(page) {
     rows: [...document.querySelectorAll("#final-table tr")].map((tr) => tr.children[2].className),
   }));
 }
-/** 交代画面に出ているもの */
+/** 準備画面に出ているもの */
 const swap = async (page) => {
   await sleep(300); // サムネイルが読み込まれるまで
   return page.evaluate(() => {
@@ -296,6 +311,8 @@ const swap = async (page) => {
       player: document.getElementById("swap").dataset.player,
       turn: text("swap-turn"),
       title: text("swap-title"),
+      description: text("swap-description"),
+      start: text("swap-start"),
       controls: [...document.querySelectorAll("#swap-controls li")].map(
         (li) => `${li.querySelector("img").naturalWidth > 0} ${li.textContent}`,
       ),
@@ -328,13 +345,19 @@ const tests = {
     const page = await start("file", "load-hang");
     await has(page, "swap", 2);
     const list = await log(page);
-    const waited = list.filter((l) => l[1] === "swap")[1][0] - timeOf(list, "play");
+    const waited = list.filter((l) => l[1] === "swap")[1][0] - timeOf(list, "swap");
     assert.ok(waited > 13000 && waited < 22000, `飛ばすまで ${waited}ms`);
   },
   "エラー・文法エラー・ない作品を飛ばす（file）": async () => {
     const page = await start("file", "broken");
     for (const n of [2, 3, 4]) {
       await has(page, "swap", n);
+      if (n === 2) {
+        // 準備画面の裏で動かないと分かっても、スペースが押されるまでは次の人の番にしない
+        await has(page, "error", 2);
+        await sleep(3500);
+        assert.equal((await log(page)).filter((l) => l[1] === "swap").length, 2);
+      }
       await space(page);
     }
     assert.deepEqual(await final(page), { stars: "3 / 12", rows: ["", "", "", "stars"] });
@@ -365,7 +388,7 @@ const tests = {
     await has(page, "ready");
     await hung(page);
     await sleep(13000);
-    assert.equal((await log(page)).at(-1)[1], "ready");
+    assert.equal((await log(page)).at(-1)[1], "play");
     await page.evaluate(() => (window.__hidden = false));
     await has(page, "swap", 2, 15000);
   },
@@ -373,7 +396,21 @@ const tests = {
     const page = await start("file", "sound");
     assert.deepEqual(await final(page), { stars: "2 / 3", rows: ["stars"] });
   },
-  "待機・交代・最終結果の画面（file）": async () => {
+  "準備画面の裏で読み込み、スペース1回で始まる（file）": async () => {
+    const page = await start("file", "focus", {
+      atSwap: async (p) => {
+        await has(p, "ready");
+        await sleep(1500);
+        assert.deepEqual(
+          (await log(p)).map((l) => l[1]),
+          ["lobby", "swap", "ready"],
+        );
+      },
+    });
+    await has(page, "play", 1, 1000);
+    assert.deepEqual(await final(page), { stars: "1 / 3", rows: ["stars"] });
+  },
+  "待機・準備・最終結果の画面（file）": async () => {
     // 人数を2人にしてから始める
     const page = await start("file", "screens", {
       inLobby: async (p) => {
@@ -395,6 +432,8 @@ const tests = {
           player: "1",
           turn: "プレイヤー1の番！",
           title: "はやいゲーム",
+          description: "すぐに終わるよ",
+          start: "スペース でスタート",
           controls: ["true 移動", "true ジャンプ"],
           image: true,
           stars: 0,
@@ -406,6 +445,8 @@ const tests = {
       player: "2",
       turn: "プレイヤー2の番！",
       title: "",
+      description: "",
+      start: "スペース でスタート",
       controls: [],
       image: false,
       stars: 3,

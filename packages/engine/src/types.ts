@@ -35,6 +35,9 @@ export type ButtonName = "up" | "down" | "left" | "right" | "space" | "shift";
 
 export const BUTTON_NAMES: ButtonName[] = ["up", "down", "left", "right", "space", "shift"];
 
+/** 文化祭プレイヤー（親ページ）から届く「始めて」 */
+export type StartMessage = { source: "gg-festival"; type: "start" };
+
 // 文化祭プレイヤー（親ページ）へ送るメッセージ
 export type FestivalMessage =
   | { source: "gg"; type: "ready"; title: string; author: string; timeLimit: number }

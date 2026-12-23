@@ -9,12 +9,12 @@ import Phaser from "phaser";
 
 import { controlItems, controlsProblem } from "../../shared/src/controls.ts";
 import { titleLayout } from "../../shared/src/title-screen.ts";
-import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
+import { decodeAudioAsset, getAudioContext, resumeAudio, unlockAudioOnFirstInput } from "./audio";
 import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
-import type { EngineMode, GameDefinition } from "./types";
+import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
 const ENGINE_VERSION = "0.10.0";
@@ -48,7 +48,6 @@ function config(opts: {
   if (typeof opts.speed === "number" && opts.speed >= 1 && opts.speed <= 4)
     runtime.speed = opts.speed;
   if (typeof opts.debug === "boolean" || opts.debug === "only") runtime.debug = opts.debug;
-  if (typeof opts.player === "number") runtime.player = opts.player;
   if (typeof opts.cover === "string" && opts.cover.startsWith("data:image/jpeg;base64,"))
     runtime.coverUrl = opts.cover;
   if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
@@ -213,6 +212,13 @@ async function boot() {
   await Promise.all([...runtime.pendingAssets, title, loadFont()]);
 
   if (runtime.mode === "festival") {
+    // 準備画面でスペースが押されたら、親ページから届く
+    window.addEventListener("message", (e: MessageEvent<StartMessage | undefined>) => {
+      if (e.source !== parent || e.data?.source !== "gg-festival" || e.data.type !== "start")
+        return;
+      resumeAudio();
+      runtime.startRequested = true;
+    });
     // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）
     window.addEventListener("keydown", (e) => {
       if (!e.ctrlKey || !e.shiftKey) return;
@@ -236,6 +242,8 @@ async function boot() {
     height: HEIGHT,
     backgroundColor: "#000000",
     banner: false,
+    // 文化祭では準備画面の裏で読み込むので、親ページからキーボードの入力を取らない
+    autoFocus: runtime.mode === "studio",
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,

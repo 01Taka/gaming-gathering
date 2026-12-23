@@ -196,7 +196,8 @@ export class GGScene extends Phaser.Scene {
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
       this.startCountdown();
-    } else {
+    } else if (runtime.mode === "studio") {
+      // 文化祭では、文化祭プレイヤーの準備画面がタイトル画面を兼ねる
       this.showTitle();
     }
   }
@@ -209,11 +210,12 @@ export class GGScene extends Phaser.Scene {
 
     switch (this.phase) {
       case "title":
-        if (this.pressedNow.space || this.pointer.pressed) {
+        if (
+          runtime.mode === "festival"
+            ? runtime.startRequested
+            : this.pressedNow.space || this.pointer.pressed
+        )
           this.startCountdown();
-        } else if (runtime.mode === "festival" && this.phaseTime > 6) {
-          this.startCountdown();
-        }
         break;
       case "countdown":
         this.updateCountdown();
@@ -437,10 +439,6 @@ export class GGScene extends Phaser.Scene {
     author.setOrigin(0, 0.5);
     const start = this.uiText(WIDTH / 2, 647, "スペース / クリック でスタート", 32, INK);
     this.uiPill(start, 34, 12, "#ffd54f");
-    if (runtime.mode === "festival" && runtime.player) {
-      const player = `プレイヤー ${runtime.player}`;
-      this.uiHeading(TITLE_SHOT.x, 647, player, 36, "#ffd54f").setOrigin(0, 0.5);
-    }
   }
 
   private startCountdown() {
