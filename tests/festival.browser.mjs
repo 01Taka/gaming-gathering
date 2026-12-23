@@ -325,7 +325,7 @@ const tests = {
   },
 };
 
-// 1つずつ別の Chrome で動かす。重くなりすぎないよう、同時に4つまで
+// 1つずつ別の Chrome で動かす。描画が重く、4つ同時だと遅い CI でゲームの時間が伸びて待ちきれないので、2つまで
 const queue = Object.entries(tests);
 let failed = 0;
 async function worker() {
@@ -342,7 +342,7 @@ async function worker() {
     }
   }
 }
-await Promise.all([worker(), worker(), worker(), worker()]);
+await Promise.all([worker(), worker()]);
 for (const c of children) c.kill("SIGKILL");
 server.close();
 await sleep(500);
