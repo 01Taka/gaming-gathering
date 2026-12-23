@@ -123,12 +123,12 @@ wishes: {
 ```
 
 - 取り込んだ素材は、コードの中だけにある。ライブラリの素材は `imports`、オリジナル素材は `standIns` のキー（前の版に戻すと、取り込みも戻る）。コードで使っているライブラリの素材は、`imports` になくても取り込んだものとして扱う。読み書きは `game-code.ts` の `readAssets`・`setAssets`・`hideAssets`。貼り付けたときに、`gameId` の下の決まった形にそろえる。AI にも見せるので `meta` の外に置く。
-- 画面に出すのは「コードの状態 + `wishes`」（`desiredAssets`）。違うところは `unmetWishes`、貼り付けたコードを整えるのは `takeCode`。`asset-work.js` にまとめ、画面なしでテストする。
+- 画面に出すのは「コードの状態 + `wishes`」（`desiredAssets`）。違うところは `unmetWishes`、貼り付けたコードを整えるのは `takeCode`。`asset-work.ts` にまとめ、画面なしでテストする。
 - **取り込みは人が決め、代わりは AI も決める。** 覚えておくのは、人が自分で選んだ代わりだけ。取り込んだときの初期値は AI が仮の代わりで埋めてよいので、違っていても目立たせない。
 - 入れ替えが終わったかは、もとの ID がコードから消えたかで見る。A と B の取りかえっこだけは両方とも残るので、ID の並びが前のコードと変わったかで見る。
 - `folder` は1つの文字だけ。フォルダの一覧は素材から作るので、空のフォルダは残らない。
 - 上限は `files.ts` の `LIMITS`: 全部で300個（`ownCount`）、1作品で40個（`assetCount`）。
-- #80 より前の ID（`o…`）は、はじめて開いたときに前へ `se-mine-` などを付ける（`giveOwnIds`）。前の割り当て（素材ID → オリジナル素材）は引き継がない。
+- #80 より前の ID（`o…`）の素材は読まない（公開前なので、読み替えは #99 でなくした）。
 
 ### 前の版に戻すとき
 
@@ -152,19 +152,22 @@ wishes: {
 
 ### どこを見ればよいか
 
-| ファイル                           | 役割                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| `apps/studio/asset-editor.js`      | トップ画面。コードと違うところを目立たせる、AI に伝える                   |
-| `apps/studio/asset-state.js`       | コードと覚えてある変更を合わせて読む。貼り付けたコードを整える            |
-| `apps/studio/asset-picker.js`      | 素材を選ぶモーダル（取り込む・入れ替える・代わりを選ぶ で共通）           |
-| `apps/studio/asset-work.js`        | 取り込み・入れ替え・変更の件数などの計算（画面によらない）                |
-| `apps/studio/asset-store.js`       | ライブラリとオリジナル素材の読み込み、名前、AI に送る一覧                 |
-| `apps/studio/asset-rows.js`        | 素材の行と試し聞き                                                        |
-| `apps/studio/own-add.js`           | オリジナル素材の追加とスプライトシート                                    |
-| `apps/studio/own-assets.js`        | ID・名前・フォルダ・ZIP からの読み込みの計算                              |
-| `packages/shared/src/library.ts`   | ID の形（`OWN_ID_RE`）、代わりに書ける値（`standInKind`）、内蔵の音の名前 |
-| `packages/shared/src/game-code.ts` | コードの中の `imports` と `standIns` の読み書き                           |
-| `apps/studio/prompts.ts`           | 素材の理想の状態（`assetRules`）と、AI に伝える文章                       |
-| `packages/engine/src/scene.ts`     | 代わりの素材を使うところ（`standIn`）                                     |
-| `tests/own-assets.test.mjs`        | 計算と文章のテスト（`npm test`）                                          |
-| `tests/studio.browser.mjs`         | 本物の Chrome で通しで動かすテスト（`npm run test:browser`）              |
+| ファイル                           | 役割                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| `apps/studio/AssetEditor.tsx`      | トップ画面。コードと違うところを目立たせる                                            |
+| `apps/studio/AssetWarning.tsx`     | まだコードに入っていない変更の警告（開発エディタにも出す）                            |
+| `apps/studio/wishes.ts`            | 変更を足す・やめる、AI に伝える                                                       |
+| `apps/studio/Picker.tsx`           | 素材を選ぶ画面（取り込む・入れ替える・代わりを選ぶ で共通）。状態は `picker-state.ts` |
+| `apps/studio/OwnList.tsx`          | その中の、オリジナル素材の一覧                                                        |
+| `apps/studio/OwnAdd.tsx`           | オリジナル素材を追加する画面とスプライトシート。登録・変更・削除は `own-add.ts`       |
+| `apps/studio/AssetLine.tsx`        | 素材の行。試し聞きは `play-item.ts`                                                   |
+| `apps/studio/asset-state.ts`       | コードと覚えてある変更を合わせて読む。貼り付けたコードを整える                        |
+| `apps/studio/asset-work.ts`        | 取り込み・入れ替え・変更の件数などの計算（画面によらない）                            |
+| `apps/studio/asset-store.ts`       | ライブラリとオリジナル素材の読み込み、名前、AI に送る一覧                             |
+| `apps/studio/own-assets.ts`        | ID・名前・フォルダ・ZIP からの読み込みの計算                                          |
+| `packages/shared/src/library.ts`   | ID の形（`OWN_ID_RE`）、代わりに書ける値（`standInKind`）、内蔵の音の名前             |
+| `packages/shared/src/game-code.ts` | コードの中の `imports` と `standIns` の読み書き                                       |
+| `apps/studio/prompts.ts`           | 素材の理想の状態（`assetRules`）と、AI に伝える文章                                   |
+| `packages/engine/src/scene.ts`     | 代わりの素材を使うところ（`standIn`）                                                 |
+| `tests/own-assets.test.mjs`        | 計算と文章のテスト（`npm test`）                                                      |
+| `tests/studio.browser.mjs`         | 本物の Chrome で通しで動かすテスト（`npm run test:browser`）                          |

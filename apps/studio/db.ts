@@ -3,7 +3,6 @@
 
 import type { Genre, Notes } from "../../packages/shared/src/index.ts";
 import type { FeedbackItem } from "./feedback.ts";
-import { commonId } from "./own-assets.js";
 
 /** 作品の鍵で提出したときの ID */
 export type SubmittedAs = { memberId: string; gameId: string };
@@ -41,7 +40,7 @@ export type SavedRequest = {
   at?: number;
 };
 
-/** 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.js） */
+/** 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.ts） */
 export type Wishes = {
   imports: Record<string, boolean>;
   standIns: Record<string, string | null>;
@@ -265,16 +264,6 @@ export function saveOwnAsset(asset: OwnAsset) {
 /** 素材を消す（作品のコードは変えない。代わりの素材になる） */
 export function deleteOwnAsset(id: string) {
   return run(OWN, "readwrite", (s) => s.delete(id));
-}
-
-/** コードに書ける ID がない素材（共通の ID になる前に登録したもの）に、ID を付け直す */
-export async function giveOwnIds() {
-  for (const a of await listOwnAssets()) {
-    const id = commonId(a);
-    if (id === a.id) continue;
-    await saveOwnAsset({ ...a, id });
-    await deleteOwnAsset(a.id);
-  }
 }
 
 // ---------------- バージョン ----------------

@@ -1,7 +1,7 @@
 // 開発エディタの入力欄: 選んでいる状況、書いた文章、送る文章の組み立て。画面は DevEditor.tsx
 import { GAME_ID_RE, readMeta } from "../../packages/shared/src/index.ts";
-import { codeAssets, hasWishes, importedAssetsText } from "./asset-state.js";
-import { catalogText } from "./asset-store.js";
+import { codeAssets, hasWishes, importedAssetsText } from "./asset-state.ts";
+import { catalogText } from "./asset-store.ts";
 import type { FormValues } from "./db.ts";
 import { buildPrompt, type BuiltPrompt, type Purpose, purposeById } from "./prompts.ts";
 import { type CopiedForm, editDraft, getStudio, remember, setStudio } from "./state.ts";

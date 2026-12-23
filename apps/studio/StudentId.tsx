@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { type MemberIdResult, toMemberId } from "../../packages/shared/src/index.ts";
 import { hasMemberId, identityLabel, setIdentity } from "./identity.ts";
+import { Modal } from "./Modal.tsx";
 import { getStudio, setStudio, useStudio } from "./state.ts";
 import { toast } from "./ui.js";
 
@@ -74,16 +75,11 @@ function useStudentIdInput(initial: string, emptyError: string, done?: () => voi
 /** 学籍番号を聞く画面（はじめて開いたときと、右上を押したとき） */
 export function StudentDialog() {
   const asking = useStudio((s) => s.askingId);
-  const dialog = useRef<HTMLDialogElement>(null);
   const close = () => setStudio({ askingId: false });
-  useEffect(() => {
-    if (asking) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [asking]);
   return (
-    <dialog id="student-dialog" ref={dialog} onClose={close}>
-      {asking && <StudentForm close={close} />}
-    </dialog>
+    <Modal id="student-dialog" open={asking} onClose={close}>
+      <StudentForm close={close} />
+    </Modal>
   );
 }
 

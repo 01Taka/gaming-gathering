@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 import type { parseRequest } from "../../packages/shared/src/index.ts";
-import { readWishes } from "./asset-work.js";
+import { readWishes } from "./asset-work.ts";
 import {
   type FormValues,
   type HistoryItem,
@@ -43,6 +43,7 @@ export type CopiedForm = {
   values: FormValues;
 };
 
+export type TabName = "projects" | "prompt" | "library" | "submit";
 export type ViewName = "game" | "code" | "message" | "thumb";
 
 /** AI の「できない」答え（#GG-REQUEST）を読み取ったもの */
@@ -59,6 +60,10 @@ export type StudioState = {
   playSeq: number | null;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
+  /** 左側に出しているもの（まだ決めていなければ ""） */
+  tab: TabName | "";
+  /** 素材の警告の「くわしく」を開いている */
+  warningOpen: boolean;
   /** 右側に出しているもの */
   view: ViewName;
   /** まだ見ていないメッセージがある */
@@ -77,7 +82,7 @@ export type StudioState = {
   pendingId: string;
   /** AI への説明書（guide.md）。読み終わるまでは "" */
   guide: string;
-  /** 素材ライブラリやオリジナル素材を読み直した回数（中身は asset-store.js にある） */
+  /** 素材ライブラリやオリジナル素材を読み直した回数（中身は asset-store.ts にある） */
   assetsRead: number;
 };
 
@@ -108,6 +113,8 @@ export const useStudio = create<StudioState>()(() => ({
   versions: [],
   playSeq: null,
   error: null,
+  tab: "",
+  warningOpen: false,
   view: "game",
   unread: false,
   request: null,

@@ -41,75 +41,13 @@
 
         <!-- 開発エディタ（プロンプトエディタ） -->
         <div class="panel" id="tab-prompt" role="tabpanel">
-          <!-- 中身は DevEditor.tsx。下に、素材の警告（asset-pending）が並ぶことがある -->
+          <!-- 中身は DevEditor.tsx -->
           <div class="mount" id="dev-editor"></div>
         </div>
 
         <!-- 素材エディタ -->
         <div class="panel" id="tab-library" role="tabpanel">
-          <div class="head">
-            <h2>この作品の素材<span id="work-assets-total"></span></h2>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                この作品で使っている素材と、取り込んだ素材です。カードを押すと、素材の名前をコピーします。<br /><b
-                  >取り込む</b
-                >:
-                AIに「使ってよい素材」として伝わります。どの場面で使うかは、「ついでに頼みたいこと」や、開発エディタの「素材に関する依頼」で、素材の名前を書いて頼みます。<br /><b
-                  >入れ替え</b
-                >:
-                ゲームで使っている素材の絵（音は🔊）を押すと、別の素材に替えられます。一部の場面だけ替えたいときは、新しい素材を取り込んで、「ついでに頼みたいこと」に書きます。<br /><b
-                  >代わり</b
-                >:
-                提出した作品に、オリジナル素材のファイルは入りません。提出した作品で代わりに使う素材・色・絵文字です。「代わり」の絵を押すと選べます。はじめは、音は無音、背景は白、アイコンは黒です。<br /><b
-                  >✕</b
-                >: 取り込みをやめます。ゲームで使っている素材では押せません。<br /><b>青い枠と ↩</b
-                >: 変えたところは、AI のコードに入るまで青くなります。↩
-                を押すと、やめて今のコードに合わせます。変更をまとめてからコピーすると、AI
-                とのやり取りが1回で済みます。
-              </div>
-            </details>
-            <span class="spacer"></span>
-            <button type="button" class="primary" id="open-picker">＋ 素材を取り込む</button>
-          </div>
-          <p class="note" id="work-assets-empty" hidden></p>
-          <div id="work-assets"></div>
-          <!-- まだコードに入っていない変更（取り込み・入れ替え・代わり） -->
-          <!-- 開発エディタでも同じものを出す（showTab で移す） -->
-          <div class="asset-pending" id="asset-pending" hidden>
-            <!-- 閉じているあいだは、1行目とボタンだけ -->
-            <details id="asset-pending-more">
-              <summary>
-                <b>⚠ 素材の変更が、まだゲームに入っていません</b>
-                <span class="toggle" id="asset-pending-toggle"></span>
-              </summary>
-              <div class="more">
-                <div>
-                  <span id="asset-pending-count"></span>
-                  <ul id="asset-pending-list"></ul>
-                </div>
-                <p>
-                  下のボタンで文章をコピーして AI
-                  に送り、返ってきたコードを「貼り付けて実行」してください。全部入ると、この警告は消えます。
-                </p>
-                <label class="field">
-                  ついでに頼みたいこと（なくてもよい）
-                  <textarea
-                    id="asset-extra"
-                    rows="2"
-                    placeholder="例: ゴールしたときの音を「チャリン」にして"
-                  ></textarea>
-                </label>
-              </div>
-            </details>
-            <div class="row">
-              <button type="button" class="primary" id="asset-copy">
-                📋 素材の変更をAIに頼む文章をコピー
-              </button>
-              <button type="button" id="asset-discard">変更をすべてやめる</button>
-              <button type="button" id="asset-open">素材エディタを開く</button>
-            </div>
-          </div>
+          <div class="mount" id="asset-editor"></div>
         </div>
 
         <!-- 保存・提出 -->
@@ -460,124 +398,9 @@
       <div class="choices" id="choice-buttons"></div>
     </dialog>
 
-    <!-- オリジナル素材を追加する -->
-    <dialog id="own-dialog">
-      <form method="dialog" id="own-form">
-        <h2 id="own-dialog-title">素材を追加する</h2>
-        <label class="field">
-          ファイル（まとめて選べます）
-          <input type="file" id="own-files" multiple />
-        </label>
-        <label class="field">
-          フォルダ（なくてもかまいません。新しい名前を書くとフォルダができます）
-          <input id="own-folder" list="own-folders" maxlength="30" autocomplete="off" />
-        </label>
-        <label class="inline" id="own-sheet-row">
-          <input type="checkbox" id="own-sheet" />
-          スプライトシートから1コマだけ使う
-        </label>
-        <div class="row">
-          <button type="submit" class="primary" id="own-dialog-ok">追加する</button>
-          <button type="button" id="own-dialog-cancel">やめる</button>
-        </div>
-      </form>
-    </dialog>
-
-    <!-- 素材を選ぶ（取り込む・入れ替える・代わりを選ぶ で共通） -->
-    <dialog id="picker-dialog">
-      <div class="head">
-        <h2 id="picker-title"></h2>
-        <span class="spacer"></span>
-        <button type="button" id="picker-close">閉じる</button>
-      </div>
-      <div id="picker-body">
-        <!-- 代わりの色と絵文字 -->
-        <div id="stand-in-view">
-          <div class="row" id="stand-in-color-row">
-            <label for="stand-in-code">色</label>
-            <input type="color" id="stand-in-color" aria-label="色を選ぶ" />
-            <input id="stand-in-code" maxlength="7" aria-label="カラーコード" />
-            <button type="button" class="primary" id="stand-in-color-ok">この色にする</button>
-          </div>
-          <div class="row" id="stand-in-emoji-row">
-            <label for="stand-in-emoji">絵文字</label>
-            <input id="stand-in-emoji" maxlength="16" placeholder="例: ⭐" />
-            <button type="button" class="primary" id="stand-in-emoji-ok">この絵文字にする</button>
-          </div>
-        </div>
-
-        <div class="seg" id="lib-mode" role="radiogroup" aria-label="素材の種類">
-          <button type="button" role="radio" data-libmode="library">ライブラリ</button>
-          <button type="button" role="radio" data-libmode="own">オリジナル素材</button>
-        </div>
-        <div class="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル"></div>
-
-        <!-- ライブラリ: 作品で使える素材（CC0） -->
-        <div id="lib-view">
-          <input
-            type="search"
-            id="lib-search"
-            placeholder="名前やタグでさがす"
-            aria-label="素材をさがす"
-          />
-          <div class="lib-groups" id="lib-list"></div>
-          <p class="note" id="lib-empty" hidden></p>
-        </div>
-
-        <!-- オリジナル素材: 全作品で共有。このブラウザの中だけで、提出には入らない -->
-        <div id="own-view" hidden>
-          <div class="row">
-            <button type="button" class="primary" id="own-add">＋ 新しく追加</button>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                自分で用意した音や画像です。追加・削除・名前・フォルダは、その場で保存されます。追加した素材には、<code
-                  >se-mine-k7q2xm</code
-                >
-                のような素材IDが付き、このブラウザのどの作品でも同じIDで使えます。<br />ファイルはこのブラウザの中だけに残り、提出した作品には入りません。画像:
-                png jpg gif webp（2MBまで）、音: mp3 ogg wav m4a（5MBまで）。
-              </div>
-            </details>
-          </div>
-          <p class="note" id="own-empty" hidden></p>
-          <div class="lib-groups" id="own-list"></div>
-          <datalist id="own-folders"></datalist>
-          <p class="meta" id="asset-total"></p>
-          <details class="sites-box">
-            <summary>おすすめのサイト（CC0 の素材）</summary>
-            <ul class="sites" id="lib-sites"></ul>
-          </details>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- スプライトシートを分けて、使うコマを選ぶ -->
-    <dialog id="sheet-dialog">
-      <div class="head">
-        <h2>スプライトシートを分ける</h2>
-        <details class="info">
-          <summary aria-label="説明を見る" title="説明">i</summary>
-          <div class="info-body">
-            1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
-          </div>
-        </details>
-      </div>
-      <p class="meta" id="sheet-name"></p>
-      <div class="sheet-fields">
-        <label>幅 <input type="number" id="sheet-w" min="1" /></label>
-        <label>高さ <input type="number" id="sheet-h" min="1" /></label>
-        <label>外側の余白 <input type="number" id="sheet-margin" min="0" /></label>
-        <label>コマのすき間 <input type="number" id="sheet-spacing" min="0" /></label>
-        <button type="button" id="sheet-auto">自動で合わせる</button>
-      </div>
-      <div class="sheet-canvas-wrap"><canvas id="sheet-canvas"></canvas></div>
-      <p class="meta" id="sheet-info"></p>
-      <div class="row">
-        <button type="button" class="primary" id="sheet-ok">このコマを使う</button>
-        <button type="button" id="sheet-whole">分けずに、画像全体を使う</button>
-        <button type="button" id="sheet-cancel">追加しない</button>
-      </div>
-    </dialog>
+    <!-- 素材を選ぶ画面と、オリジナル素材を追加する画面 -->
+    <div class="mount" id="picker"></div>
+    <div class="mount" id="own-add-dialogs"></div>
 
     <script vite-ignore src="../config.js"></script>
     <script type="module" src="studio.js"></script>

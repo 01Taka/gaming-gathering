@@ -1,8 +1,8 @@
 import { Fragment, useState } from "react";
 
-import { importedAssets } from "./asset-state.js";
-import { standInOf } from "./asset-store.js";
-import { type AssetItem, AssetLine, CopyName } from "./AssetLine.tsx";
+import { importedAssets } from "./asset-state.ts";
+import { type AssetItem, standInOf } from "./asset-store.ts";
+import { AssetLine, CopyName, StandInLine } from "./AssetLine.tsx";
 import { useStudio } from "./state.ts";
 
 /** ID を出さない（素材の名前だけを見せる） */
@@ -27,14 +27,9 @@ function Card({ item, standIn }: { item: AssetItem; standIn?: AssetItem }) {
         <CopyName item={item} />
       </AssetLine>
       {standIn && open && (
-        <AssetLine
-          item={standIn}
-          meta={metaOf(standIn)}
-          className="stand-in"
-          lead={<span className="stand-in-label">代わり:</span>}
-        >
+        <StandInLine item={standIn} meta={metaOf(standIn)}>
           <CopyName item={standIn} />
-        </AssetLine>
+        </StandInLine>
       )}
     </li>
   );
@@ -65,7 +60,7 @@ export function ImportedAssets() {
               {label}（{items.length}）
             </h3>
             <ul className="asset-list">
-              {items.map((item: AssetItem) => (
+              {items.map((item) => (
                 <Card
                   key={item.id}
                   item={item}

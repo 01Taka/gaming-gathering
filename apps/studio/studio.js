@@ -34,7 +34,6 @@ import {
   askPersist,
   deleteProject,
   getSetting,
-  giveOwnIds,
   listProjects,
   readEverything,
   writeRestored,
@@ -78,17 +77,16 @@ import {
   setHandShot,
   stopShooting,
 } from "./cover.js";
-import { absorbAssets } from "./own-assets.js";
-import { readWishes } from "./asset-work.js";
-import { loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
-import { initAssets, renderAssets } from "./asset-editor.js";
+import { absorbAssets } from "./own-assets.ts";
+import { readWishes } from "./asset-work.ts";
+import { loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import {
   assetChecks,
   ownIdsOf,
   playAssets,
   takePastedAssets,
   warnUnknownAssets,
-} from "./asset-state.js";
+} from "./asset-state.ts";
 import {
   $,
   ask,
@@ -119,9 +117,7 @@ import {
   formValues,
   revertTarget,
   selectPurpose,
-  setCopiedForm,
   setFormValues,
-  SYNC_FORM,
   THUMB_FORM,
 } from "./prompt-form.ts";
 import {
@@ -143,6 +139,9 @@ import {
   setIdentity,
   whenIdentityChanges,
 } from "./identity.ts";
+import { AssetEditor } from "./AssetEditor.tsx";
+import { Picker } from "./Picker.tsx";
+import { OwnAdd } from "./OwnAdd.tsx";
 import { DevEditor } from "./DevEditor.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { Messages } from "./Messages.tsx";
@@ -185,24 +184,13 @@ function showTab(name) {
   for (const panel of document.querySelectorAll(".panel")) {
     panel.hidden = panel.id !== `tab-${name}`;
   }
-  // 素材の警告は、開発エディタと素材エディタの両方に出す
-  if (name === "prompt" || name === "library") {
-    $(`tab-${name}`).append($("asset-pending"));
-    // 全部やめるのは、変更を目で見られる素材エディタだけにする
-    $("asset-discard").hidden = name === "prompt";
-    $("asset-open").hidden = name === "library";
-  }
+  setStudio({ tab: name });
   if (name === "submit") {
     renderChecks();
     refreshBackupInfo();
   }
-  if (name === "library") {
-    renderAssets();
-    // ほかのタブで足した素材も出す
-    refreshOwnAssets()
-      .then(renderAssets)
-      .catch(() => {});
-  }
+  // ほかのタブで足した素材も出す
+  if (name === "library") refreshOwnAssets().catch(() => {});
 }
 
 /** 右側の表示（ゲーム｜コード｜メッセージ｜サムネイル）を切り替える */
@@ -586,7 +574,6 @@ async function openProject(p) {
   runState.titleChanged = false;
   thumbUndo = null;
   syncGameIdField();
-  renderAssets();
   reloadVersions();
   if (p.key) remember("lastProject", p.key);
   renderSubmitResult();
@@ -812,7 +799,6 @@ function runGame() {
   hideRequest();
   if (!old) {
     rememberVersion();
-    renderAssets();
     warnUnknownAssets(code);
   }
   runState.code = code;
@@ -1424,7 +1410,6 @@ async function restoreAll(files) {
   if (reopen) await openProject(reopen);
   else if (!draft.key && projects[0]) await openProject(projects[0]);
   reloadVersions();
-  renderAssets();
   refreshBackupInfo();
   showTab("projects");
   const { added, updated, kept, both, own } = plan.counts;
@@ -1926,16 +1911,6 @@ async function importZip(file) {
 const mount = (id, part, props) => createRoot($(id)).render(createElement(part, props));
 
 async function init() {
-  initAssets({
-    work: () => draft,
-    works: () => projects,
-    change: editDraft,
-    extra: {
-      get: () => formValues(SYNC_FORM).wish ?? "",
-      set: (wish) => setFormValues(SYNC_FORM, { wish }),
-      copied: (wish) => setCopiedForm({ id: SYNC_FORM, key: draft.key, values: { wish } }),
-    },
-  });
   whenIdentityChanges(offerMove);
   mount("dev-editor", DevEditor, {
     takeSnapshot: () => {
@@ -1960,11 +1935,14 @@ async function init() {
     },
     remove: removeProject,
   });
+  mount("asset-editor", AssetEditor);
+  mount("picker", Picker);
+  mount("own-add-dialogs", OwnAdd);
   mount("messages", Messages);
   mount("badge", StudentBadge);
   mount("student", StudentDialog);
   mount("need-id", NeedStudentId);
-  loadLibrary().then(renderAssets);
+  loadLibrary();
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
   }
@@ -1979,7 +1957,6 @@ async function init() {
   showView("game");
 
   try {
-    await giveOwnIds();
     await refreshOwnAssets();
   } catch (err) {
     console.error(err);
@@ -2158,7 +2135,6 @@ async function init() {
   $("download-zip").addEventListener("click", downloadSubmission);
   $("open-form").addEventListener("click", openForm);
   $("backup-all").addEventListener("click", backupAll);
-  $("asset-open").addEventListener("click", () => showTab("library"));
   $("remind-backup").addEventListener("click", backupAll);
   $("remind-later").addEventListener("click", async () => {
     await setSetting("backupLater", Date.now()).catch(() => {});

@@ -61,7 +61,12 @@ const odd = readBackup(
         data(
           [work("p1", "a"), { key: 5, code: "b" }],
           [ver("p1", 1), { gameId: "p1", code: "x", savedAt: "だめ" }],
-          [sound("o1", "AAAA"), sound("../x", "AAAA"), sound("o2", "AAAA", { genre: "bg" })],
+          [
+            sound("se-mine-o1", "AAAA"),
+            sound("../x", "AAAA"),
+            sound("o1", "AAAA"),
+            sound("bg-mine-o2", "AAAA", { genre: "bg" }),
+          ],
         ),
       ),
     ),
@@ -113,7 +118,7 @@ assert.deepEqual(
 const both = data([...mine.projects, ...r.projects], [...mine.history, ...r.history]);
 assert.deepEqual(plan(both, theirs), { ...data(), counts: { ...nothing, kept: 1 } });
 
-// 前の形の ID の素材は、コードに書ける ID になる
+// コードに書けない ID や、ジャンルとファイルが合わない素材は読まない
 assert.deepEqual(
   odd.own.map((a) => a.id),
   ["se-mine-o1"],

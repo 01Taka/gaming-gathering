@@ -1,5 +1,4 @@
 // 制作ページを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
-//   ・前の形の ID のオリジナル素材に、コードに書ける ID が付く
 //   ・終わらないくり返しを止めて、行番号を出す
 //   ・使う操作（controls）にない操作が効かず、3回押すと控えめに知らせる
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
@@ -48,7 +47,7 @@ const [first, second, third] = catalog.assets.filter((a) => a.genre === "se");
 const audio = (a) => readFileSync(join(root, "library", a.file));
 const game = (title, id, body) =>
   `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, timeLimit: 30, setup(g) { ${body} } });`;
-const oldAsset = (id, label, body) => ({
+const ownAsset = (id, label, body) => ({
   id,
   label,
   ext: "ogg",
@@ -65,7 +64,6 @@ const seed = {
       updatedAt: 2,
       gameId: "k7q2xm4p",
       code: game("作品いち", "k7q2xm4p", `g.sound.play("coin"); this.s = "${first.id}";`),
-      own: { [first.id]: "oaaa" },
     },
     {
       key: "p2",
@@ -74,7 +72,7 @@ const seed = {
       code: game("作品に", "m3q2xm4p", ""),
     },
   ],
-  own: [oldAsset("oaaa", "前の音", "AAAA"), oldAsset("obbb", "前の枠", "BBBB")],
+  own: [ownAsset("se-mine-oaaa", "前の音", "AAAA"), ownAsset("se-mine-obbb", "前の枠", "BBBB")],
   settings: {
     "setting:memberId": "2026-maple-otter",
     "setting:studentId": "A26123",
@@ -148,7 +146,7 @@ const shot = (name, target = page) => {
 };
 
 try {
-  // 前の形のデータを入れてから開く
+  // 作品と素材を入れてから開く
   await page.goto(`${base}/config.js`);
   await page.evaluate(async ({ projects, own, settings }) => {
     await new Promise((ok, ng) => {
@@ -208,12 +206,6 @@ try {
     await page.click(`[data-purpose="${id}"]`);
   };
 
-  // 前の形の ID は、コードに書ける ID になる
-  await until(async () => (await idOf("前の音")) === "se-mine-oaaa", "ID を付け直す");
-  assert.equal(await idOf("前の枠"), "se-mine-obbb");
-  assert.equal((await stored()).own.length, 2);
-  console.log("前の形の ID: OK");
-
   // トップ画面には、コードで使っている素材と取り込んだ素材だけが並ぶ。内蔵の音は入れ替えだけできる
   const bar = page.locator("#asset-pending");
   const staged = (id) => mine(id).evaluate((el) => el.classList.contains("staged"));
@@ -229,6 +221,7 @@ try {
     await page.locator(`#lib-list li[data-id="${id}"]`).getByRole("button").last().click();
     await page.locator("#picker-dialog").waitFor({ state: "hidden" });
   };
+  await page.locator("#play-status").getByText("を実行中").waitFor(); // 開き終わると、タブが選び直される
   await openLibrary();
   await mine(first.id).waitFor();
   assert.equal(await page.locator("#work-assets li").count(), 2);
@@ -371,7 +364,7 @@ try {
   // コードが理想に合ったので、警告は消えて、変更は忘れる。送ったお願いも空になる
   await openLibrary();
   assert.ok((await bar.isHidden()) && !(await staged(jump)));
-  assert.equal(await page.inputValue("#asset-extra"), "");
+  await until(async () => (await work("p1")).prompts.sync.wish === "", "送ったお願いを消す");
   await until(async () => !Object.keys((await work("p1")).wishes.imports).length, "変更を忘れる");
   // 「素材に関する依頼」が送れるようになり、取り込んだ素材の名前と ID、今の状態が入る
   await openPurpose("assets");

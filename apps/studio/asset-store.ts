@@ -1,16 +1,20 @@
 // 素材そのもの: 素材ライブラリ（library/）と、このブラウザのオリジナル素材（全作品で共有）
 import {
   ASSET_TYPES,
+  type AssetKind,
   BUILTIN_SE,
+  type Catalog,
   compactAssetLines,
   defaultStandIn,
   extOf,
+  type Genre,
   genreOfId,
   GENRES,
+  type LibraryAsset,
   OWN_ID_RE,
   standInKind,
 } from "../../packages/shared/src/index.ts";
-import { listOwnAssets } from "./db.ts";
+import { listOwnAssets, type OwnAsset } from "./db.ts";
 import { setStudio } from "./state.ts";
 import { bytesToDataUrl, fresh } from "./ui.js";
 
@@ -19,8 +23,17 @@ const tellRead = () => setStudio(({ assetsRead }) => ({ assetsRead: assetsRead +
 
 // ---------------- ライブラリ ----------------
 
+type Library = {
+  assets: LibraryAsset[];
+  byId: Map<string, LibraryAsset>;
+  groups: NonNullable<Catalog["groups"]>;
+  sites: Partial<Record<Genre, { name: string; url: string }[]>>;
+  loaded: boolean;
+  failed: boolean;
+};
+
 /** library/ の素材の一覧（catalog.json）と、おすすめのサイト */
-export const lib = {
+export const lib: Library = {
   assets: [],
   byId: new Map(),
   groups: {},
@@ -54,15 +67,16 @@ async function readLibrary() {
   tellRead();
 }
 
-export function libUrl(a) {
+export function libUrl(a: LibraryAsset): string {
   return `../library/${a.file}`;
 }
 
 /** ライブラリの素材の data URL（ゲーム画面に渡すため。一度読んだら覚えておく） */
-const libDataUrls = new Map();
+const libDataUrls = new Map<string, string>();
 
-export async function libDataUrl(id) {
-  if (libDataUrls.has(id)) return libDataUrls.get(id);
+export async function libDataUrl(id: string): Promise<string | null> {
+  const known = libDataUrls.get(id);
+  if (known) return known;
   const a = lib.byId.get(id);
   if (!a) return null;
   try {
@@ -81,10 +95,10 @@ export async function libDataUrl(id) {
 
 const OTHER_GROUP = "その他";
 
-export const groupOf = (a) => a.group || OTHER_GROUP;
+export const groupOf = (a: { group?: string }) => a.group || OTHER_GROUP;
 
 /** ジャンルの中の小ジャンル（catalog.json の groups の順。書いていないものは「その他」） */
-export function groupsOf(genre, assets) {
+export function groupsOf(genre: Genre, assets: { group?: string }[]): string[] {
   const order = [...(lib.groups[genre] ?? [])];
   for (const a of assets) {
     const g = groupOf(a);
@@ -96,14 +110,20 @@ export function groupsOf(genre, assets) {
 // ---------------- オリジナル素材 ----------------
 
 /** オリジナル素材（全作品で共有）。コードには ID を直接書く */
-export let ownAssets = [];
+export let ownAssets: OwnAsset[] = [];
 
 export async function refreshOwnAssets() {
   ownAssets = await listOwnAssets();
   tellRead();
 }
 
-export function ownById(id) {
+/** 名前やフォルダを変えた素材に取りかえる（保存はしない） */
+export function replaceOwnAsset(asset: OwnAsset) {
+  ownAssets = ownAssets.map((a) => (a.id === asset.id ? asset : a));
+  tellRead();
+}
+
+export function ownById(id: string): OwnAsset | undefined {
   return ownAssets.find((a) => a.id === id);
 }
 
@@ -112,12 +132,19 @@ export function ownById(id) {
 /** 「無音」という音の ID（画面の中だけで使う。コードには null と書く） */
 export const SILENT_ID = "silent";
 
-/**
- * ライブラリ・内蔵の音・オリジナル素材を、同じ形で扱う。meta は名前の下に出す小さな文字
- * @returns {{ id: string, genre: string, kind: string, name: string, meta: string, src: string,
- *   source: "library" | "builtin" | "own" | "missing" | "silent" | "color" | "emoji" }}
- */
-export function describeAsset(id) {
+/** 画面に出す素材1つ。ライブラリ・内蔵の音・オリジナル素材を、同じ形で扱う */
+export type AssetItem = {
+  id: string;
+  genre: Genre;
+  kind: AssetKind;
+  name: string;
+  /** 名前の下に出す小さな文字 */
+  meta: string;
+  src: string;
+  source: "library" | "builtin" | "own" | "missing" | "silent" | "color" | "emoji";
+};
+
+export function describeAsset(id: string): AssetItem {
   const genre = genreOfId(id);
   const item = { id, genre, kind: GENRES[genre]?.kind ?? "image", name: id, meta: id, src: "" };
   if (id === SILENT_ID)
@@ -132,36 +159,52 @@ export function describeAsset(id) {
 }
 
 /** 画面での名前（例「コイン」（内蔵の音）） */
-export function assetName(id) {
+export function assetName(id: string): string {
   const { name, source } = describeAsset(id);
   if (source === "missing") return id;
   return `「${name}」${source === "builtin" ? "（内蔵の音）" : ""}`;
 }
 
 /** AI に送る文章での名前 */
-export function promptName(id) {
+export function promptName(id: string): string {
   return `${OWN_ID_RE.test(id) ? "自分の素材" : ""}${assetName(id)}`;
 }
 
-/**
- * オリジナル素材の代わりが、提出した作品でどう見えるか・聞こえるか
- * @returns {{ ok: boolean, kind: string, text: string, item: ReturnType<typeof describeAsset> }}
- *   ok: 使える値か（使えなければ、初期値のときと同じになる） / text: 文章の中での呼び方 / item: 行に出す形
- */
-export function standInOf(id, value) {
+/** 代わりの見え方・聞こえ方 */
+export type StandInLook = {
+  /** 使える値か（使えなければ、初期値のときと同じになる） */
+  ok: boolean;
+  kind: "library" | "builtin" | "color" | "emoji" | "silent";
+  /** 文章の中での呼び方 */
+  text: string;
+  /** 行に出す形 */
+  item: AssetItem;
+};
+
+/** オリジナル素材の代わりが、提出した作品でどう見えるか・聞こえるか */
+export function standInOf(id: string, value: string | null): StandInLook {
   const genre = genreOfId(id);
   // ライブラリを読めていないときは、使えないと決めつけない
-  const find = (to) => lib.byId.get(to) ?? (lib.loaded && !lib.failed ? undefined : { genre });
+  const find = (to: string) =>
+    lib.byId.get(to) ?? (lib.loaded && !lib.failed ? undefined : { genre });
   const kind = standInKind(genre, value, find);
   if (kind === "library" || kind === "builtin")
-    return { ok: true, kind, text: assetName(value), item: describeAsset(value) };
+    return { ok: true, kind, text: assetName(value!), item: describeAsset(value!) };
   if (GENRES[genre].kind === "sound") {
     const item = describeAsset(SILENT_ID);
     if (value) item.meta = `「${value}」は使えません`;
     return { ok: !value, kind: "silent", text: item.name, item };
   }
-  const look = kind ? value : defaultStandIn(id);
-  const item = { id: look, genre, kind: "image", name: look, meta: "", src: "", source: "color" };
+  const look = (kind ? value : defaultStandIn(id)) ?? "";
+  const item: AssetItem = {
+    id: look,
+    genre,
+    kind: "image",
+    name: look,
+    meta: "",
+    src: "",
+    source: "color",
+  };
   if (!kind && value) item.meta = `「${value}」は使えません`;
   if (kind === "emoji") Object.assign(item, { name: "絵文字", source: "emoji" });
   return { ok: Boolean(kind), kind: kind || "color", text: look, item };
@@ -170,7 +213,7 @@ export function standInOf(id, value) {
 // ---------------- AI に送る一覧 ----------------
 
 /** ジャンルごとの、コードでの使い方（AI に送る文章の見出し） */
-const GENRE_USAGE = {
+const GENRE_USAGE: Record<Genre, string> = {
   icon: 'g.add.image({ x, y, name: "素材ID" }) で使う',
   bg: 'g.add.image({ x: 640, y: 360, name: "素材ID", w: 1280, h: 720, layer: 0 }) で使う',
   se: 'g.sound.play("素材ID") で使う',
@@ -178,9 +221,12 @@ const GENRE_USAGE = {
 };
 
 /** ジャンル → 小ジャンル → 素材の順に、AI に送る行を作る */
-function assetListLines(assets, { grouped = false } = {}) {
-  const lines = [];
-  for (const genre of Object.keys(GENRES)) {
+function assetListLines(
+  assets: { id: string; name: string; genre: Genre; group?: string }[],
+  { grouped = false } = {},
+): string[] {
+  const lines: string[] = [];
+  for (const genre of Object.keys(GENRES) as Genre[]) {
     const list = assets.filter((a) => a.genre === genre);
     if (!list.length) continue;
     lines.push("", `### ${GENRES[genre].label}（${GENRE_USAGE[genre]}）`);
@@ -197,7 +243,7 @@ function assetListLines(assets, { grouped = false } = {}) {
 }
 
 /** この作品に取り込んだ素材の一覧。なければ "" */
-export function importedText(ids) {
+export function importedText(ids: string[]): string {
   const items = ids
     .map(describeAsset)
     .filter((a) => a.source !== "missing")
@@ -213,7 +259,7 @@ export function importedText(ids) {
 }
 
 /** ライブラリの全素材の一覧（「素材に関する依頼」で送る）。読み込めていなければ "" */
-export function catalogText() {
+export function catalogText(): string {
   if (!lib.assets.length) return "";
   return [
     "## 素材一覧（素材ライブラリ）",
@@ -226,7 +272,7 @@ export function catalogText() {
 }
 
 /** catalog.json の並び（パックの中のファイル名の順）のまま、ジャンルの順に並べる */
-function sortCatalog(assets) {
+function sortCatalog(assets: LibraryAsset[]): LibraryAsset[] {
   const order = Object.keys(GENRES);
   return [...assets].sort((a, b) => order.indexOf(a.genre) - order.indexOf(b.genre));
 }
