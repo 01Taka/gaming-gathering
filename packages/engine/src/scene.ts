@@ -1,10 +1,11 @@
 import Phaser from "phaser";
 
+import { type ControlInput, controlInputs } from "../../shared/src/controls.ts";
 import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
 import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
-import { type ControlKind, KEY_LABELS, kindOfButton, kindsOf } from "./controls";
+import { inputOfButton } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
@@ -96,12 +97,15 @@ export class GGScene extends Phaser.Scene {
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
   private pilotMouse = false;
-  /** 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない */
-  private gamePointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
-  private allowed: ReadonlySet<ControlKind> = new Set();
+  /**
+   * 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない。
+   * スマホでは指を離している間の位置が分からないので、マウスでも、押していない間は位置を変えない
+   */
+  private gamePointer = this.buildPointer();
+  private allowed: ReadonlySet<ControlInput> = new Set();
   /** 作品のコードが見た操作 */
-  private usedKinds = new Set<ControlKind>();
-  private blockedPresses = new Map<ControlKind, number>();
+  private usedInputs = new Set<ControlInput>();
+  private blockedPresses = new Map<ControlInput, number>();
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
@@ -117,8 +121,9 @@ export class GGScene extends Phaser.Scene {
   create() {
     this.def = runtime.definition!;
     this.timeLimit = clampTimeLimit(this.def.timeLimit);
-    this.allowed = kindsOf(this.def.controls);
-    this.usedKinds.clear();
+    this.allowed = controlInputs(this.def.controls);
+    this.usedInputs.clear();
+    Object.assign(this.gamePointer, { x: WIDTH / 2, y: HEIGHT / 2 });
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
@@ -210,34 +215,58 @@ export class GGScene extends Phaser.Scene {
       this.pilotMouse = pilot.mouse;
       Object.assign(this.pointer, { x: pilot.x, y: pilot.y, isDown: pilot.mouse, pressed });
     }
-    Object.assign(
-      this.gamePointer,
-      this.allowed.has("mouse")
-        ? this.pointer
-        : { x: WIDTH / 2, y: HEIGHT / 2, isDown: false, pressed: false },
-    );
+    if (this.mouseAllowed() && (this.pointer.isDown || this.pointer.pressed)) {
+      this.gamePointer.x = this.pointer.x;
+      this.gamePointer.y = this.pointer.y;
+    }
     if (runtime.mode === "studio" && this.phase === "play") this.countBlocked();
   }
 
-  /** controls にない操作を何度も押していたら、制作ページに知らせる。種類ごとに1回だけ */
+  private mouseAllowed() {
+    return this.allowed.has("click") || this.allowed.has("drag");
+  }
+
+  private buildPointer(): PointerState {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const scene = this;
+    return {
+      x: WIDTH / 2,
+      y: HEIGHT / 2,
+      get isDown() {
+        scene.usedInputs.add("drag");
+        return scene.allowed.has("drag") && scene.pointer.isDown;
+      },
+      // ドラッグの始まり（つかむ瞬間）にも使うので、drag だけの作品でも効く
+      get pressed() {
+        return scene.mouseAllowed() && scene.pointer.pressed;
+      },
+    };
+  }
+
+  /** controls にない操作を何度も押していたら、制作ページに知らせる。操作ごとに1回だけ */
   private countBlocked() {
-    const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(kindOfButton));
-    if (this.pointer.pressed) pressed.add("mouse");
-    for (const kind of pressed) {
-      if (this.allowed.has(kind)) continue;
-      const count = (this.blockedPresses.get(kind) ?? 0) + 1;
-      this.blockedPresses.set(kind, count);
+    const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(inputOfButton));
+    if (this.pointer.pressed) {
+      // クリックだけの作品で長押ししても困らないので、ドラッグは、コードが使おうとしているときだけ数える
+      if (this.usedInputs.has("drag")) pressed.add("drag");
+      else if (!this.mouseAllowed()) pressed.add("click");
+    }
+    for (const input of pressed) {
+      if (this.allowed.has(input)) continue;
+      const count = (this.blockedPresses.get(input) ?? 0) + 1;
+      this.blockedPresses.set(input, count);
       if (count !== BLOCKED_PRESSES) continue;
-      runtime.post({ source: "gg", type: "blocked-input", kind, used: this.usedKinds.has(kind) });
+      const used = this.usedInputs.has(input);
+      runtime.post({ source: "gg", type: "blocked-input", input, used });
     }
   }
 
   /** 作品のコードがボタンを見たとき。controls にない操作なら、いつも押されていないことにする */
   private button(name: string, state: Record<ButtonName, boolean>) {
     const button = buttonName(name);
-    const kind = kindOfButton(button);
-    this.usedKinds.add(kind);
-    return this.allowed.has(kind) && state[button];
+    const input = inputOfButton(button);
+    this.usedInputs.add(input);
+    return this.allowed.has(input) && state[button];
   }
 
   // ---------- 画面の流れ ----------
@@ -286,25 +315,14 @@ export class GGScene extends Phaser.Scene {
     });
   }
 
-  /** 使う操作を、キーの絵で横に並べる */
-  private uiKeys(y: number) {
-    const height = 50;
-    const gap = 12;
-    const labels = [...this.allowed].flatMap((kind) => KEY_LABELS[kind]);
-    const texts = labels.map((label) =>
-      this.uiText(0, y, label, 26, "#0d1b2a").setStroke("#0d1b2a", 0),
-    );
-    const widths = texts.map((t) => Math.max(height, t.width + 32));
-    let x = (WIDTH - widths.reduce((sum, w) => sum + w + gap, -gap)) / 2;
-    const caps = this.add.graphics().setDepth(UI_DEPTH);
-    texts.forEach((t, i) => {
-      const w = widths[i];
-      caps.fillStyle(0x90a4ae).fillRoundedRect(x, y - height / 2 + 6, w, height, 10);
-      caps.fillStyle(0xffffff).fillRoundedRect(x, y - height / 2, w, height, 10);
-      t.setX(x + w / 2);
-      x += w + gap;
-    });
-    this.ui.push(caps);
+  /** 使う操作のアイコンと説明（index.ts の loadControls が作った絵） */
+  private uiControls(y: number) {
+    if (!runtime.controls) return;
+    const { image, width, height } = runtime.controls;
+    const key = "__gg-controls";
+    if (!this.textures.exists(key)) this.textures.addImage(key, image);
+    const row = this.add.image(WIDTH / 2, y, key).setDepth(UI_DEPTH + 1);
+    this.ui.push(row.setDisplaySize(width, height));
   }
 
   private uiDim(alpha = 0.7) {
@@ -355,10 +373,10 @@ export class GGScene extends Phaser.Scene {
     }
     this.uiHeading(WIDTH / 2, 205, runtime.meta.title, 72);
     this.uiText(WIDTH / 2, 290, `作: ${runtime.meta.author}`, 30, "#b0bec5");
-    if (runtime.meta.howToPlay) {
-      this.uiText(WIDTH / 2, 400, runtime.meta.howToPlay, 34, "#e0f7fa");
+    if (runtime.meta.description) {
+      this.uiText(WIDTH / 2, 385, runtime.meta.description, 34, "#e0f7fa");
     }
-    this.uiKeys(520);
+    this.uiControls(505);
     this.uiText(WIDTH / 2, 592, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
     this.uiText(WIDTH / 2, 650, "スペース / クリック でスタート", 30, "#ffd54f");
   }
@@ -845,7 +863,7 @@ export class GGScene extends Phaser.Scene {
           return scene.button(name, scene.pressedNow);
         },
         get pointer() {
-          scene.usedKinds.add("mouse");
+          if (!scene.mouseAllowed()) scene.usedInputs.add("click");
           return pointer;
         },
       },

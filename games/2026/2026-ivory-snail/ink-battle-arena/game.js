@@ -11,10 +11,10 @@ GG.defineGame({
     ver: 2,
     author: "2026-ivory-snail",
     title: "インクバトル！",
-    howToPlay: "矢印キーで移動！スペースでインクを撃って、自分の色で床を塗りつぶそう！",
+    description: "インクを撃って、自分の色で床を塗りつぶそう！",
   },
   id: "ink-battle-arena",
-  controls: "move-space",
+  controls: { move: "動く", space: "インクを撃つ" },
   timeLimit: 30,
   background: "#eeeeee",
 

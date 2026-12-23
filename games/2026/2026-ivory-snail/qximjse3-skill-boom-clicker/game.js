@@ -20,10 +20,10 @@ GG.defineGame({
     author: "2026-ivory-snail",
     title: "スキル爆増クリッカー",
     slug: "skill-boom-clicker",
-    howToPlay: "💎をクリックして数字をふやそう！出てくるスキルもクリックで選べ",
+    description: "💎を押して数字をふやそう！出てくるスキルを選んで、もっと速く",
   },
 
-  controls: "mouse",
+  controls: { click: "💎やカードを押す" },
   timeLimit: 60,
   background: "#1d1b3a",
 

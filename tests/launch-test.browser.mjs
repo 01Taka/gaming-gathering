@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(join(tmpdir(), "gg-launch-test-"));
 const game = (body) =>
-  `GG.defineGame({ api: 1, meta: { title: "x", author: "sample" }, timeLimit: 60, ${body} });`;
+  `GG.defineGame({ api: 1, meta: { title: "x", author: "sample" }, controls: { space: "x" }, timeLimit: 60, ${body} });`;
 
 const cases = [
   ["ふつうの作品", game("setup() {}, update() {}"), "ok", 0],

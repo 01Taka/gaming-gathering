@@ -278,7 +278,7 @@ export async function submitWork() {
         ? "前に提出したものを、今のコードで上書きします。"
         : "はじめての提出です。作者としてこのメンバーIDが公開されるので、学籍番号が合っているか確かめてください。",
       "作品は MIT ライセンスで公開されます（だれでも遊んだり、直したりできます）。",
-      ...(meta.howToPlay.trim() ? [] : ["", NO_HOW_TEXT]),
+      ...(meta.description.trim() ? [] : ["", NO_HOW_TEXT]),
     ].join("\n"),
     [
       { label: "🚀 提出する", value: "go", look: "primary" },

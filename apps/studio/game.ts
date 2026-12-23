@@ -2,9 +2,9 @@
 import { parse } from "acorn";
 
 import {
-  CONTROL_KINDS,
-  type ControlKind,
-  CONTROLS,
+  CONTROL_NAMES,
+  type ControlInput,
+  controlKinds,
   guardLoops,
   loopMessage,
   parseRequest,
@@ -224,18 +224,18 @@ function takeSnapshotAnswer(data?: Snapshot) {
 }
 
 /** この作品では効かない操作（エンジンが、3回押されたときに知らせる） */
-function noteBlockedInput({ kind, used }: { kind: ControlKind; used?: boolean }) {
+function noteBlockedInput({ input, used }: { input: ControlInput; used?: boolean }) {
   // いちばん新しいものを出す。作品のコードが使おうとしている操作を優先する
-  if (!Object.hasOwn(CONTROL_KINDS, kind) || (getStudio().blockedInput?.used && !used)) return;
-  setStudio({ blockedInput: { kind, used: Boolean(used) } });
+  if (!Object.hasOwn(CONTROL_NAMES, input) || (getStudio().blockedInput?.used && !used)) return;
+  setStudio({ blockedInput: { input, used: Boolean(used) } });
 }
 
 /** マウスとキーの両方を使う作品は文化祭で選ばれにくいので、作品ごとに最初の1回だけ知らせる */
 function tellBothInputs(code: string) {
   const { controls } = readMeta(code);
-  // controls のない前の作品と、前の版を試しに遊んでいるときは知らせない
-  if (getStudio().draft.toldBoth || playingVersion() || !Object.hasOwn(CONTROLS, controls)) return;
-  const kinds = CONTROLS[controls];
+  // 前の版を試しに遊んでいるときは知らせない
+  if (getStudio().draft.toldBoth || playingVersion()) return;
+  const kinds = controlKinds(controls);
   if (!kinds.includes("mouse") || kinds.length < 2) return;
   setStudio({ tellBoth: true });
   editDraft({ toldBoth: true });

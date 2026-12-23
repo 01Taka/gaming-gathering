@@ -568,11 +568,11 @@ export const THUMB_MARK = "## 今の #GG-SETUP";
  * wish は直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
  */
 export function buildThumbPrompt(code: string, wish = ""): string {
-  const { title, howToPlay, controls } = readMeta(code);
-  const how = howToPlay.replace(/\s*\n\s*/g, " ");
+  const { title, description, controls } = readMeta(code);
+  const how = description.replace(/\s*\n\s*/g, " ");
   return (
     [
-      "下のゲームのタイトル画面に出す、名前（title）と説明（howToPlay）だけを直してください。ゲームのコードは変えないので、game.js は出さないでください。",
+      "下のゲームのタイトル画面に出す、名前（title）と説明（description）だけを直してください。ゲームのコードは変えないので、game.js は出さないでください。",
       "",
       "この会話の前のほうに、ほかの game.js や #GG-SETUP があっても使わないでください。この文章に書いてあるコードと値だけをもとにしてください。",
       "",
@@ -585,10 +585,10 @@ export function buildThumbPrompt(code: string, wish = ""): string {
       "```text",
       "#GG-SETUP",
       `title: ${title}`,
-      `howToPlay: ${how}`,
+      `description: ${how}`,
       "```",
       "",
-      `このゲームで使う操作: ${controlsText(controls)}`,
+      `操作は、説明の下に別に出ます（${controlsText(controls)}）。`,
       "",
       "## 直してほしいこと",
       "",
@@ -604,12 +604,12 @@ export function buildThumbPrompt(code: string, wish = ""): string {
       "```text",
       "#GG-SETUP",
       "title: 名前",
-      "howToPlay: 説明",
+      "description: 説明",
       "```",
       "",
       "- 2行とも必ず書く。直さない項目は、今の値を1文字も変えずに書き写す（今の値が空なら、新しく書く）。",
       "- どちらも1行で書き、途中で改行しない。",
-      "- 説明は、上のコードの実際の動きに合わせて、何をどう操作して、何をめざすのかが分かる1文にする（60文字まで）。「このゲームで使う操作」だけを書き、「スペース」「シフト」のようにキーの名前で書く（「Aボタン」とは書かない）。",
+      "- 説明は、上のコードの実際の動きに合わせて、どんなゲームで、何をめざし、何に気をつけるのかが分かる文にする（60文字まで）。操作の方法やキーの名前は書かない。",
     ].join("\n") + "\n"
   );
 }

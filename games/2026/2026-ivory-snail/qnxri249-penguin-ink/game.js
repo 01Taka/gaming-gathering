@@ -16,12 +16,12 @@ GG.defineGame({
     author: "2026-ivory-snail",
     title: "ペンギン・インクバトル",
     slug: "penguin-ink",
-    howToPlay: "矢印かWASDで動き、スペース長押しでインクを撃って、カニより広く床を青くぬろう！",
+    description: "カニより広く、床を青くぬろう！",
   },
   imports: [],
   standIns: {},
 
-  controls: "move-space",
+  controls: { move: "動く", space: "長押しでインク" },
   timeLimit: 40,
   background: "#2b3245",
 

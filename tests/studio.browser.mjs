@@ -47,7 +47,7 @@ const catalog = JSON.parse(readFileSync(join(root, "library", "catalog.json"), "
 const [first, second, third] = catalog.assets.filter((a) => a.genre === "se");
 const audio = (a) => readFileSync(join(root, "library", a.file));
 const game = (title, id, body) =>
-  `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, timeLimit: 30, setup(g) { ${body} } });`;
+  `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, controls: { space: "x" }, timeLimit: 30, setup(g) { ${body} } });`;
 const ownAsset = (id, label, body) => ({
   id,
   label,
@@ -347,7 +347,7 @@ try {
 
   // AI のコード: ID を直接書き、代わりの素材も書いてある
   const aiGame = (n, head) =>
-    `GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n${head}  timeLimit: 30,\n  setup(g) {\n    this.n = ${n};\n    g.sound.play("${jump}");\n    g.sound.play("coin");\n  },\n});`;
+    `GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n${head}  controls: { space: "x" },\n  timeLimit: 30,\n  setup(g) {\n    this.n = ${n};\n    g.sound.play("${jump}");\n    g.sound.play("coin");\n  },\n});`;
   const heads = (to) => `  imports: ["${first.id}"],\n  standIns: { "${jump}": "${to}" },\n`;
   await pasteCode(aiGame(1, heads(second.id)));
   await codeIs("this.n = 1");
@@ -715,7 +715,7 @@ try {
       frame.src = "/studio/play.html";
       addEventListener("message", (e) => {
         if (e.data?.type !== "hello") return;
-        const code = `GG.defineGame({ api: 1, meta: { title: "t", author: "a" }, controls: "mouse", timeLimit: 60,
+        const code = `GG.defineGame({ api: 1, meta: { title: "t", author: "a" }, controls: { click: "x" }, timeLimit: 60,
           standIns: { "icon-mine-a": "icon-x", "icon-mine-c": "icon-none", "se-mine-a": "se-x", "bgm-mine-a": "bgm-x",
             "bg-mine-b": "#7b3fe4", "icon-mine-e": "👾" },
           setup(g) {
@@ -894,7 +894,7 @@ try {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");
     await pasteCode(
-      `GG.defineGame({ api: 1, meta: { title: "くり返し", author: "a" }, timeLimit: 30,\n${body}\n});`,
+      `GG.defineGame({ api: 1, meta: { title: "くり返し", author: "a" }, timeLimit: 30,\n${body.startsWith("controls:") ? "" : 'controls: { space: "x" },'}\n${body}\n});`,
     );
     await page.locator("#play-status").getByText("を実行中").waitFor();
     // タイトルから始める。遅い環境では、「実行中」になってもタイトルがまだ出ていないことがあるので、出てから押す
@@ -952,9 +952,9 @@ try {
       await page.waitForTimeout(200);
     }
   };
-  await play(`controls: "move", update(g) { ${seen} }`);
+  await play(`controls: { move: "動く" }, update(g) { ${seen} }`);
   await frameOf().waitForFunction(() => window.testSeen);
-  assert.equal(await page.innerText("#keys"), "操作: 移動（矢印・WASD）");
+  assert.equal(await page.innerText("#keys"), "矢印・WASD: 動く");
   await press("ArrowUp", 4);
   await press("Space", 2);
   await page.locator("#stage iframe").click();
@@ -979,23 +979,55 @@ try {
   await page.locator("#input-dialog").waitFor({ state: "hidden" });
   const asked = await page.evaluate(() => navigator.clipboard.readText());
   await context.clearPermissions(); // このあとは、また貼り付け欄から貼る
-  assert.match(asked, /controls が "move" なので/);
-  assert.match(asked, /controls を "move-space" に変えて/);
+  assert.match(asked, /controls に書いていないので/);
+  assert.match(asked, /controls に space: "説明" を足して/);
 
   // コードが使っていない操作なら、問題ではないと伝える
-  await play('controls: "mouse", update(g) { window.testDone = g.input.pointer.x; }');
+  await play('controls: { click: "押す" }, update(g) { window.testDone = g.input.pointer.x; }');
   await frameOf().waitForFunction(() => window.testDone !== undefined);
   assert.ok(await page.isHidden("#input-hint")); // 動かし直すと消える
   await press("Shift", 3);
   await page.click("#input-hint");
   assert.match(await page.innerText("#input-reason"), /問題ではありません/);
   await page.click("#input-close");
+
+  // 左右だけの作品では、上下は効かない。マウスの位置は、押している間だけ変わる
+  const look = `const p = g.input.pointer; const s = (window.testSeen ||= {}); s.x = Math.round(p.x);
+    for (const k of ["up", "left"]) if (g.input.isDown(k)) s[k] = true; if (p.isDown) s.held = true; if (p.pressed) s.pressed = true;`;
+  const seenNow = () => frameOf().evaluate(() => window.testSeen);
+  const stageAt = async (rate) => {
+    const box = await page.locator("#stage iframe").boundingBox();
+    return [box.x + box.width * rate, box.y + box.height / 2];
+  };
+  for (const [name, held] of [
+    ["click", undefined],
+    ["drag", true],
+  ]) {
+    await play(
+      `controls: { move: { horizontal: "動く" }, ${name}: "押す" }, update(g) { ${look} }`,
+    );
+    if (await page.isVisible("#both-ok")) await page.click("#both-ok");
+    await frameOf().waitForFunction(() => window.testSeen);
+    await page.locator("#stage iframe").focus();
+    await press("ArrowUp", 1);
+    await press("ArrowLeft", 1);
+    await page.mouse.move(...(await stageAt(0.25)));
+    await page.waitForTimeout(300);
+    assert.deepEqual(await seenNow(), { x: 640, left: true }); // 動かしただけでは変わらない
+    await page.mouse.down();
+    await until(async () => (await seenNow()).pressed, "押した");
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    const after = await seenNow();
+    assert.ok(Math.abs(after.x - 320) <= 3, `x: ${after.x}`);
+    assert.equal(after.held, held);
+  }
   assert.deepEqual(pageErrors, []);
   console.log("効かない操作のお知らせ: OK");
 
   // マウスとキーの両方を使う作品には、最初の1回だけ知らせる
   assert.ok(await page.isHidden("#both-box")); // マウスだけの作品では出ない
-  await play('controls: "move-mouse", update() {}');
+  await play('controls: { move: "動く", drag: "撃つ" }, update() {}');
   await page.locator("#both-box").waitFor();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "both.png") });
   await page.click("#both-ok");
@@ -1009,7 +1041,7 @@ try {
 
   // フォームのクリア
   const formGame = (n) =>
-    `GG.defineGame({ api: 1, meta: { title: "フォーム", author: "a" }, timeLimit: 30, setup() { this.n = ${n}; } });`;
+    `GG.defineGame({ api: 1, meta: { title: "フォーム", author: "a" }, controls: { space: "x" }, timeLimit: 30, setup() { this.n = ${n}; } });`;
   const purpose = (id) => page.click(`[data-purpose="${id}"]`);
   /** コードが入って、動き出すまで待つ（動き出すとゲーム画面にフォーカスが移るので、入力はそのあと） */
   const placedVer = async (n) => {
@@ -1092,7 +1124,7 @@ try {
   const setup =
     "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\n*/\n";
   const thumbGame = (n, extra = "") =>
-    `GG.defineGame({\n  api: 1,\n${extra}  controls: "move",\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
+    `GG.defineGame({\n  api: 1,\n${extra}  controls: { move: "動く" },\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
   await page.click('[data-tab="projects"]');
   await page.click("#new-project");
   await page.click('[data-view="thumb"]');
@@ -1106,14 +1138,9 @@ try {
     assert.ok(first1.includes(t), t);
   await page.click('[data-view="thumb"]');
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
-  assert.equal(await page.inputValue("#game-how"), "");
+  assert.equal(await page.inputValue("#game-description"), "");
   assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
-  assert.deepEqual(await page.locator("#thumb-show-keys kbd").allInnerTexts(), [
-    "←",
-    "→",
-    "↑",
-    "↓",
-  ]);
+  assert.equal(await page.getAttribute("#thumb-show-controls", "alt"), "矢印・WASD: 動く");
   // 見出しの書体が、sandbox の中のゲームにも届いている
   await until(
     () =>
@@ -1132,9 +1159,9 @@ try {
 
   // 手で直すとコードに入り、版は増えない。次に AI のコードを貼っても戻らない
   await page.fill("#game-title", "ねこのおさかな大作戦");
-  await page.fill("#game-how", "← → で動かして、落ちてくる魚を集めよう");
-  await page.locator("#game-how").blur();
-  await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');
+  await page.fill("#game-description", "落ちてくる魚を集めよう");
+  await page.locator("#game-description").blur();
+  await codeHas('description: "落ちてくる魚を集めよう"');
   await codeHas("ver: 1,");
   assert.match(await page.innerText("#checks"), /落ちてくる魚を集めよう/);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "thumb.png") });
@@ -1145,10 +1172,10 @@ try {
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(process.env.SHOTS, "thumb-game.png") });
   }
-  await pasteCode(thumbGame(2, '  meta: { title: "AIの名前", howToPlay: "AIの説明" },\n'));
+  await pasteCode(thumbGame(2, '  meta: { title: "AIの名前", description: "AIの説明" },\n'));
   await placedVer(2);
   await codeHas('title: "ねこのおさかな大作戦"');
-  await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');
+  await codeHas('description: "落ちてくる魚を集めよう"');
   await codeHas("ver: 2,");
   // 名前だけが違うコードを貼り直しても、版は増えない
   await pasteCode(thumbGame(2));

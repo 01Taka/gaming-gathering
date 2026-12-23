@@ -54,7 +54,7 @@ function Lines({ items }: { items: Check[] }) {
 
 /** 公開されたときに見えるもの。よいかどうかは人が決めるので、✔ は付けない */
 function PublicCard({ warnings }: { warnings: Check[] }) {
-  const how = useStudio((s) => readMeta(s.draft.code).howToPlay.trim());
+  const how = useStudio((s) => readMeta(s.draft.code).description.trim());
   return (
     <Box id="public-card">
       <div className="row">

@@ -20,11 +20,11 @@ GG.defineGame({
     author: "2026-ivory-snail",
     title: "ブロックパズル",
     slug: "block-puzzle",
-    howToPlay: "← → で移動、↑かスペースで回転、↓ で早送り、シフトで一気に落として横1列そろえよう",
+    description: "ブロックをすき間なくならべて、横1列をそろえて消そう！",
   },
 
   // ---- ここから変えてよい ----
-  controls: "move-space-shift",
+  controls: { move: { horizontal: "動く", vertical: "↑回転 ↓早く落とす" }, space: "回転", shift: "一気に落とす" },
   timeLimit: 90,
   background: "#16213e",
 

@@ -1,5 +1,5 @@
 // 作品のカード。トップページとギャラリー、制作ページの「公開されたときの見え方」で使う。見た目は card.css
-import { controlsText } from "../../packages/shared/src/index.ts";
+import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
 
 /** カードに出す作品の情報 */
 export type CardWork = {
@@ -55,9 +55,11 @@ function cover({ image }: CardWork) {
   return box;
 }
 
-/** 使う操作。カードに収まるよう、かっこの中は省く（例「移動・スペース」） */
+/** 使う操作。カードに収まるよう、大まかな種類だけにして、かっこの中は省く（例「移動・スペース」） */
 export const keysOf = (work: Pick<CardWork, "controls">) =>
-  `操作: ${controlsText(work.controls).replace(/（.*?）/g, "")}`;
+  `操作: ${controlKinds(work.controls)
+    .map((kind) => CONTROL_KINDS[kind].replace(/（.*/, ""))
+    .join("・")}`;
 
 export const workCard = <K extends "a" | "button">(work: SiteWork, tag: K) =>
   card(toCard(work), tag);

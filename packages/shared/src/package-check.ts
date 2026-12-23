@@ -1,5 +1,5 @@
 // 提出用 ZIP の中身のチェック
-import { CONTROLS } from "./controls.ts";
+import { controlsProblem } from "./controls.ts";
 import { COVER_FILE, coverProblem } from "./cover.ts";
 import { ASSET_NAME_RE, ASSET_TYPES, type AssetKind, extOf, formatSize, LIMITS } from "./files.ts";
 import { readMeta } from "./game-code.ts";
@@ -79,14 +79,8 @@ export function checkPackage(files: ZipFile[]) {
   else if (!/GG\s*\.\s*defineGame\s*\(/.test(code)) {
     errors.push("game.js に GG.defineGame( がありません");
   } else {
-    const { controls } = readMeta(code);
-    if (!controls) {
-      warnings.push("controls（使う操作）が書いてないので、全部の操作を使う作品として扱います");
-    } else if (!Object.hasOwn(CONTROLS, controls)) {
-      errors.push(
-        `controls（使う操作）の「${controls}」は使えません。${Object.keys(CONTROLS).join(" / ")} のどれかにしてください`,
-      );
-    }
+    const problem = controlsProblem(readMeta(code).controls);
+    if (problem) errors.push(problem);
   }
   if (assets.length > LIMITS.assetCount) {
     errors.push(`素材が多すぎます（${assets.length}個、上限 ${LIMITS.assetCount}個）`);

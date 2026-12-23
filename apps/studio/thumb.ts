@@ -5,13 +5,13 @@ import { getStudio, setStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 import { editNames } from "./versions.ts";
 
-export type ThumbTexts = { title: string; howToPlay: string };
-const LABELS = { title: "名前", howToPlay: "説明" };
+export type ThumbTexts = { title: string; description: string };
+const LABELS = { title: "名前", description: "説明" };
 
 /** 今の名前と説明 */
 function thumbTexts(): ThumbTexts {
-  const { title, howToPlay } = readMeta(getStudio().draft.code);
-  return { title, howToPlay };
+  const { title, description } = readMeta(getStudio().draft.code);
+  return { title, description };
 }
 
 /** 名前や説明をコードに書き戻す。次にゲームへ戻ったら、新しいタイトル画面から動かし直す */
@@ -43,7 +43,7 @@ export async function pasteThumb(text: string) {
   const answer = parseSetup(text) ?? {};
   const before = thumbTexts();
   const fields: Partial<ThumbTexts> = {};
-  for (const key of ["title", "howToPlay"] as const)
+  for (const key of ["title", "description"] as const)
     if (answer[key] && answer[key] !== before[key]) fields[key] = answer[key];
   const changed = Object.keys(fields) as (keyof ThumbTexts)[];
   if (!changed.length) {

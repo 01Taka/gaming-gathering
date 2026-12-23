@@ -6,10 +6,10 @@ GG.defineGame({
     author: "sample",
     title: "いん石よけ",
     slug: "meteor-dodge",
-    howToPlay: "↑ ↓ ← → でロケットを動かして、いん石をよけきろう！",
+    description: "飛んでくる いん石をよけきろう！",
   },
 
-  controls: "move",
+  controls: { move: "ロケットを動かす" },
   timeLimit: 30,
   background: "#0b1026",
 

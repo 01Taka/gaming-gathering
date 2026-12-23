@@ -1,10 +1,5 @@
 // 遊んでいる作品のことを、AI に貼れる文章にする
-import {
-  CONTROL_KINDS,
-  controlsWith,
-  linesAround,
-  readMeta,
-} from "../../packages/shared/src/index.ts";
+import { CONTROL_NAMES, type ControlInput, linesAround } from "../../packages/shared/src/index.ts";
 import type { BlockedInput, GameError } from "./state.ts";
 
 const ASK_ALL =
@@ -26,14 +21,23 @@ export function errorText({ messageForAi, message, line }: GameError, code: stri
   return lines.join("\n");
 }
 
+/** controls に書き足すときの書き方 */
+const CONTROL_FORMS: Record<ControlInput, string> = {
+  horizontal: 'move: { horizontal: "左右の説明" }（上下も使うなら vertical も書く）',
+  vertical: 'move: { vertical: "上下の説明" }（左右も使うなら horizontal も書く）',
+  space: 'space: "説明"',
+  shift: 'shift: "説明"',
+  drag: 'drag: "説明"',
+  click: 'click: "説明"',
+};
+
 /** 効かない操作の修正依頼 */
-export function blockedInputText({ kind, used }: BlockedInput, code: string): string {
-  const name = CONTROL_KINDS[kind];
-  const now = readMeta(code).controls;
-  const next = controlsWith(now, kind);
+export function blockedInputText({ input, used }: BlockedInput): string {
+  const name = CONTROL_NAMES[input];
+  const form = CONTROL_FORMS[input];
   const request = used
-    ? `${name}を押しても効きません。コードでは${name}を使おうとしていますが、controls が "${now}" なので効かないようです。${name}が必要なゲームなら controls を "${next}" に変えてください。なくても遊べるなら、controls はそのままにして、${name}を使うコードと説明を消してください。`
-    : `${name}でも操作できるようにしたいです。controls を "${next}" に変えて、${name}を使った操作を足してください。何に使うかは、このゲームに合うように決めてください。`;
+    ? `${name}の操作をしても効きません。コードでは使おうとしていますが、controls に書いていないので効かないようです。必要な操作なら controls に ${form} を足してください。なくても遊べるなら、controls はそのままにして、その操作を使うコードと画面の説明を消してください。`
+    : `${name}でも操作できるようにしたいです。controls に ${form} を足して、その操作を使うコードを足してください。何に使うかは、このゲームに合うように決めてください。`;
   return `${request}\n\n${ASK_ALL}`;
 }
 

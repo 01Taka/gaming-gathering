@@ -1,5 +1,10 @@
 // 右側の「サムネイル」: 絵と、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない
-import { keyLabels, readMeta } from "../../packages/shared/src/index.ts";
+import {
+  controlItems,
+  controlsImage,
+  controlsText,
+  readMeta,
+} from "../../packages/shared/src/index.ts";
 import { CoverArea } from "./CoverArea.tsx";
 import { Box, Button, cx, Heading } from "./kit.tsx";
 import { readPasted } from "./paste.ts";
@@ -16,7 +21,7 @@ export function ThumbTab() {
   const image = useStudio((s) => s.draft.cover?.image);
   const meta = readMeta(code);
   const title = useCommit(meta.title, (text) => editThumb({ title: text }));
-  const how = useCommit(meta.howToPlay, (text) => editThumb({ howToPlay: text }));
+  const how = useCommit(meta.description, (text) => editThumb({ description: text }));
   if (!code.trim())
     return (
       <p className="note" id="thumb-empty">
@@ -35,13 +40,13 @@ export function ThumbTab() {
               ゲーム名
             </label>
             <input id="game-title" autoComplete="off" {...title} />
-            <label className="mt-1.5 font-bold" htmlFor="game-how">
+            <label className="mt-1.5 font-bold" htmlFor="game-description">
               説明
             </label>
             <textarea
-              id="game-how"
+              id="game-description"
               rows={3}
-              placeholder="例: ← → で動かして、落ちてくる魚を集めよう"
+              placeholder="例: 落ちてくる魚をたくさん集めよう。長ぐつを取ると減点！"
               {...how}
             />
           </div>
@@ -70,6 +75,7 @@ function Preview(props: {
   const { meta, title, how, image } = props;
   // エンジンの clampTimeLimit と同じ
   const limit = Math.max(5, Math.min(90, Math.round(meta.timeLimit ?? 30)));
+  const controls = controlsImage(controlItems(meta.controls));
   return (
     <div
       className="@container relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg bg-cover bg-center text-center font-bold text-white"
@@ -87,22 +93,19 @@ function Preview(props: {
       >
         作: {meta.author}
       </span>
-      <span className={cx(LINE, "top-[55.6%] text-[2.66cqw] text-[#e0f7fa]")} id="thumb-show-how">
+      <span
+        className={cx(LINE, "top-[53.5%] text-[2.66cqw] text-[#e0f7fa]")}
+        id="thumb-show-description"
+      >
         {how}
       </span>
-      <span
-        className={cx(LINE, "top-[72.2%] flex justify-center gap-[0.94cqw] text-[2.03cqw]")}
-        id="thumb-show-keys"
-      >
-        {keyLabels(meta.controls).map((label) => (
-          <kbd
-            key={label}
-            className="min-w-[3.9cqw] rounded-[0.78cqw] bg-white px-[1.25cqw] font-sans leading-[3.9cqw] text-[#0d1b2a] shadow-[0_0.47cqw_0_#90a4ae] [text-shadow:none]"
-          >
-            {label}
-          </kbd>
-        ))}
-      </span>
+      <img
+        className="absolute top-[70.1%] left-1/2 max-w-none -translate-1/2"
+        id="thumb-show-controls"
+        style={{ width: `${controls.width / 12.8}%` }}
+        src={controls.url}
+        alt={controlsText(meta.controls)}
+      />
       <span className={cx(LINE, "top-[82.2%] text-[2.19cqw] text-[#b0bec5]")} id="thumb-show-time">
         制限時間 {limit}秒
       </span>

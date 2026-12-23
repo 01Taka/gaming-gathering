@@ -21,7 +21,7 @@ export function GameView() {
       <Stage stage={stage} />
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3">
         <p className="note" id="keys">
-          操作: {controlsText(readMeta(code).controls)}
+          {controlsText(readMeta(code).controls)}
         </p>
         <InputHint />
       </div>

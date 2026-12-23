@@ -142,7 +142,7 @@ function fillMeta(
   // 仮の名前のままなら、安全な名前も仮の "game" なので、あとから来た値を使う
   if (prev.title === NO_TITLE)
     prev = { ...prev, title: "", slug: prev.slug === "game" ? "" : prev.slug };
-  const first = (key: "title" | "slug" | "howToPlay") => prev[key] || setup[key] || pasted[key];
+  const first = (key: "title" | "slug" | "description") => prev[key] || setup[key] || pasted[key];
   const title = first("title");
   const author = [prev.author, getStudio().draft.memberId].find((a) => MEMBER_ID_RE.test(a));
   if (!title) notices.push("名前がまだありません。右側の「サムネイル」のタブで付けてください");
@@ -157,7 +157,7 @@ function fillMeta(
     author: author ?? (pasted.author || prev.author || "未入力"),
     title: title || NO_TITLE,
     slug: sanitizeSlug(first("slug")),
-    howToPlay: first("howToPlay") || undefined,
+    description: first("description") || undefined,
   });
 }
 

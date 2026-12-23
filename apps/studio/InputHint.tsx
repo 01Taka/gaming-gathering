@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { CONTROL_KINDS, controlsText, readMeta } from "../../packages/shared/src/index.ts";
+import { CONTROL_NAMES, controlsText, readMeta } from "../../packages/shared/src/index.ts";
 import { blockedInputText } from "./game-texts.ts";
 import { Button } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
@@ -32,7 +32,7 @@ export function InputHint() {
             look="primary"
             id="input-copy"
             onClick={async () => {
-              if (blocked) await copyText(blockedInputText(blocked, code), "error");
+              if (blocked) await copyText(blockedInputText(blocked), "error");
               close();
             }}
           >
@@ -47,8 +47,8 @@ export function InputHint() {
   );
 }
 
-function Reason({ blocked: { kind, used }, code }: { blocked: BlockedInput; code: string }) {
-  const name = CONTROL_KINDS[kind];
+function Reason({ blocked: { input, used }, code }: { blocked: BlockedInput; code: string }) {
+  const name = CONTROL_NAMES[input];
   const now = controlsText(readMeta(code).controls);
   return (
     <>

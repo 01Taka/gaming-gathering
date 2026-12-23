@@ -16,27 +16,63 @@ const META_RE =
   /(GG\s*\.\s*defineGame\s*\(\s*\{[^{}]*?)([ \t]*\bmeta\s*:\s*\{(?:[^{}"'`]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)*\}[ \t]*,?[ \t]*\n?)/;
 
 /** meta の項目（書く順番）。ver だけが数字で、ほかは文字 */
-const META_KEYS = ["ver", "author", "title", "slug", "howToPlay"] as const;
+const META_KEYS = ["ver", "author", "title", "slug", "description"] as const;
 
 /** 作品の情報。書いていない文字は ""、書いていない数字は null */
 export type GameMeta = {
   /** 作品ID */
   id: string;
-  controls: string;
+  /** 書いてあるままの値（正しいとは限らない）。なければ null */
+  controls: unknown;
   timeLimit: number | null;
   ver: number | null;
   author: string;
   title: string;
   slug: string;
-  howToPlay: string;
+  description: string;
 };
 type MetaFields = Partial<Pick<GameMeta, (typeof META_KEYS)[number]>>;
+
+/** \" や \\、\n のような書き方を、もとの文字に戻す（ほかはそのまま） */
+const unescapeText = (text: string) =>
+  text.replace(/\\(["'`\\n])/g, (_, c) => (c === "n" ? "\n" : c));
 
 /** key: "文字" の値を読む */
 function pickText(code: string, key: string): string {
   const m = new RegExp(`\\b${key}\\s*:\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code);
-  // \" や \\、\n のような書き方は、もとの文字に戻す（ほかはそのまま）
-  return m ? m[2].replace(/\\(["'`\\n])/g, (_, c) => (c === "n" ? "\n" : c)) : "";
+  return m ? unescapeText(m[2]) : "";
+}
+
+/** controls: の値（文字か、文字だけの { }）を読む。ないとき・読み取れないときは null */
+function readControls(top: string): unknown {
+  // 文字の中の // はそのままにして、コメントだけを消す
+  const code = top.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (_, text: string | undefined) => text ?? " ",
+  );
+  const at = /["']?\bcontrols["']?\s*:\s*/.exec(code);
+  if (!at) return null;
+  let rest = code.slice(at.index + at[0].length);
+  const eat = (re: RegExp) => {
+    const m = re.exec(rest);
+    if (m) rest = rest.slice(m[0].length);
+    return m;
+  };
+  const value = (depth: number): unknown => {
+    const text = eat(/^(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*/);
+    if (text) return unescapeText(text[2]);
+    if (depth > 1 || !eat(/^\{\s*/)) return undefined;
+    const out: [string, unknown][] = [];
+    while (!eat(/^\}\s*/)) {
+      const key = eat(/^(["']?)(\w+)\1\s*:\s*/);
+      const inside = key ? value(depth + 1) : undefined;
+      if (!key || inside === undefined) return undefined;
+      out.push([key[2], inside]);
+      if (!eat(/^,\s*/) && !rest.startsWith("}")) return undefined;
+    }
+    return Object.fromEntries(out);
+  };
+  return value(0) ?? null;
 }
 
 /** game.js から作品の情報（作品ID・使う操作・制限時間と、meta の中身）を読み取る（実行はしない） */
@@ -49,13 +85,13 @@ export function readMeta(source: unknown): GameMeta {
   const ver = /\bver\s*:\s*(\d+)/.exec(meta);
   return {
     id: pickText(top, "gameId"),
-    controls: pickText(top, "controls"),
+    controls: readControls(top),
     timeLimit: limit ? Number(limit[1]) : null,
     ver: ver ? Number(ver[1]) : null,
     author: pickText(meta, "author"),
     title: pickText(meta, "title"),
     slug: pickText(meta, "slug"),
-    howToPlay: pickText(meta, "howToPlay"),
+    description: pickText(meta, "description"),
   };
 }
 
@@ -196,8 +232,8 @@ export function hideAssets(source: unknown): string {
   return meta ? setMetaFields(body, metaOnly(meta)) : body;
 }
 
-function metaOnly({ ver, author, title, slug, howToPlay }: GameMeta): MetaFields {
-  return { ver, author, title, slug, howToPlay };
+function metaOnly({ ver, author, title, slug, description }: GameMeta): MetaFields {
+  return { ver, author, title, slug, description };
 }
 
 /** コードに書く形（AI に見せるときも同じ形にする） */

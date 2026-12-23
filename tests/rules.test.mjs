@@ -73,9 +73,9 @@ assert.deepEqual(readMeta(filled), {
   author: "2026-kind-gull",
   id: "k7q2xm4p",
   slug: "cat-fish",
-  controls: "",
+  controls: null,
   timeLimit: null,
-  howToPlay: "",
+  description: "",
   ver: 3,
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
@@ -97,9 +97,9 @@ assert.deepEqual(readMeta(again), {
   author: "2026-kind-gull",
   id: "zzzzzzzz",
   slug: "cat-fish",
-  controls: "",
+  controls: null,
   timeLimit: null,
-  howToPlay: "",
+  description: "",
   ver: 4,
 });
 // 書き戻しを2回しても同じ
@@ -238,8 +238,8 @@ console.log("samples: ok");
     title: "ねこと魚: 海",
     slug: "cat-fish",
   });
-  assert.deepEqual(parseSetup('```text\n#GG-SETUP\nhowToPlay: "よける"\n```\nどうぞ\ntitle: x'), {
-    howToPlay: "よける",
+  assert.deepEqual(parseSetup('```text\n#GG-SETUP\ndescription: "よける"\n```\nどうぞ\ntitle: x'), {
+    description: "よける",
   });
   assert.equal(parseSetup("title: x"), null);
   const body =
@@ -253,7 +253,7 @@ console.log("samples: ok");
     author: "2026-kind-gull",
     title: "t",
     slug: "t-t",
-    howToPlay: '1行目\n2行目 "引用"',
+    description: '1行目\n2行目 "引用"',
   };
   const oneLine = 'GG.defineGame({ api: 1, gameId: "k7q2xm4p", setup(g) {} });';
   for (const c of [memo + body, oneLine]) {
@@ -261,7 +261,8 @@ console.log("samples: ok");
     const { id, controls, timeLimit, ...rest } = readMeta(full);
     assert.equal(timeLimit, null);
     assert.deepEqual(rest, fields);
-    assert.equal(id + controls, "k7q2xm4p");
+    assert.equal(id, "k7q2xm4p");
+    assert.equal(controls, null);
     new Function(full);
     assert.equal(hideMeta(full).replace(/\s+/g, " "), c.replace(/\s+/g, " "));
   }
@@ -276,7 +277,7 @@ console.log("samples: ok");
       values: { ver: "1", wish: "x" },
     });
     assert.ok(text.includes('gameId: "k7q2xm4p"'), id);
-    assert.ok(!/2026-kind-gull|meta|howToPlay|slug/.test(text), id);
+    assert.ok(!/2026-kind-gull|meta|description|slug/.test(text), id);
   }
   assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
   assert.match(buildPrompt("new", promptCtx).text, /はじめて game\.js を出すときだけ/);
@@ -286,7 +287,7 @@ console.log("samples: ok");
   assert.ok(ask.includes(hideMeta(full).trimEnd()));
   assert.match(
     ask,
-    /## 今の #GG-SETUP\n\n```text\n#GG-SETUP\ntitle: t\nhowToPlay: 1行目 2行目 "引用"\n```/,
+    /## 今の #GG-SETUP\n\n```text\n#GG-SETUP\ntitle: t\ndescription: 1行目 2行目 "引用"\n```/,
   );
   assert.ok(ask.includes("明るく"));
   assert.ok(!ask.includes("2026-kind-gull"));
@@ -321,7 +322,7 @@ console.log("setup: ok");
   ])
     assert.equal(coverBytes(bad), null);
 
-  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: "move" });');
+  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: { move: "動く" } });');
   const pack = (data) =>
     checkPackage([
       { name: "game.js", data: code },
@@ -339,14 +340,14 @@ console.log("cover: ok");
 // meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
 {
   const base =
-    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: "move",\n  setup(g) {},\n});';
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: { move: "動く" },\n  setup(g) {},\n});';
   const how = '{ と } と setup( と `x` と "y" と $& をよけよう';
-  const full = setMetaFields(base, { title: "a", howToPlay: how });
+  const full = setMetaFields(base, { title: "a", description: how });
   new Function(full);
-  assert.equal(readMeta(full).howToPlay, how);
-  assert.equal(readMeta(full).controls, "move");
+  assert.equal(readMeta(full).description, how);
+  assert.deepEqual(readMeta(full).controls, { move: "動く" });
   assert.equal(hideMeta(full), base);
-  assert.equal(readMeta(setMetaFields(full, { howToPlay: "" })).howToPlay, "");
+  assert.equal(readMeta(setMetaFields(full, { description: "" })).description, "");
   assert.equal(setMetaFields(full, {}), full);
   const inGame =
     'GG.defineGame({ api: 1, make() { return { meta: { title: "x" } }; }, setup() {} });';
