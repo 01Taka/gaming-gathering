@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 import type { ControlKind, parseRequest } from "../../packages/shared/src/index.ts";
-import type { Choice } from "./ask.ts";
+import type { Asking } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import {
   type FormValues,
@@ -117,7 +117,7 @@ export type StudioState = {
   /** 保存の様子の一言 */
   saveStatus: string;
   /** 答えを待っている確認 */
-  asking: { message: string; choices: Choice[]; resolve: (value: string) => void } | null;
+  asking: Asking | null;
   /** クリップボードを読めないときの、貼り付け欄に貼った文章を渡す先（null なら閉じている） */
   pasteInto: ((text: string) => void) | null;
   /** 学籍番号を聞いている */

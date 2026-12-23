@@ -14,6 +14,7 @@ import {
   LIMITS,
   readMeta,
 } from "../../packages/shared/src/index.ts";
+import { askOk, notify } from "./ask.ts";
 import { ownIdsOf } from "./asset-state.ts";
 import { ownAssets, refreshOwnAssets, replaceOwnAsset } from "./asset-store.ts";
 import { deleteOwnAsset, type OwnAsset, saveOwnAsset } from "./db.ts";
@@ -98,7 +99,7 @@ export async function addOwnFiles(genre: Genre, files: File[], folder: string, p
     added.push(asset);
   }
   if (added.length) showAdded(added);
-  if (problems.length) alert(problems.join("\n"));
+  if (problems.length) notify(problems.join("\n"));
 }
 
 /** 追加した素材が見えるように、欄を開いておく */
@@ -125,12 +126,11 @@ export async function editOwn(a: OwnAsset, fields: Partial<OwnAsset>) {
 
 export async function removeFolder(genre: Genre, name: string) {
   const inside = ownAssets.filter((a) => a.genre === genre && a.folder === name);
-  if (
-    !confirm(
-      `フォルダ「${name}」を削除しますか？\n中の ${inside.length} 個の素材は消えません（「すべてのオリジナル素材」に残ります）。`,
-    )
-  )
-    return;
+  const ok = await askOk(
+    `フォルダ「${name}」を削除しますか？\n中の ${inside.length} 個の素材は消えません（「すべてのオリジナル素材」に残ります）。`,
+    "フォルダを削除する",
+  );
+  if (!ok) return;
   for (const a of inside) await editOwn(a, { folder: "" });
 }
 
@@ -143,13 +143,13 @@ export async function deleteOwn(a: OwnAsset) {
   const message = users.length
     ? `「${a.label}」は次の作品に取り込んであります。\n${users.join("\n")}\n\n削除すると、これらの作品では代わりの素材になります。元に戻せません。削除しますか？`
     : `「${a.label}」を削除しますか？ 元に戻せません。`;
-  if (!confirm(message)) return;
+  if (!(await askOk(message, "削除する", { danger: true }))) return;
   try {
     await deleteOwnAsset(a.id);
     await refreshOwnAssets();
   } catch (err) {
     console.error(err);
-    alert("削除できませんでした。ページを再読み込みして、もう一度試してください");
+    notify("削除できませんでした。ページを再読み込みして、もう一度試してください");
   }
 }
 
@@ -193,7 +193,7 @@ async function chooseCell(name: string, data: FileData): Promise<FileData | null
   try {
     img = await loadImage(data.dataUrl);
   } catch {
-    alert(`${name}: 画像を読み込めませんでした`);
+    await notify(`${name}: 画像を読み込めませんでした`);
     return null;
   }
   const answer = await new Promise<SheetAnswer>((resolve) => {

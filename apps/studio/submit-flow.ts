@@ -1,6 +1,6 @@
 // ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitResult.tsx
 import { readMeta } from "../../packages/shared/src/index.ts";
-import { ask } from "./ask.ts";
+import { ask, askText, notify } from "./ask.ts";
 import { ensureCover } from "./cover.ts";
 import {
   getSetting,
@@ -57,7 +57,7 @@ async function withPassphrase(
   for (let i = 0; i < 3; i++) {
     const r = await send(passphrase);
     if (r.ok || r.code !== "passphrase") return r;
-    const input = prompt(`${r.message}\n部員から聞いた合言葉を入れてください。`, "");
+    const input = await askText(`${r.message}\n部員から聞いた合言葉を入れてください。`);
     if (input === null) return r;
     passphrase = input.trim();
     await setSetting("submitPassphrase", passphrase).catch(() => {});
@@ -155,7 +155,7 @@ async function moveProjects(list: Submitted[]): Promise<boolean> {
       }),
     );
     if (!r.ok) {
-      alert(`「${name}」を移せませんでした。\n${r.message}`);
+      notify(`「${name}」を移せませんでした。\n${r.message}`);
       continue;
     }
     const last: LastSubmit = {
@@ -175,7 +175,7 @@ async function moveProjects(list: Submitted[]): Promise<boolean> {
   const results = await Promise.all(started.map((s) => waitAndRecord(s.key, s.last)));
   const failed = started.filter((_, i) => !["ok", "same"].includes(results[i]?.state ?? ""));
   if (failed.length) {
-    alert(
+    notify(
       `移せなかった作品があります: ${failed.map((s) => `「${s.title}」`).join("、")}\n「📦 保存・提出」に理由が出ています。`,
     );
   } else {
@@ -199,7 +199,7 @@ export async function offerMove(oldMemberId: string) {
     `前のメンバーID ${oldMemberId} で提出した作品が ${list.length} 本あります（${names}）。\n` +
       `新しいメンバーID ${draft.memberId} に移しますか？ 移すと、ギャラリーの作者の表示も新しいメンバーIDになります。`,
     [
-      { label: "移す", value: "move", primary: true },
+      { label: "移す", value: "move", look: "primary" },
       { label: "移さない", value: "keep" },
     ],
   );
@@ -215,7 +215,7 @@ export const NO_HOW_TEXT =
 export function readyToSubmit(): boolean {
   const list = blockers();
   if (list.length)
-    alert(`提出の前に直すところがあります:\n${list.map((t) => `・${t}`).join("\n")}`);
+    notify(`提出の前に直すところがあります:\n${list.map((t) => `・${t}`).join("\n")}`);
   return !list.length;
 }
 
@@ -226,7 +226,7 @@ export async function readyCover(): Promise<string | null> {
   clearTimeout(wait);
   const { cover } = getStudio().draft;
   if (cover) return cover.image;
-  alert(
+  notify(
     "サムネイルを撮れませんでした。\n右側の「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
   );
   showView("thumb");
@@ -240,7 +240,7 @@ async function settleOwner(): Promise<boolean> {
   const c = await ask(
     `この作品は、前のメンバーID ${as.memberId} で提出しています。今のメンバーID ${memberId} に移してから提出しますか？`,
     [
-      { label: "移してから提出する", value: "move", primary: true },
+      { label: "移してから提出する", value: "move", look: "primary" },
       { label: "移さずに、別の作品として提出する", value: "new" },
       { label: "やめる", value: "cancel" },
     ],
@@ -261,7 +261,7 @@ export async function submitWork() {
   const meta = readMeta(code);
   const hash = await codeHash(code + cover);
   if (isSameAsLast(lastSubmit, { memberId, gameId, hash })) {
-    alert(
+    notify(
       "前に提出したものと、コードもサムネイルもまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、変えてから押してください。",
     );
     return;
@@ -282,7 +282,7 @@ export async function submitWork() {
       ...(meta.howToPlay.trim() ? [] : ["", NO_HOW_TEXT]),
     ].join("\n"),
     [
-      { label: "🚀 提出する", value: "go", primary: true },
+      { label: "🚀 提出する", value: "go", look: "primary" },
       { label: "やめる", value: "cancel" },
     ],
   );
@@ -309,7 +309,7 @@ export async function submitWork() {
     const before = submitStage(lastSubmit);
     if (before && before !== "failed" && before !== "submitting") {
       await updateProject(key, { lastSubmit });
-      alert(`今回の提出は受け付けられませんでした。\n${r.message}\n\n前の提出はそのままです。`);
+      notify(`今回の提出は受け付けられませんでした。\n${r.message}\n\n前の提出はそのままです。`);
       return;
     }
     await updateProject(key, { lastSubmit: { ...sending, state: "error", message: r.message } });

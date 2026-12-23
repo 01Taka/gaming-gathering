@@ -16,7 +16,7 @@ import { chromium } from "playwright-core";
 
 import { coverBytes, readZip } from "../packages/shared/src/index.ts";
 import { findChrome } from "../scripts/find-chrome.mjs";
-import { putStored } from "./studio-page.mjs";
+import { noNativeDialogs, putStored } from "./studio-page.mjs";
 
 const dist = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "dist", "site");
 const executablePath = findChrome();
@@ -54,11 +54,7 @@ const page = await context.newPage();
 page.setDefaultTimeout(15000);
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
-const dialogs = [];
-page.on("dialog", (d) => {
-  dialogs.push(d.message());
-  d.accept();
-});
+noNativeDialogs(page, pageErrors);
 
 // にせの中継: 送られたものを覚える。old のあいだは、サムネイルを知らない前の版のふり
 const sent = [];
@@ -350,7 +346,7 @@ try {
   console.log("保存・オンに戻す・前の絵: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-cover-fail.png") }).catch(() => {});
-  console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors, dialogs);
+  console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors);
   throw err;
 } finally {
   await browser.close();
