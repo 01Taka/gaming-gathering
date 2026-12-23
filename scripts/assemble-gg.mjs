@@ -14,7 +14,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { validateCatalog } from "../apps/studio/library.js";
-import { COVER_FILE, coverProblem, hideMeta, readMeta } from "../apps/studio/rules.js";
+import {
+  controlKinds,
+  COVER_FILE,
+  coverProblem,
+  hideMeta,
+  readMeta,
+} from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 import { dataUrl, libraryAssets } from "./library-assets.mjs";
 
@@ -75,6 +81,7 @@ const games = listGameRefs(gamesDir).map((ref) => {
     title: meta.title || path,
     author: meta.author,
     controls: meta.controls,
+    timeLimit: meta.timeLimit,
     cover: hasCover(join(gamesDir, ref, COVER_FILE)),
   };
 });
@@ -126,14 +133,28 @@ function fresh(dir) {
 // ---------- 文化祭プレイヤー ----------
 const festival = join(dist, "festival");
 fresh(festival);
-for (const name of ["index.html", "festival.js"]) {
-  cpSync(join(root, "apps", "festival", name), join(festival, name));
-}
+cpSync(join(root, "apps", "festival"), festival, { recursive: true });
 writeFileSync(
   join(festival, "engine.js"),
   `window.__ggEngine = ${JSON.stringify(readFileSync(engine, "utf8"))};\n`,
 );
 bundleGames(join(festival, "games"));
+// 待機画面と交代画面に出す、作品の情報とサムネイル
+const festivalWorks = {};
+for (const { ref, title, author, controls, timeLimit, cover } of games) {
+  festivalWorks[ref] = { title, author, keys: controlKinds(controls), timeLimit, cover };
+  if (cover) cpSync(join(gamesDir, ref, COVER_FILE), join(festival, "games", `${ref}.jpg`));
+}
+writeFileSync(
+  join(festival, "works.js"),
+  `window.__ggWorks = ${JSON.stringify(festivalWorks, null, 2)};\n`,
+);
+// 内蔵の効果音。file:// では import を使えないので、ふつうのスクリプトに直す
+const sounds = readFileSync(join(root, "packages", "engine", "src", "builtin-sounds.js"), "utf8");
+writeFileSync(
+  join(festival, "sounds.js"),
+  `(() => {\n${sounds.replace("export function", "function")}\nwindow.__ggSound = playBuiltin;\n})();\n`,
+);
 
 const year = process.argv[2];
 const playlists = readdirSync(join(root, "festival"))

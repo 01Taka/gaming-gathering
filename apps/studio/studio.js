@@ -483,6 +483,38 @@ function openRequestForm(req) {
   window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
 }
 
+/** 貼り付け欄に貼った文章を渡す先 */
+let onPasteBox = null;
+
+/** コピーしてある文章を読んで use に渡す。読めないブラウザでは、貼り付け用の欄を出す */
+async function readPasted(use) {
+  let text = "";
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    text = "";
+  }
+  if (text.trim()) {
+    use(text);
+    return;
+  }
+  onPasteBox = use;
+  $("paste-box").value = "";
+  $("paste-dialog").showModal();
+  $("paste-box").focus();
+}
+
+function initPasteBox() {
+  $("paste-box").addEventListener("paste", (e) => {
+    const text = e.clipboardData?.getData("text") ?? "";
+    if (!text.trim()) return;
+    e.preventDefault();
+    $("paste-dialog").close();
+    onPasteBox(text);
+  });
+  $("paste-cancel").addEventListener("click", () => $("paste-dialog").close());
+}
+
 /** 貼り付けた文章を処理する。AIの「できない」答えならコードは変えずに相談欄を出す */
 /** AI に送る文章の目印（読み込み直したあとでも見分けられるように） */
 const PROMPT_MARKS = [
@@ -548,7 +580,7 @@ async function handlePasted(text) {
   }
   if (parseSetup(text) && !/GG\s*\.\s*defineGame/.test(text)) {
     await warnPasteMistake(
-      "これは、サムネイル（名前・説明）の答えです。\n右側の「サムネイル」のタブにある「AIの答えを貼り付ける」に貼ってください。",
+      "これは、サムネイル（名前・説明）の答えです。\n右側の「サムネイル」のタブにある「📋 AIの答えを貼り付ける」を押してください。",
     );
     if (draft.code.trim()) showView("thumb");
     return false;
@@ -2036,11 +2068,7 @@ function initThumb() {
   $("thumb-copy").addEventListener("click", () =>
     copyText(buildThumbPrompt(draft.code, promptValues("thumb").wish), "prompt"),
   );
-  $("thumb-paste").addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text") ?? "";
-    e.preventDefault();
-    if (text.trim()) pasteThumb(text);
-  });
+  $("thumb-paste").addEventListener("click", () => readPasted(pasteThumb));
   $("thumb-undo").addEventListener("click", () => {
     const back = thumbUndo;
     thumbUndo = null;
@@ -2897,30 +2925,8 @@ async function init() {
       runGame();
     }
   };
-  $("paste-run").addEventListener("click", async () => {
-    let text = "";
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      text = "";
-    }
-    if (text.trim()) {
-      pasteAndRun(text);
-      return;
-    }
-    // クリップボードを読めないブラウザでは、貼り付け用の欄を出す（コードの画面は閲覧専用なので）
-    $("paste-box").value = "";
-    $("paste-dialog").showModal();
-    $("paste-box").focus();
-  });
-  $("paste-box").addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text") ?? "";
-    if (!text.trim()) return;
-    e.preventDefault();
-    $("paste-dialog").close();
-    pasteAndRun(text);
-  });
-  $("paste-cancel").addEventListener("click", () => $("paste-dialog").close());
+  $("paste-run").addEventListener("click", () => readPasted(pasteAndRun));
+  initPasteBox();
   // 「AIを開く」: 選んだら閉じる。外を押しても閉じる
   const aiMenu = $("open-ai");
   aiMenu.addEventListener("click", (e) => {
