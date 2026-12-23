@@ -72,6 +72,17 @@ export function controlsText(controls) {
     .join("・");
 }
 
+/** 操作の種類ごとの、キーの絵に書く文字。エンジンの controls.ts と同じ */
+export const KEY_LABELS = {
+  move: ["←", "→", "↑", "↓"],
+  space: ["スペース"],
+  shift: ["シフト"],
+  mouse: ["マウス"],
+};
+
+/** 使う操作を、キーの絵に書く文字にする */
+export const keyLabels = (controls) => controlKinds(controls).flatMap((k) => KEY_LABELS[k]);
+
 /** 今の操作に kind を足せる、いちばん少ないテンプレート */
 export function controlsWith(controls, kind) {
   const need = [...controlKinds(controls), kind];

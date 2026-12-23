@@ -12,6 +12,7 @@ import {
   formatSize,
   GAME_ID_RE,
   hideMeta,
+  keyLabels,
   linesAround,
   LIMITS,
   newGameId,
@@ -1994,6 +1995,13 @@ function renderThumb() {
   $("thumb-show-author").textContent = `作: ${author}`;
   // エンジンの clampTimeLimit と同じ
   const limit = Math.max(5, Math.min(90, Math.round(timeLimit ?? 30)));
+  $("thumb-show-keys").replaceChildren(
+    ...keyLabels(readMeta(draft.code).controls).map((label) => {
+      const key = document.createElement("kbd");
+      key.textContent = label;
+      return key;
+    }),
+  );
   $("thumb-show-time").textContent = `制限時間 ${limit}秒`;
   renderThumbPreview();
   renderCover();

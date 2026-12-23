@@ -17,6 +17,14 @@ export const CONTROLS: Record<string, ControlKind[]> = {
   all: ["move", "space", "shift", "mouse"],
 };
 
+/** 操作の種類ごとの、キーの絵に書く文字。制作ページの KEY_LABELS（rules.js）と同じにする */
+export const KEY_LABELS: Record<ControlKind, string[]> = {
+  move: ["←", "→", "↑", "↓"],
+  space: ["スペース"],
+  shift: ["シフト"],
+  mouse: ["マウス"],
+};
+
 /** 使える操作。書いていない作品（前に作ったもの）は全部使える */
 export function kindsOf(controls: unknown): ReadonlySet<ControlKind> {
   return new Set(isControls(controls) ? CONTROLS[controls] : CONTROLS.all);

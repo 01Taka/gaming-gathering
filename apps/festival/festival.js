@@ -169,14 +169,6 @@
     }, 0);
   }
 
-  /** 使うもの（works.js の keys）を、キーの絵にする */
-  var KEY_LABELS = {
-    move: ["←", "→", "↑", "↓"],
-    space: ["スペース"],
-    shift: ["シフト"],
-    mouse: ["マウス"],
-  };
-
   function showSwap() {
     clearTimers();
     state.lastInput = Date.now();
@@ -192,10 +184,8 @@
     $("swap-title").textContent = info.title;
     $("swap-author").textContent = info.author ? "作: " + info.author : "";
     $("swap-keys").textContent = "";
-    info.keys.forEach(function (kind) {
-      KEY_LABELS[kind].forEach(function (label) {
-        $("swap-keys").appendChild(make("kbd", "", label));
-      });
+    info.keys.forEach(function (label) {
+      $("swap-keys").appendChild(make("kbd", "", label));
     });
     $("swap-keys-row").hidden = !info.keys.length;
     fillStars($("swap-stars"), totalStars(), state.games.length * 3);
@@ -239,7 +229,7 @@
       }
       run(msg.engine, "gg-engine.js");
       var GG = window.GG;
-      GG.config({ mode: "festival", player: msg.player, cover: msg.cover });
+      GG.config({ mode: "festival", player: msg.player, cover: msg.cover, font: msg.font });
       GG.addAssets(msg.assets);
       run(msg.code, "game.js");
       GG.boot();
@@ -319,6 +309,7 @@
           engine: engineCode,
           assets: bundle.assets,
           cover: bundle.cover,
+          font: window.__ggFont,
           code: bundle.code,
           player: player,
         },

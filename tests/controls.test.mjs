@@ -8,12 +8,16 @@ import {
   controlKinds,
   controlsText,
   controlsWith,
+  KEY_LABELS,
+  keyLabels,
   readMeta,
 } from "../apps/studio/rules.js";
 import * as engine from "../packages/engine/src/controls.ts";
 
 // エンジンと制作ページのテンプレートは同じ
 assert.deepEqual(engine.CONTROLS, CONTROLS);
+assert.deepEqual(engine.KEY_LABELS, KEY_LABELS);
+assert.deepEqual(keyLabels("space-shift"), ["スペース", "シフト"]);
 assert.deepEqual(CONTROLS.all, Object.keys(CONTROL_KINDS));
 
 // 書いていない・まちがっているときは全部使える

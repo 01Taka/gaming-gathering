@@ -27,10 +27,11 @@
       ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
     -->
     <div id="gg-root"></div>
+    <script src="../gg-font.js"></script>
     <script src="../gg-engine.js"></script>
     <script>
       (function () {
-        GG.config({ mode: "studio" });
+        GG.config({ mode: "studio", font: window.__ggFont });
         var params = new URLSearchParams(location.search);
         var game = params.get("game");
 
