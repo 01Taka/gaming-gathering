@@ -1,4 +1,4 @@
-// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱いを確かめる。
+// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱いと自動マージを確かめる。
 // 使い捨てのリポジトリと、にせの GitHub API の上で動かす（ネットにはつながない）
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -35,6 +35,10 @@ const inBranch = (path) => {
 
 // にせの GitHub: 開いている PR は1つだけ
 let pr = null;
+// PR で変わったファイル（自動マージの判断に使う）と、届いた書き込み
+let prFiles = [];
+let calls = [];
+let mergeFails = 0;
 const api = createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
@@ -43,7 +47,10 @@ const api = createServer((req, res) => {
     let out = {};
     if (req.method === "GET" && url.pathname.endsWith("/pulls"))
       out = pr && url.searchParams.get("head") === `o:${pr.head}` ? [pr] : [];
-    if (url.pathname.endsWith("/files")) out = [];
+    if (url.pathname.endsWith("/files")) out = prFiles;
+    if (req.method !== "GET")
+      calls.push({ path: url.pathname, body: body ? JSON.parse(body) : null });
+    if (url.pathname.endsWith("/merge") && mergeFails-- > 0) return res.writeHead(405).end("{}");
     if (req.method === "POST" && url.pathname.endsWith("/pulls"))
       out = pr = {
         number: 7,
@@ -66,7 +73,7 @@ const code = (n) =>
   `GG.defineGame({\n  api: 1,\n  gameId: "${GAME}",\n  meta: {\n    title: "ねこ",\n    slug: "cat-fish",\n    howToPlay: "x",\n  },\n  controls: "move",\n  setup() {\n    this.n = ${n};\n  },\n});\n`;
 
 /** Actions のジョブと同じように、main をチェックアウトしたところから動かす */
-async function run(inputs) {
+async function run(inputs, env = {}) {
   git(work, "checkout", "-q", "-f", "main");
   const output = join(dir, "output");
   writeFileSync(output, "");
@@ -84,6 +91,7 @@ async function run(inputs) {
       GITHUB_EVENT_NAME: "workflow_dispatch",
       GITHUB_EVENT_PATH: join(dir, "event.json"),
       GITHUB_OUTPUT: output,
+      ...env,
     },
   });
   return Object.fromEntries(
@@ -148,6 +156,55 @@ try {
     assert.deepEqual(cover(), jpeg(2));
     assert.ok(inBranch(`${folder}/game.js`).toString().includes(`this.n = ${n};`));
   }
+
+  // 起動テストに通ったら、テストしたのと同じ中身（sha）を自動でマージして、サイトを公開する
+  const sha = git(origin, "rev-parse", BRANCH).trim();
+  assert.equal(out.sha, sha);
+  const own = [{ filename: `${folder}/game.js` }];
+  const launchReport = async ({ state = "ok", files = own, env = {} } = {}) => {
+    calls = [];
+    prFiles = files;
+    await run(
+      { mode: "submit", ticket: "t000050", member: MEMBER, game: GAME, from: "" },
+      {
+        GG_STAGE: "launch-report",
+        GG_AUTO_MERGE: "on",
+        GG_SUBMIT_STATE: "ok",
+        GG_SUBMIT_SHA: sha,
+        GG_PR_URL: "https://github.com/o/r/pull/7",
+        GG_LAUNCH_RESULT: JSON.stringify({ state, message: "", errors: [] }),
+        ...env,
+      },
+    );
+    const of = (end) => calls.filter((c) => c.path.endsWith(end));
+    return {
+      merges: of("/merge"),
+      deploys: of("/pages.yml/dispatches"),
+      comment: of("/7/comments")[0].body.body,
+    };
+  };
+  let r = await launchReport();
+  assert.deepEqual(r.merges[0].body, { sha, merge_method: "merge" });
+  assert.deepEqual(r.deploys[0].body, { ref: "main" });
+  assert.ok(r.comment.includes("自動でマージしました"));
+  // GitHub の準備がまだなら、やり直す
+  mergeFails = 1;
+  r = await launchReport();
+  assert.equal(r.merges.length, 2);
+  assert.equal(r.deploys.length, 1);
+  mergeFails = 0;
+  // 通らなかった・テストできなかった・設定がないとき・ほかの場所も変わるときは、マージしない
+  for (const o of [
+    { state: "hang" },
+    { state: "boot-error" },
+    { state: "skipped" },
+    { env: { GG_AUTO_MERGE: "" } },
+    { files: [...own, { filename: "festival/2027.js" }] },
+  ]) {
+    r = await launchReport(o);
+    assert.equal(r.merges.length + r.deploys.length, 0, JSON.stringify(o));
+  }
+  assert.ok(r.comment.includes("自動ではマージしません"));
 
   // メンバーIDを直して移すと、サムネイルも移る
   await run({

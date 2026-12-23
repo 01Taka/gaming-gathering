@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 起動テスト: 提出された game.js を本物のブラウザ（ヘッドレスの Chrome）で動かし、無限ループで固まらないかを見る。
+  # 起動テスト: 提出された game.js を本物のブラウザ（ヘッドレスの Chrome）で動かし、始められるか・無限ループで固まらないかを見る。
   # 生徒のコードを実行するので、書き込みの権限もトークンも持たせない（結果の JSON だけを report ジョブに渡す）。
   # 生徒を待たせないよう、submit ジョブ（PR を作る）とは並べて動かす
   launch:
@@ -81,6 +81,7 @@ jobs:
     outputs:
       state: ${{ steps.check.outputs.state }}
       pr: ${{ steps.check.outputs.pr }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,12 +99,19 @@ jobs:
           # ワンクリック提出の中継（Apps Script）。結果を知らせる先。設定すると Issue からの上書きを断る
           GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
           GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
+          GG_AUTO_MERGE: ${{ vars.GG_AUTO_MERGE }}
 
-  # 起動テストの結果を、PR（固まったらラベル）・Issue・中継に知らせる。中継の inbox ブランチもここで消す
+  # 起動テストの結果を、PR（止まったらラベル）・Issue・中継に知らせる。中継の inbox ブランチもここで消す。
+  # 変数 GG_AUTO_MERGE が on なら、通った提出（「🚀 提出する」から）を自動でマージして、サイトを公開する
   report:
     needs: [launch, submit]
     if: always() && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'submit') || startsWith(github.event.issue.title, '[提出]'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write # サイトの公開（pages.yml）を呼ぶ
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,3 +129,5 @@ jobs:
           GG_LAUNCH_RESULT: ${{ needs.launch.outputs.result }}
           GG_SUBMIT_STATE: ${{ needs.submit.outputs.state }}
           GG_PR_URL: ${{ needs.submit.outputs.pr }}
+          GG_SUBMIT_SHA: ${{ needs.submit.outputs.sha }}
+          GG_AUTO_MERGE: ${{ vars.GG_AUTO_MERGE }}

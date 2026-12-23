@@ -28,7 +28,7 @@
        │ 提出用ZIP + Issue フォーム「[提出]」
        ↓
  Actions: submission.yml → submit（scripts/submission.mjs。ZIP をチェックして PR。実行はしない）＋ 並べて launch（scripts/launch-test.mjs。権限なしでブラウザで倍速で動かす）→ report（結果を PR・中継へ）
-       → games/<年>/<メンバーID>/<作品ID>-<安全な名前>/ を足す PR → 部員がマージ
+       → games/<年>/<メンバーID>/<作品ID>-<安全な名前>/ を足す PR → 起動テストに通れば自動でマージ（または部員がマージ）
        ↓
  Actions: pages.yml → npm test → build → GitHub Pages（トップ・ギャラリー・制作ページ）
                                      └→ dist/festival（文化祭PCにコピー、オフラインで動く）
@@ -261,12 +261,14 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 
 1. 制作ページで提出用 ZIP（`game.js` + `assets/` + `gg.json`）を作り、Issue フォーム「[提出]」を開く（メンバーID・作品ID が入る）。生徒が ZIP を添付する。
 2. Actions が ZIP を取り、形と大きさと文法をチェックする（PR を作るジョブでは**実行しない**。Issue の本文はコマンドに埋め込まない）。
-   - それと並べて、書き込みの権限もトークンもない別のジョブ（`launch`）が game.js を取り出し、ヘッドレスの Chrome で文化祭と同じ形で**倍速**で動かす（`scripts/launch-test.mjs`。ボタンを適当に押しながら、終わるまで）。PR は待たずに作り、結果はあとで `report` ジョブが PR（固まったらラベル「起動テストで止まった」）・Issue・中継に知らせる。8 秒以上返事がない（無限ループ）か、起動できなければ「提出失敗」。制作ページは 提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み / 提出失敗 で見せる（PR #56、taka01）。
+   - それと並べて、書き込みの権限もトークンもない別のジョブ（`launch`）が game.js を取り出し、ヘッドレスの Chrome で文化祭と同じ形で**倍速**で動かす（`scripts/launch-test.mjs`。ボタンを適当に押しながら、ゲームの時間で最初の10秒。機械が遅いとゲームも遅くなるので、`update` に渡る時間で数える）。PR は待たずに作り、結果はあとで `report` ジョブが PR（固まったらラベル「起動テストで止まった」）・Issue・中継に知らせる。8 秒以上返事がない（無限ループ）か、起動できないか、始まって3秒のうちにエラーで止まれば「提出失敗」。そのあとのエラーは知らせるだけで、続きは人が遊んで確かめる。制作ページは 提出中 → 自動チェック中 → 提出完了（承認待ち）→ 承認済み / 提出失敗 で見せる（PR #56、taka01）。
 3. `games/<年（JST）>/<メンバーID>/<作品ID>-<安全な名前>/` に足す PR を作り、Issue に結果をコメント。作品IDは `game.js` の `gameId` が優先。
    - フォルダは作品ID の部分で照合する（名前が `ID-` で始まるもの）。安全な名前が変わっていたら `git mv` で名前を変え、`festival/*.js` の場所も書き換える。
    - 制作ページが作る作品ID は数字を1つ以上ふくむ（AI が自分で考えた「shooting」のような名前と取り違えないため）。この形でないものは作品ID として扱わない。
    - PR の本文の「▶ テストプレイ」で、マージ前の作品をブラウザで遊べる（`apps/site/playtest.html?game=<場所>`、PR #69）。公開サイトのページが、提出用のブランチ `submission/<メンバーID>/<作品ID>` の `game.js` を raw.githubusercontent.com から読む。ギャラリーと同じ sandbox の中で動かし、決まった形の場所しか開かないので、ほかのブランチやフォークのコードは動かない。エンジンと素材は公開中のもの。GitHub 側が約5分覚えるので、出し直した直後は前の版が出ることがある。タッチの端末では画面にボタンを出し、`play.html` に `key` の連絡を送ってキーのかわりにする。
-4. 部員が PR をマージすると、Pages に公開され、ギャラリーと文化祭に入る。
+4. PR がマージされると、Pages に公開され、ギャラリーと文化祭に入る。
+   - 変数 `GG_AUTO_MERGE` が `on` なら、起動テストに通った「🚀 提出する」の提出を `report` ジョブが自動でマージする（判断は `scripts/auto-merge.mjs`）。Actions がしたマージでは main への push の workflow が動かないので、`pages.yml` を呼んで公開する。テストしたものと同じ中身（コミットの sha）のときだけマージする。
+   - 人がマージするもの: Issue からの提出、作品の移動、文化祭のセット（いちばん新しい年度）に入っている作品、自分の作品のフォルダ以外も変わる提出、起動テストができなかった提出。
 
 **サムネイル**: 作品のフォルダの `cover.jpg`。制作ページから必ず一緒に送られる（ZIP なら `cover.jpg`、ワンクリックなら `cover`）。`submission.mjs` が形を確かめて入れる。届かないとき（中継が前の版のとき）や決まりに合わないときは、前のものを残す。ビルドは data URL にして `assets.js` と文化祭の作品ファイルに入れる（sandbox の中からファイルは読めないため）。
 
@@ -322,7 +324,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 | `npm run dev`   | ビルドして制作ページを開く                                                                                                              |
 
 - `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、サイトの4つのページを1つずつ Vite でまとめて（`bundlePage`）URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
-- `check.yml`: PR ごとに、テスト・lint・書式・ビルドと `npm run test:browser`。エンジン・ライブラリ・依存を変えた PR では、全作品の起動テスト（`npm run test:games`）も。生徒の提出で Actions が作る PR では動かない（GitHub の決まり）ので、`submission.yml` がチェックする。
+- `check.yml`: PR ごとに、テスト・lint・書式・ビルドと、ブラウザのテスト（`test:browser:studio` と `test:browser:site` の2つに分けて同時に）。生徒の作品だけを変える PR では、ブラウザのテストはしない。エンジン・ライブラリ・依存を変えた PR では、起動テストそのものの確認（`npm run test:launch`）と、全作品の起動テスト（`npm run test:games`。終わりまで遊ぶ）も。生徒の提出で Actions が作る PR では動かない（GitHub の決まり）ので、`submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
 - `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（追加、AI のコード、変更を目立たせる・やめる、代わりの素材、入れ替え、前の版、ZIP、削除）と全作品のバックアップ（`tests/studio.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。

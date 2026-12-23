@@ -97,7 +97,7 @@ function submitText(s: LastSubmit, stage: SubmitStage | null): Text {
       look: "plain",
       text: s.timeout
         ? `⏳ 自動チェックの結果がまだ届いていません（${when}）。少しあとで、このタブを開き直してください。`
-        : "⏳ 自動チェック中です。ゲームを実際に動かして、固まらないか確かめています（1〜2分）…",
+        : "⏳ 自動チェック中です。ゲームを実際に動かして、遊べるか確かめています（1分くらい）…",
     };
   if (stage === "waiting")
     return {
@@ -108,7 +108,10 @@ function submitText(s: LastSubmit, stage: SubmitStage | null): Text {
           : `✅ 提出できました（${when}）。先輩が遊んで確かめて承認すると、ギャラリーに載ります。`,
     };
   if (stage === "approved")
-    return { look: "ok", text: `🎉 承認されました。ギャラリーに載ります（提出 ${when}）。` };
+    return {
+      look: "ok",
+      text: `🎉 取り込まれました。数分でギャラリーに載ります（提出 ${when}）。`,
+    };
   return {
     look: "danger",
     text: `❌ 提出できませんでした（${when}）。直してから、もう一度押してください。`,
