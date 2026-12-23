@@ -136,7 +136,26 @@ function fresh(dir) {
 // ---------- 文化祭プレイヤー ----------
 const festival = join(dist, "festival");
 fresh(festival);
-cpSync(join(root, "apps", "festival"), festival, { recursive: true });
+cpSync(join(root, "apps", "festival"), festival, {
+  recursive: true,
+  filter: (src) => !src.endsWith(".ts"),
+});
+// ES Modules は file:// で読めないので、エンジンと同じく、ふつうのスクリプト1つにまとめる
+await build({
+  configFile: false,
+  publicDir: false,
+  logLevel: "warn",
+  build: {
+    outDir: festival,
+    emptyOutDir: false,
+    lib: {
+      entry: join(root, "apps", "festival", "festival.ts"),
+      name: "GGFestival",
+      formats: ["iife"],
+      fileName: () => "festival.js",
+    },
+  },
+});
 writeFileSync(
   join(festival, "engine.js"),
   `window.__ggEngine = ${JSON.stringify(readFileSync(engine, "utf8"))};\n`,
@@ -156,13 +175,6 @@ writeFileSync(
 const fontFile = join(root, "apps", "festival", "fonts", "dela-gothic-one.woff2");
 const fontScript = `window.__ggFont = "data:font/woff2;base64,${readFileSync(fontFile).toString("base64")}";\n`;
 writeFileSync(join(festival, "font.js"), fontScript);
-// 内蔵の効果音。file:// では import を使えないので、ふつうのスクリプトに直す
-const sounds = readFileSync(join(root, "packages", "engine", "src", "builtin-sounds.js"), "utf8");
-writeFileSync(
-  join(festival, "sounds.js"),
-  `(() => {\n${sounds.replace("export function", "function")}\nwindow.__ggSound = playBuiltin;\n})();\n`,
-);
-
 const year = process.argv[2];
 const playlists = readdirSync(join(root, "festival"))
   .filter((f) => f.endsWith(".js"))
