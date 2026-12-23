@@ -74,6 +74,8 @@ assert.equal(read('// controls: { space: "x" }\n'), null);
 const image = controlsImage([{ icon: "space", text: '<b>&"\ud800\u0001' }]);
 assert.ok(!decodeURIComponent(image.url).includes("<b>"));
 assert.ok(decodeURIComponent(image.url).includes("&#60;b&#62;&#38;&#34;"));
+const widthOf = (text) => controlsImage([{ icon: "click", text }]).width;
+assert.ok(widthOf("💎") > widthOf("あ")); // 絵文字は広いので、右はしが切れないように
 const many = controlsImage(
   ["horizontal", "vertical", "space", "shift", "drag", "click"].map((icon) => ({
     icon,

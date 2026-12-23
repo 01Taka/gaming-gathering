@@ -21,7 +21,7 @@ GG.defineGame({
   imports: [],
   standIns: {},
 
-  controls: { move: "移動", space: "長押しでインク" },
+  controls: { move: "移動", space: "長押しで発射" },
   timeLimit: 40,
   background: "#2b3245",
 

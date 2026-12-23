@@ -20,7 +20,7 @@ GG.defineGame({
   imports: [],
   standIns: {},
 
-  controls: { space: "長押しで進む" },
+  controls: { space: "長押しで前進" },
   timeLimit: 30,
   background: "#f3e5ab",
 

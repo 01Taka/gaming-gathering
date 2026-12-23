@@ -23,7 +23,7 @@ GG.defineGame({
     description: "💎を押して数字をふやそう！出てくるスキルを選んで、もっと速く",
   },
 
-  controls: { click: "💎やカードを押す" },
+  controls: { click: "💎をたたく・カードを選ぶ" },
   timeLimit: 60,
   background: "#1d1b3a",
 

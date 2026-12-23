@@ -9,7 +9,7 @@ GG.defineGame({
     description: "のぼっていく ふうせんを わろう！ 15こでクリア",
   },
 
-  controls: { click: "ふうせんをわる" },
+  controls: { click: "ふうせんを割る" },
   timeLimit: 30,
   background: "#fff8e1",
 

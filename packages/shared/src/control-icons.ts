@@ -82,9 +82,15 @@ export const controlIconUrl = (icon: ControlIcon) =>
 const TEXT = 32;
 const TEXT_GAP = 14;
 const ITEM_GAP = 46;
-/** 文字のおおよその幅。日本語は1文字分、半角は 0.62 文字分 */
+/** 文字のふちと、書体による幅の違いで切れないように、左右にあける幅 */
+const PAD = 12;
+/** 文字のおおよその幅。日本語は1文字分、半角は 0.62 文字分、絵文字は少し広い。つなぎの文字は数えない */
 const textWidth = (text: string) =>
-  [...text].reduce((sum, c) => sum + (/[\u0020-\u007e\uff61-\uff9f]/.test(c) ? 0.62 : 1), 0) * TEXT;
+  [...text].reduce((sum, c) => {
+    if (c === "\u200d" || c === "\ufe0e" || c === "\ufe0f") return sum;
+    if (/\p{Extended_Pictographic}/u.test(c)) return sum + 1.35;
+    return sum + (/[\u0020-\u007e\uff61-\uff9f]/.test(c) ? 0.62 : 1);
+  }, 0) * TEXT;
 const escapeXml = (text: string) =>
   text
     // XML に書けない文字が1つでもあると、画像が丸ごと出なくなる
@@ -94,16 +100,16 @@ const escapeXml = (text: string) =>
 
 /** アイコンと説明を横1列に並べた画像。width と height は、1280×720 の画面に出す大きさ。多いときは縮める */
 export function controlsImage(items: ControlItem[], maxWidth = 1120) {
-  let x = 0;
+  let x = PAD;
   let body = "";
   for (const { icon, text } of items) {
-    if (x) x += ITEM_GAP;
+    if (body) x += ITEM_GAP;
     body += `<g transform="translate(${x})">${ICONS[icon].body}</g>`;
     x += ICONS[icon].width + TEXT_GAP;
     body += `<text x="${x}" y="${HEIGHT / 2 + 11}" font-family="${FONT}" font-size="${TEXT}" font-weight="700" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${escapeXml(text)}</text>`;
     x += textWidth(text);
   }
-  const width = Math.max(1, x);
+  const width = x + PAD;
   const scale = Math.min(1, maxWidth / width);
   return { url: toUrl(width, HEIGHT, body), width: width * scale, height: HEIGHT * scale };
 }

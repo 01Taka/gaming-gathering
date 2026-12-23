@@ -24,7 +24,7 @@ GG.defineGame({
   },
 
   // ---- ここから変えてよい ----
-  controls: { move: { horizontal: "移動", vertical: "↑回転 ↓早く落とす" }, space: "回転", shift: "一気に落とす" },
+  controls: { move: { horizontal: "ブロックを動かす", vertical: "↑回す ↓早く落とす" }, space: "回す", shift: "一気に落とす" },
   timeLimit: 90,
   background: "#16213e",
 
