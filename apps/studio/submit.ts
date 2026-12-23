@@ -135,7 +135,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * 結果が届くまで待つ。PR ができたあとは、起動テストの結果（launch）が届くまで続けて待つ（onUpdate で途中の結果を知らせる）。
- * 届かないまま時間が過ぎたら、最後に分かった結果に timeout: true を付けて返す
+ * 届かないまま時間が過ぎたら、最後に分かった結果に timeout: true を付けて返す。
+ * 問い合わせを断られても、提出そのものは進んでいるので、失敗にはせずに聞き直す
  */
 export async function waitResult(
   ticket: string,
@@ -154,11 +155,8 @@ export async function waitResult(
       continue;
     }
     if (r.ok) return r;
-    if (r.code !== "network") {
-      // 原因を調べるときのために、問い合わせた受付番号をコンソールに残す
-      console.warn("結果の問い合わせに失敗しました", { ticket, r });
-      return r;
-    }
+    // 原因を調べるときのために、問い合わせた受付番号をコンソールに残す
+    if (r.code !== "network") console.warn("結果の問い合わせに失敗しました", { ticket, r });
   }
   return { ...last, timeout: true };
 }

@@ -87,7 +87,7 @@ async function waitAndRecord(projectKey: string, last: LastSubmit): Promise<Last
     const r = await waitResult(last.ticket, (mid) => {
       updateProject(projectKey, { lastSubmit: merge(mid) }).catch(() => {});
     });
-    const next = r.ok ? merge(r) : { ...last, state: "error", message: r.message || "" };
+    const next = merge(r);
     const fields: Partial<Project> = { lastSubmit: next };
     if (last.kind === "move" && last.to && (next.state === "ok" || next.state === "same"))
       fields.submittedAs = { memberId: last.to, gameId: last.gameId };
@@ -101,7 +101,10 @@ async function waitAndRecord(projectKey: string, last: LastSubmit): Promise<Last
 /** 開いた作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
 export function resumeWaiting({ key, lastSubmit: s }: Draft) {
   const stage = submitStage(s); // 移動も、結果待ちなら submitting になる
-  if (!oneClickEnabled() || !key || !s || (stage !== "submitting" && stage !== "checking")) return;
+  // 受け付けたあとで「失敗」になったものも、もう一度聞く（結果の問い合わせだけが失敗していたことがあるため）
+  const unsettled =
+    stage === "submitting" || stage === "checking" || (s?.state === "error" && s.ticket);
+  if (!oneClickEnabled() || !key || !s || !unsettled) return;
   if (!s.ticket) {
     // 送っている途中でページを閉じた: 届いたか分からないので、送り直せるようにする
     const message =
@@ -300,6 +303,13 @@ export async function submitWork() {
     sendSubmit({ passphrase, memberId, gameId, key: workKey, title: meta.title, code, cover }),
   );
   if (!r.ok) {
+    // 受け付けられなかっただけなので、前の提出（公開済みかもしれない）の結果は「失敗」で消さない
+    const before = submitStage(lastSubmit);
+    if (before && before !== "failed" && before !== "submitting") {
+      await updateProject(key, { lastSubmit });
+      alert(`今回の提出は受け付けられませんでした。\n${r.message}\n\n前の提出はそのままです。`);
+      return;
+    }
     await updateProject(key, { lastSubmit: { ...sending, state: "error", message: r.message } });
     return;
   }

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 
 globalThis.window = {};
-const { codeHash, isSameAsLast, submitStage } = await import("../apps/studio/submit.ts");
+const { codeHash, isSameAsLast, submitStage, waitResult } =
+  await import("../apps/studio/submit.ts");
 
 const submit = (o) => submitStage({ kind: "submit", ...o });
 assert.equal(submitStage(null), null);
@@ -45,4 +46,38 @@ assert.equal(isSameAsLast(last({ state: "ok", codeHash: "other" }), me), false);
 assert.equal(isSameAsLast(last({ state: "ok", memberId: "2026-other-one" }), me), false);
 // 前の版の記録（codeHash がない）は止めない
 assert.equal(isSameAsLast({ kind: "submit", state: "ok", gameId: me.gameId }, me), false);
+
+// 結果の問い合わせを断られても、提出の失敗にはせずに聞き直す
+const { fetch, setTimeout: realTimeout } = globalThis;
+const { now } = Date;
+const { warn } = console;
+/** answers を順番に返す中継で待つ。最後の答えはくり返す。待ち時間は、時計だけを進める */
+const waitWith = async (answers) => {
+  let clock = 0;
+  Date.now = () => clock;
+  console.warn = () => {};
+  globalThis.setTimeout = (f, ms) => {
+    clock += ms;
+    return realTimeout(f, 0);
+  };
+  globalThis.fetch = async () => ({
+    json: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+  });
+  try {
+    return await waitResult("t000001", () => {});
+  } finally {
+    Object.assign(globalThis, { fetch, setTimeout: realTimeout });
+    Date.now = now;
+    console.warn = warn;
+  }
+};
+const refused = { ok: false, code: "notfound", message: "受付番号が見つかりません" };
+const passed = { ok: true, state: "ok", launch: "ok", prUrl: "x" };
+assert.deepEqual(await waitWith([refused, { ok: true, state: "受付" }, refused, passed]), passed);
+assert.deepEqual(await waitWith([{ ...passed, launch: "" }, refused]), {
+  ...passed,
+  launch: "",
+  timeout: true,
+});
+assert.equal(submit(await waitWith([refused])), "submitting");
 console.log("submit: ok");
