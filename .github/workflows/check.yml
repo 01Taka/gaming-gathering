@@ -1,9 +1,12 @@
 # PR の自動チェック。main に入る前に、テスト・lint・書式・ビルドと、画面の動きを確かめる
-# （生徒の提出で Actions が作る PR では、GitHub の決まりで動かない。そちらは submission.yml がチェックする）
+# （生徒の作品だけを変える PR では動かさない。そちらは submission.yml がチェックする）
 name: PR のチェック
 
 on:
   pull_request:
+    # Actions が作った提出の PR では、承認待ちのまま自動マージされて「失敗」と残ってしまうため、始めから動かさない
+    paths-ignore:
+      - "games/2*/**"
 
 permissions:
   contents: read
@@ -44,27 +47,13 @@ jobs:
             script: test:browser:site
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2 # PR を main に合わせたコミットと、その1つ前（main）を比べる
-      - id: changed
-        name: 生徒の作品（games/<年>/）のほかに変更があるか
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)games/2*'; then
-            echo "作品だけの変更なので、画面のテストはしません"
-          else
-            echo "pages=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-node@v4
-        if: steps.changed.outputs.pages
         with:
           node-version: 22
           cache: npm
-      - if: steps.changed.outputs.pages
-        run: npm ci
-      - if: steps.changed.outputs.pages
-        run: npm run build
-      - if: steps.changed.outputs.pages
-        run: npm run ${{ matrix.script }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm run ${{ matrix.script }}
 
   games:
     name: 全作品の起動テスト（エンジンを変えたとき）

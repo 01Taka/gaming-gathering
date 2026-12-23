@@ -97,15 +97,14 @@ async function call(body: Record<string, string>): Promise<RelayAnswer> {
         "提出の受け付けにつながりませんでした。インターネットにつながっているか確かめて、もう一度押してください。",
     };
   }
-  try {
-    return await res.json();
-  } catch {
-    return {
-      ok: false,
-      code: "network",
-      message: "提出の受け付けから正しい返事が来ませんでした。少しあとでもう一度押してください。",
-    };
-  }
+  const data: RelayAnswer | null = await res.json().catch(() => null);
+  // Apps Script は、まれに中身のない { ok: true }（doGet の返事）を返す。受付番号も状態もなければ、返事とみなさない
+  if (data && (!data.ok || data.ticket || data.state)) return data;
+  return {
+    ok: false,
+    code: "network",
+    message: "提出の受け付けから正しい返事が来ませんでした。少しあとでもう一度押してください。",
+  };
 }
 
 /** 作品を送る。学籍番号は送らない（中継のシートにも残さない。taka01） */
@@ -135,7 +134,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * 結果が届くまで待つ。PR ができたあとは、起動テストの結果（launch）が届くまで続けて待つ（onUpdate で途中の結果を知らせる）。
- * 届かないまま時間が過ぎたら、最後に分かった結果に timeout: true を付けて返す
+ * 届かないまま時間が過ぎたら、最後に分かった結果に timeout: true を付けて返す。
+ * 問い合わせを断られても、提出そのものは進んでいるので、失敗にはせずに聞き直す
  */
 export async function waitResult(
   ticket: string,
@@ -154,11 +154,8 @@ export async function waitResult(
       continue;
     }
     if (r.ok) return r;
-    if (r.code !== "network") {
-      // 原因を調べるときのために、問い合わせた受付番号をコンソールに残す
-      console.warn("結果の問い合わせに失敗しました", { ticket, r });
-      return r;
-    }
+    // 原因を調べるときのために、問い合わせた受付番号をコンソールに残す
+    if (r.code !== "network") console.warn("結果の問い合わせに失敗しました", { ticket, r });
   }
   return { ...last, timeout: true };
 }

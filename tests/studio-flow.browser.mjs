@@ -4,6 +4,7 @@
 //   ・AI の「できない」答えと、メッセージ
 //   ・エラーの行を見る
 //   ・作品の削除（Enter や Esc では消えない）
+//   ・提出の結果: 問い合わせだけの失敗は開き直すと直る。断られた出し直しは、前の結果を消さない
 //   ・学籍番号を直したときの、提出した作品の移動と、合言葉
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -33,6 +34,8 @@ const moves = [];
 const browser = await openBrowser({
   onRelay(body) {
     if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
+    if (body.action === "submit")
+      return { ok: false, code: "passphrase", message: "提出には、サークルの合言葉が必要です" };
     if (body.title === "合言葉がいる") {
       if (body.passphrase === "ひみつ") return { ok: true, ticket: "t000002" };
       return { ok: false, code: "passphrase", message: "合言葉が違います。" };
@@ -219,6 +222,51 @@ const scenes = [
     );
     await until(async () => (await s.code()).includes(B), "残った作品を開く");
   }),
+
+  scene(
+    "提出の結果",
+    {
+      projects: [
+        {
+          ...works()[0],
+          // すぐ終わるので、提出の前のサムネイルも早く撮れる
+          code: game("作品いち", A, 1).replace(
+            "setup()",
+            "update(g) {\n    if (g.time >= 1) g.end({ cleared: false, stars: 0 });\n  },\n  setup()",
+          ),
+          submitKey: "a".repeat(64),
+          submittedAs: { memberId: OLD_ID, gameId: A },
+          // 前の版で、中身のない返事を結果として残したもの
+          lastSubmit: {
+            kind: "submit",
+            ticket: "t000009",
+            state: "",
+            message: "",
+            at: Date.now(),
+            gameId: A,
+            memberId: OLD_ID,
+          },
+        },
+      ],
+      settings,
+    },
+    async (s) => {
+      const { page } = s;
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      const result = page.locator("#oneclick-result");
+      await result.getByText("提出できました").waitFor();
+      // 合言葉が違って断られても、「提出失敗」にしない
+      await page.click("#oneclick-submit");
+      await page
+        .locator("#choice-buttons button", { hasText: "提出する" })
+        .click({ timeout: 30000 }); // サムネイルを撮り終わるまで待つ
+      for (let i = 0; i < 3; i++) assert.match(await choose(page, "決定"), /合言葉が必要です/);
+      assert.match(await choose(page), /受け付けられませんでした/);
+      await result.getByText("提出できました").waitFor();
+      assert.equal((await s.saved())[0].lastSubmit.ticket, "t000009");
+    },
+  ),
 
   scene(
     "作品の移動",
