@@ -3,7 +3,9 @@ import {
   controlItems,
   controlsImage,
   controlsText,
+  descriptionLayout,
   readMeta,
+  titleSize,
 } from "../../packages/shared/src/index.ts";
 import { CoverArea } from "./CoverArea.tsx";
 import { Box, Button, cx, Heading } from "./kit.tsx";
@@ -57,12 +59,14 @@ export function ThumbTab() {
   );
 }
 
-/** 見本の中の1行。場所と大きさは、エンジンの 1280×720 の画面と同じ割合 */
+/** 見本の中の1行。場所と大きさは、エンジンの showTitle（1280×720 の画面）と同じ割合 */
 const LINE =
-  "absolute left-[6.25%] w-[87.5%] -translate-y-1/2 leading-tight wrap-anywhere whitespace-pre-wrap [text-shadow:0_0_0.12em_#000]";
+  "absolute left-1/2 w-[89%] -translate-1/2 leading-tight text-balance wrap-anywhere whitespace-pre-wrap";
+/** 1280×720 の画面での大きさを、見本の大きさに直す */
+const px = (size: number) => `${size / 12.8}cqw`;
 
-/** エンジンの titleBackground と同じ色と暗さ */
-const COVER_SHADE = "linear-gradient(rgb(8 16 30 / 62%), rgb(8 16 30 / 62%))";
+/** エンジンの titleBackground と同じ色と明るさ */
+const COVER_SHADE = "linear-gradient(rgb(8 16 30 / 25%), rgb(8 16 30 / 25%))";
 const NO_COVER = "linear-gradient(var(--cover-top), var(--cover-bottom))";
 
 /** タイトル画面の見本（入力中の名前と説明も、すぐに映る） */
@@ -73,8 +77,6 @@ function Preview(props: {
   image?: string;
 }) {
   const { meta, title, how, image } = props;
-  // エンジンの clampTimeLimit と同じ
-  const limit = Math.max(5, Math.min(90, Math.round(meta.timeLimit ?? 30)));
   const controls = controlsImage(controlItems(meta.controls));
   return (
     <div
@@ -84,34 +86,41 @@ function Preview(props: {
       aria-label="タイトル画面の見本"
       style={{ backgroundImage: image ? `${COVER_SHADE}, url("${image}")` : NO_COVER }}
     >
-      <span className={cx(LINE, "top-[28.5%] font-heading text-[5.63cqw]")} id="thumb-show-title">
+      <span
+        className={cx(LINE, "top-[29.9%] font-heading [paint-order:stroke]")}
+        id="thumb-show-title"
+        style={{ fontSize: px(titleSize(title)), WebkitTextStroke: `${px(14)} #0d1b2a` }}
+      >
         {title}
       </span>
       <span
-        className={cx(LINE, "top-[40.3%] text-[2.34cqw] text-[#b0bec5]")}
+        className="absolute top-[50.7%] left-1/2 -translate-1/2 rounded-full bg-star px-[2.66cqw] py-[0.94cqw] leading-tight whitespace-nowrap text-[#0d1b2a]"
+        style={{ fontSize: px(32) }}
+      >
+        スペース / クリック でスタート
+      </span>
+      <span
+        className="absolute top-[63.1%] right-[2.2%] -translate-y-1/2 rounded-full bg-[#0d1b2a] px-[1.25cqw] py-[0.47cqw] leading-tight whitespace-nowrap text-[#cfd8dc]"
         id="thumb-show-author"
+        style={{ fontSize: px(22) }}
       >
         作: {meta.author}
       </span>
+      <div className="absolute inset-x-0 top-[68.06%] bottom-0 bg-[#0d1b2a]" />
       <span
-        className={cx(LINE, "top-[53.5%] text-[2.66cqw] text-[#e0f7fa]")}
+        className={cx(LINE, "top-[75.7%]")}
         id="thumb-show-description"
+        style={{ fontSize: px(descriptionLayout(how).size) }}
       >
         {how}
       </span>
       <img
-        className="absolute top-[70.1%] left-1/2 max-w-none -translate-1/2"
+        className="absolute left-1/2 max-w-none -translate-1/2"
         id="thumb-show-controls"
-        style={{ width: `${controls.width / 12.8}%` }}
+        style={{ top: how ? "90.6%" : "84%", width: `${controls.width / 12.8}%` }}
         src={controls.url}
         alt={controlsText(meta.controls)}
       />
-      <span className={cx(LINE, "top-[82.2%] text-[2.19cqw] text-[#b0bec5]")} id="thumb-show-time">
-        制限時間 {limit}秒
-      </span>
-      <span className={cx(LINE, "top-[90.3%] text-[2.34cqw] text-star")}>
-        スペース / クリック でスタート
-      </span>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import {
   controlItems,
   controlKinds,
   controlsImage,
+  descriptionLayout,
+  titleSize,
   controlsProblem,
   controlsText,
   readMeta,
@@ -84,6 +86,15 @@ const many = controlsImage(
 );
 assert.ok(many.width <= 1120 && many.height < image.height);
 assert.match(controlIconUrl("move"), /^data:image\/svg\+xml,/);
+
+// タイトル画面の文字の大きさ: 長い名前は縮み、長い説明は帯に収まる行数になる
+assert.equal(titleSize("りんごキャッチ"), 100);
+assert.ok(titleSize("とてもとても長い名前のゲーム") < 100);
+assert.equal(titleSize("あ".repeat(60)), 56);
+assert.deepEqual(descriptionLayout("ばくだんに注意！"), { size: 34, lines: 1 });
+assert.deepEqual(descriptionLayout("あ".repeat(60)), { size: 34, lines: 2 });
+assert.deepEqual(descriptionLayout("あ\nい"), { size: 34, lines: 2 });
+assert.deepEqual(descriptionLayout("あ".repeat(80)), { size: 28, lines: 2 });
 
 // 提出のチェック
 const check = (line) => {
