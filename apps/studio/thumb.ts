@@ -2,7 +2,7 @@
 import { parseSetup, readMeta } from "../../packages/shared/src/index.ts";
 import { madeByStudio, warnPasteMistake } from "./paste.ts";
 import { getStudio, setStudio } from "./state.ts";
-import { toast } from "./ui.js";
+import { toast } from "./ui.ts";
 import { editNames } from "./versions.ts";
 
 export type ThumbTexts = { title: string; howToPlay: string };

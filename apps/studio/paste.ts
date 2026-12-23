@@ -1,7 +1,8 @@
 // クリップボードからの貼り付けと、取り違えの見分け
+import { ask } from "./ask.ts";
 import { THUMB_MARK } from "./prompts.ts";
 import { setStudio } from "./state.ts";
-import { ask, copiedByStudio } from "./ui.js";
+import { copiedByStudio } from "./ui.ts";
 
 /** コピーしてある文章を読んで then に渡す。読めないブラウザでは、貼り付け用の欄（PasteDialog.tsx）を出す */
 export async function readPasted(then: (text: string) => void) {

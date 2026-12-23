@@ -2,7 +2,8 @@
 // 画面（React）は useStudio で読む。変えるときは、中身を直接書きかえず、下の関数か useStudio.setState で新しい値に替える。
 import { create } from "zustand";
 
-import type { parseRequest } from "../../packages/shared/src/index.ts";
+import type { ControlKind, parseRequest } from "../../packages/shared/src/index.ts";
+import type { Choice } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import {
   type FormValues,
@@ -46,6 +47,12 @@ export type CopiedForm = {
 export type TabName = "projects" | "prompt" | "library" | "submit";
 export type ViewName = "game" | "code" | "message" | "thumb";
 
+/** 当たり判定の表示: しない / 見た目に重ねる / 判定だけ */
+export type DebugMode = "off" | "on" | "only";
+
+/** この作品では効かない操作。used なら、作品のコードはそれを使おうとしている */
+export type BlockedInput = { kind: ControlKind; used: boolean };
+
 /** AI の「できない」答え（#GG-REQUEST）を読み取ったもの */
 export type AiRequest = NonNullable<ReturnType<typeof parseRequest>>;
 
@@ -71,6 +78,16 @@ export type StudioState = {
   versions: HistoryItem[];
   /** 古い版を試しに遊んでいるときは、その版の番号（最新なら null） */
   playSeq: number | null;
+  /** 動かしているゲーム。id は動かすたびに変わる */
+  play: { id: number; code: string } | null;
+  /** ゲームの様子の一言 */
+  playStatus: string;
+  debug: DebugMode;
+  blockedInput: BlockedInput | null;
+  /** マウスとキーの両方を使うことを知らせている */
+  tellBoth: boolean;
+  /** 「コード」で見せたい行（見せたら null） */
+  codeLine: number | null;
   /** 最後に動かしたとき、エラーなしで始まったか。動かしてからコードを貼り替えたら null */
   lastRun: "ok" | "error" | null;
   /** サムネイルの名前や説明を変えたあと、まだ動かし直していない */
@@ -97,6 +114,10 @@ export type StudioState = {
   backingUp: boolean;
   /** AI の改善案を、部員に自動で送る */
   sendFeedback: boolean;
+  /** 保存の様子の一言 */
+  saveStatus: string;
+  /** 答えを待っている確認 */
+  asking: { message: string; choices: Choice[]; resolve: (value: string) => void } | null;
   /** クリップボードを読めないときの、貼り付け欄に貼った文章を渡す先（null なら閉じている） */
   pasteInto: ((text: string) => void) | null;
   /** 学籍番号を聞いている */
@@ -141,6 +162,12 @@ export const useStudio = create<StudioState>()(() => ({
   projects: [],
   versions: [],
   playSeq: null,
+  play: null,
+  playStatus: "",
+  debug: "off",
+  blockedInput: null,
+  tellBoth: false,
+  codeLine: null,
   lastRun: null,
   titleChanged: false,
   thumbUndo: null,
@@ -154,6 +181,8 @@ export const useStudio = create<StudioState>()(() => ({
   backup: null,
   backingUp: false,
   sendFeedback: true,
+  saveStatus: "",
+  asking: null,
   pasteInto: null,
   askingId: false,
   newForm: {},
@@ -188,9 +217,7 @@ export function remember(name: string, value: unknown) {
 let saveTimer = 0;
 let savePending = false;
 
-const showSaveStatus = (text: string) => {
-  document.getElementById("save-status")!.textContent = text;
-};
+const showSaveStatus = (saveStatus: string) => setStudio({ saveStatus });
 
 export async function saveNow() {
   clearTimeout(saveTimer);

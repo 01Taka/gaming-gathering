@@ -5,7 +5,7 @@ import { backupDue, backupFiles, planRestore, readBackup } from "./backup.ts";
 import { getSetting, readEverything, setSetting, writeRestored } from "./db.ts";
 import { openProject } from "./projects.ts";
 import { getStudio, reloadProjects, savePendingEdits, setStudio } from "./state.ts";
-import { download, toast, today } from "./ui.js";
+import { download, toast, today } from "./ui.ts";
 import { reloadVersions } from "./versions.ts";
 import { showTab } from "./views.ts";
 

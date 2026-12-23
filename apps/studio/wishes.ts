@@ -15,7 +15,7 @@ import type { Wishes } from "./db.ts";
 import { formValues, setCopiedForm, setFormValues, SYNC_FORM } from "./prompt-form.ts";
 import { buildAssetSyncPrompt } from "./prompts.ts";
 import { editDraft, getStudio } from "./state.ts";
-import { copyText, toast } from "./ui.js";
+import { copyText, toast } from "./ui.ts";
 
 /** コードともう合っている変更は覚えない */
 function change(edit: (wishes: Wishes) => Wishes) {

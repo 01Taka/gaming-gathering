@@ -8,6 +8,7 @@ import {
 import { readWishes } from "./asset-work.ts";
 import { readCover, readCoverInput, readCoverPast, stopShooting } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
+import { runGame } from "./game.ts";
 import {
   type Draft,
   emptyDraft,
@@ -22,10 +23,7 @@ import { resumeWaiting } from "./submit-flow.ts";
 import { reloadVersions } from "./versions.ts";
 import { uniqueGameId } from "./work-ids.ts";
 
-/** 開いた作品を動かす（studio.js） */
-let onOpened = () => {};
-export const whenOpened = (act: () => void) => (onOpened = act);
-
+/** 作品を開いて、そのまま動かす */
 export async function openProject(p: Partial<Project>) {
   await savePendingEdits();
   stopShooting();
@@ -64,7 +62,7 @@ export async function openProject(p: Partial<Project>) {
   reloadVersions();
   if (draft.key) remember("lastProject", draft.key);
   resumeWaiting(draft);
-  onOpened();
+  runGame();
 }
 
 /** 新しい作品を始める。作品として保存するのは、はじめてコードを貼ったとき */

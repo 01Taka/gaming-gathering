@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 
 import type { AssetItem } from "./asset-store.ts";
 import { playItem } from "./play-item.ts";
-import { copyText } from "./ui.js";
+import { copyText } from "./ui.ts";
 
 /** 線の絵（24×24）の中身 */
 const ICONS = {

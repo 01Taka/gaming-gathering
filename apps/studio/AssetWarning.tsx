@@ -1,12 +1,13 @@
 import { changeLines, hasCode } from "./asset-state.ts";
 import { useStudio } from "./state.ts";
+import { showTab } from "./views.ts";
 import { copyWishes, discardWishes, extraWish, setExtraWish } from "./wishes.ts";
 
 /**
  * まだコードに入っていない素材の変更（取り込み・入れ替え・代わり）の警告。素材エディタと開発エディタの両方に出す。
  * 閉じているあいだは、1行目とボタンだけ
  */
-export function AssetWarning({ openAssetEditor }: { openAssetEditor?: () => void }) {
+export function AssetWarning({ canOpen = false }) {
   const open = useStudio((s) => s.warningOpen);
   const extra = useStudio(extraWish);
   // 変更は、開いている作品と読み込んだ素材で決まる
@@ -59,8 +60,8 @@ export function AssetWarning({ openAssetEditor }: { openAssetEditor?: () => void
           📋 素材の変更をAIに頼む文章をコピー
         </button>
         {/* 全部やめるのは、変更を目で見られる素材エディタだけにする */}
-        {openAssetEditor ? (
-          <button type="button" id="asset-open" onClick={openAssetEditor}>
+        {canOpen ? (
+          <button type="button" id="asset-open" onClick={() => showTab("library")}>
             素材エディタを開く
           </button>
         ) : (

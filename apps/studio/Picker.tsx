@@ -37,7 +37,7 @@ import {
   usePicker,
 } from "./picker-state.ts";
 import { useStudio } from "./state.ts";
-import { toast } from "./ui.js";
+import { toast } from "./ui.ts";
 import { importAsset, setStandIn, swapAsset } from "./wishes.ts";
 
 export function Picker() {

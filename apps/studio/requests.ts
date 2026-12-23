@@ -2,7 +2,7 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { sameText, sendFeedback } from "./feedback.ts";
 import { type AiRequest, editDraft, getStudio } from "./state.ts";
-import { copyText } from "./ui.js";
+import { copyText } from "./ui.ts";
 
 /** 「できない」答えを作品に残し、開発者に送る */
 export function recordRequest(req: AiRequest) {

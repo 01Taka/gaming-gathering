@@ -16,7 +16,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { listOwnAssets, type OwnAsset } from "./db.ts";
 import { setStudio } from "./state.ts";
-import { bytesToDataUrl, fresh } from "./ui.js";
+import { bytesToDataUrl, fresh } from "./ui.ts";
 
 /** 素材を読み直したことを、画面（React）に知らせる */
 const tellRead = () => setStudio(({ assetsRead }) => ({ assetsRead: assetsRead + 1 }));

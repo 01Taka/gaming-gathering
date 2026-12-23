@@ -1,5 +1,6 @@
 // ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitResult.tsx
 import { readMeta } from "../../packages/shared/src/index.ts";
+import { ask } from "./ask.ts";
 import { ensureCover } from "./cover.ts";
 import {
   getSetting,
@@ -31,7 +32,7 @@ import {
   waitResult,
 } from "./submit.ts";
 import { blockers } from "./submit-checks.ts";
-import { ask, toast } from "./ui.js";
+import { toast } from "./ui.ts";
 import { showView } from "./views.ts";
 
 /** 作品の値を変えて保存する（今開いている作品でも、ほかの作品でも） */
