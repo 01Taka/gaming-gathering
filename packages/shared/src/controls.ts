@@ -41,7 +41,7 @@ export const CONTROL_KINDS: Record<ControlKind, string> = {
 const KEYS = ["move", "space", "shift", "drag", "click"] as const;
 const MOVE_KEYS = ["horizontal", "vertical"] as const;
 const FORM =
-  '使う操作だけを controls: { move: "動く", space: "ジャンプ" } の形で書いてください。書けるのは move / space / shift / drag / click で、move は { horizontal: "左右の説明", vertical: "上下の説明" } とも書けます（使うほうだけでよい）';
+  '使う操作だけを controls: { move: "移動", space: "ジャンプ" } の形で書いてください。書けるのは move / space / shift / drag / click で、move は { horizontal: "左右の説明", vertical: "上下の説明" } とも書けます（使うほうだけでよい）';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -106,7 +106,7 @@ export function controlKinds(controls: unknown): ControlKind[] {
   return [...new Set(controlItems(controls).map(({ icon }) => KIND_OF[icon]))];
 }
 
-/** 操作と説明を文にする（例「左右: 動く、スペース: ジャンプ」） */
+/** 操作と説明を文にする（例「左右: 移動、スペース: ジャンプ」） */
 export function controlsText(controls: unknown): string {
   return controlItems(controls)
     .map(({ icon, text }) => `${CONTROL_NAMES[icon]}: ${text}`)

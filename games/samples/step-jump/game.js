@@ -9,7 +9,7 @@ GG.defineGame({
     description: "足場をわたって、星を6こ全部あつめよう！",
   },
 
-  controls: { move: { horizontal: "動く" }, space: "ジャンプ" },
+  controls: { move: { horizontal: "移動" }, space: "ジャンプ" },
   timeLimit: 40,
   background: "#bde0fe",
 

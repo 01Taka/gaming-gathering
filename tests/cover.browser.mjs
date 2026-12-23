@@ -138,7 +138,7 @@ const OWN = "icon-mine-a2b3c4";
  */
 const game = (n) => `GG.defineGame({
   api: 1,
-  controls: { move: "動く" },
+  controls: { move: "移動" },
   timeLimit: 10,
   background: "#203040",
   imports: [],

@@ -14,7 +14,7 @@ GG.defineGame({
     description: "インクを撃って、自分の色で床を塗りつぶそう！",
   },
   id: "ink-battle-arena",
-  controls: { move: "動く", space: "インクを撃つ" },
+  controls: { move: "移動", space: "インクを撃つ" },
   timeLimit: 30,
   background: "#eeeeee",
 

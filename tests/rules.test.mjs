@@ -322,7 +322,7 @@ console.log("setup: ok");
   ])
     assert.equal(coverBytes(bad), null);
 
-  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: { move: "動く" } });');
+  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: { move: "移動" } });');
   const pack = (data) =>
     checkPackage([
       { name: "game.js", data: code },
@@ -340,12 +340,12 @@ console.log("cover: ok");
 // meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
 {
   const base =
-    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: { move: "動く" },\n  setup(g) {},\n});';
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: { move: "移動" },\n  setup(g) {},\n});';
   const how = '{ と } と setup( と `x` と "y" と $& をよけよう';
   const full = setMetaFields(base, { title: "a", description: how });
   new Function(full);
   assert.equal(readMeta(full).description, how);
-  assert.deepEqual(readMeta(full).controls, { move: "動く" });
+  assert.deepEqual(readMeta(full).controls, { move: "移動" });
   assert.equal(hideMeta(full), base);
   assert.equal(readMeta(setMetaFields(full, { description: "" })).description, "");
   assert.equal(setMetaFields(full, {}), full);

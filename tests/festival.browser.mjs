@@ -92,7 +92,7 @@ writeFileSync(
       title: "はやいゲーム",
       author: "test-member",
       controls: [
-        { icon: "move", text: "動く" },
+        { icon: "move", text: "移動" },
         { icon: "space", text: "ジャンプ" },
       ],
       timeLimit: 30,
@@ -395,7 +395,7 @@ const tests = {
           player: "1",
           turn: "プレイヤー1の番！",
           title: "はやいゲーム",
-          controls: ["true 動く", "true ジャンプ"],
+          controls: ["true 移動", "true ジャンプ"],
           image: true,
           stars: 0,
         }),

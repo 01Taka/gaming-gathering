@@ -14,7 +14,7 @@ GG.defineGame({
     description: "ペンキで床を自分の色に塗ろう。自分の色の上でもぐると、速く動けてペンキも補給できる！",
   },
   id: "penki-battle",
-  controls: { move: "動く", space: "撃つ", shift: "もぐって補給", drag: "ねらって撃つ" },
+  controls: { move: "移動", space: "撃つ", shift: "もぐって補給", drag: "ねらって撃つ" },
   timeLimit: 45,
   background: "#2b2d42",
 

@@ -9,7 +9,7 @@ GG.defineGame({
     description: "はねるボールと回るバーをよけきろう！",
   },
 
-  controls: { move: { horizontal: "動く" }, space: "ジャンプ" },
+  controls: { move: { horizontal: "移動" }, space: "ジャンプ" },
   timeLimit: 30,
   background: "#fef9ef",
 

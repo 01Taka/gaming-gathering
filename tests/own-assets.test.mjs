@@ -99,7 +99,7 @@ const bare = `/* #GG-NOTES
 GG.defineGame({
   api: 1,
   gameId: "k7q2xm4p",
-  controls: { move: "動く" },
+  controls: { move: "移動" },
   background: "#fff",
 
   setup(g) {
@@ -179,7 +179,7 @@ assert.deepEqual(nullImagesIn(setAssets(nullCode, {})), []);
 const looks = { "bg-mine-a": "#7b3fe4", "icon-mine-a": "⭐", "icon-mine-b": "👨‍👩‍👧" };
 assert.deepEqual(readAssets(setAssets(bare, { standIns: looks })).standIns, looks);
 // gameId を書き忘れたコードを貼り直しても、形は同じになる
-const noId = 'GG.defineGame({\n  api: 1,\n  controls: { move: "動く" },\n\n  setup() {},\n});';
+const noId = 'GG.defineGame({\n  api: 1,\n  controls: { move: "移動" },\n\n  setup() {},\n});';
 const place = (code) => setMetaFields(setAssets(code, {}), { gameId: "k7q2xm4p", title: "あ" });
 const plain = (code) => hideMeta(setMetaFields(hideAssets(code), { gameId: "" }));
 assert.equal(plain(place(noId)), plain(setAssets(noId, {})));

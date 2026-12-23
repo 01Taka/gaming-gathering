@@ -952,9 +952,9 @@ try {
       await page.waitForTimeout(200);
     }
   };
-  await play(`controls: { move: "動く" }, update(g) { ${seen} }`);
+  await play(`controls: { move: "移動" }, update(g) { ${seen} }`);
   await frameOf().waitForFunction(() => window.testSeen);
-  assert.equal(await page.innerText("#keys"), "矢印・WASD: 動く");
+  assert.equal(await page.innerText("#keys"), "矢印・WASD: 移動");
   await press("ArrowUp", 4);
   await press("Space", 2);
   await page.locator("#stage iframe").click();
@@ -1004,7 +1004,7 @@ try {
     ["drag", true],
   ]) {
     await play(
-      `controls: { move: { horizontal: "動く" }, ${name}: "押す" }, update(g) { ${look} }`,
+      `controls: { move: { horizontal: "移動" }, ${name}: "押す" }, update(g) { ${look} }`,
     );
     if (await page.isVisible("#both-ok")) await page.click("#both-ok");
     await frameOf().waitForFunction(() => window.testSeen);
@@ -1027,7 +1027,7 @@ try {
 
   // マウスとキーの両方を使う作品には、最初の1回だけ知らせる
   assert.ok(await page.isHidden("#both-box")); // マウスだけの作品では出ない
-  await play('controls: { move: "動く", drag: "撃つ" }, update() {}');
+  await play('controls: { move: "移動", drag: "撃つ" }, update() {}');
   await page.locator("#both-box").waitFor();
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "both.png") });
   await page.click("#both-ok");
@@ -1124,7 +1124,7 @@ try {
   const setup =
     "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\n/* #GG-SETUP\ntitle: ねこの魚キャッチ\nslug: cat-fish\n*/\n";
   const thumbGame = (n, extra = "") =>
-    `GG.defineGame({\n  api: 1,\n${extra}  controls: { move: "動く" },\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
+    `GG.defineGame({\n  api: 1,\n${extra}  controls: { move: "移動" },\n  timeLimit: 30,\n\n  setup() {\n    this.n = ${n};\n  },\n});`;
   await page.click('[data-tab="projects"]');
   await page.click("#new-project");
   await page.click('[data-view="thumb"]');
@@ -1140,7 +1140,7 @@ try {
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
   assert.equal(await page.inputValue("#game-description"), "");
   assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
-  assert.equal(await page.getAttribute("#thumb-show-controls", "alt"), "矢印・WASD: 動く");
+  assert.equal(await page.getAttribute("#thumb-show-controls", "alt"), "矢印・WASD: 移動");
   // 見出しの書体が、sandbox の中のゲームにも届いている
   await until(
     () =>

@@ -14,20 +14,20 @@ import {
 } from "../packages/shared/src/index.ts";
 
 // 上下左右をまとめた move と、左右・上下に分けた move
-const together = { click: "選ぶ", move: "動く", space: "ジャンプ" };
+const together = { click: "選ぶ", move: "移動", space: "ジャンプ" };
 assert.deepEqual(controlItems(together), [
-  { icon: "move", text: "動く" },
+  { icon: "move", text: "移動" },
   { icon: "space", text: "ジャンプ" },
   { icon: "click", text: "選ぶ" },
 ]);
 assert.deepEqual([...controlInputs(together)], ["horizontal", "vertical", "space", "click"]);
-const apart = { move: { vertical: "↑回転", horizontal: "動く" } };
+const apart = { move: { vertical: "↑回転", horizontal: "移動" } };
 assert.deepEqual(controlItems(apart), [
-  { icon: "horizontal", text: "動く" },
+  { icon: "horizontal", text: "移動" },
   { icon: "vertical", text: "↑回転" },
 ]);
-assert.deepEqual([...controlInputs({ move: { horizontal: "動く" } })], ["horizontal"]);
-assert.equal(controlsText(apart), "左右: 動く、上下: ↑回転");
+assert.deepEqual([...controlInputs({ move: { horizontal: "移動" } })], ["horizontal"]);
+assert.equal(controlsText(apart), "左右: 移動、上下: ↑回転");
 
 // 絞り込みの種類: ドラッグもクリックも「マウス」1つ
 assert.deepEqual(controlKinds(apart), ["move"]);
@@ -54,8 +54,8 @@ for (const [value, reason] of [
 
 // コードを実行しないで読む
 const read = (text) => readMeta(`GG.defineGame({ api: 1, ${text} setup(g) {} });`).controls;
-assert.deepEqual(read('controls: { move: "動く", space: "ジャンプ" },'), {
-  move: "動く",
+assert.deepEqual(read('controls: { move: "移動", space: "ジャンプ" },'), {
+  move: "移動",
   space: "ジャンプ",
 });
 assert.deepEqual(
@@ -88,7 +88,7 @@ const check = (line) => {
   const code = `GG.defineGame({ api: 1, meta: { title: "t" }, ${line} setup(g) {} });`;
   return checkPackage([{ name: "game.js", data: new TextEncoder().encode(code) }]);
 };
-assert.deepEqual(check('controls: { move: "動く" },').errors, []);
+assert.deepEqual(check('controls: { move: "移動" },').errors, []);
 assert.match(check("").errors[0], /controls/);
 assert.match(check('controls: "move",').errors[0], /"move"/);
 
