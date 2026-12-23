@@ -117,7 +117,7 @@ try {
   git(work, "init", "-q", "-b", "main");
   git(work, "config", "user.name", "test");
   git(work, "config", "user.email", "test@example.com");
-  for (const d of ["scripts", "apps/studio"])
+  for (const d of ["scripts", "packages/shared"])
     cpSync(join(root, d), join(work, d), { recursive: true });
   cpSync(join(root, "package.json"), join(work, "package.json"));
   git(work, "add", "-A");

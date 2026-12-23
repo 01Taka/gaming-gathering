@@ -31,7 +31,7 @@
     </main>
     <script vite-ignore src="config.js"></script>
     <script type="module">
-      import { CONTROL_KINDS, controlKinds } from "../studio/rules.js";
+      import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
       import { coverOf, el, fromToday, keysOf, workCard } from "./works.js";
 
       const $ = (id) => document.getElementById(id);

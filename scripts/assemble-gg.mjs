@@ -15,8 +15,14 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "vite";
 
-import { validateCatalog } from "../apps/studio/library.js";
-import { keyLabels, COVER_FILE, coverProblem, hideMeta, readMeta } from "../apps/studio/rules.js";
+import {
+  COVER_FILE,
+  coverProblem,
+  hideMeta,
+  keyLabels,
+  readMeta,
+  validateCatalog,
+} from "../packages/shared/src/index.ts";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 import { dataUrl, libraryAssets } from "./library-assets.mjs";
 

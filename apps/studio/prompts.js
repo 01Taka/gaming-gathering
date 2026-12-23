@@ -1,8 +1,13 @@
 // 開発エディタ（プロンプトエディタ）: 今の状況を選ぶと、生徒が書くところだけを出し、
 // 説明書・コード・素材の一覧・これまでの経緯などは自動で付けて、ChatGPT に送る文章を組み立てる。
 
-import { BUILTIN_SE } from "./library.js";
-import { assetFieldsText, controlsText, hideMeta, readMeta } from "./rules.js";
+import {
+  assetFieldsText,
+  BUILTIN_SE,
+  controlsText,
+  hideMeta,
+  readMeta,
+} from "../../packages/shared/src/index.ts";
 
 /**
  * 状況ごとの入力欄。type は textarea（既定）/ version（戻る版を選ぶ）/ snapshot（画面の状態を取り込む）/

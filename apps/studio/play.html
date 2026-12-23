@@ -64,7 +64,7 @@
           return;
         }
 
-        // 終わらないくり返しの見張り。制作ページが、作品の while や for の中にこの呼び出しを差し込む（loop-guard.js）。
+        // 終わらないくり返しの見張り。制作ページが、作品の while や for の中にこの呼び出しを差し込む（loop-guard.ts）。
         // 1回の処理（1コマ分の update など）の中で LOOP_LIMIT_MS を過ぎたら、知らせてから止める
         var LOOP_LIMIT_MS = 2000;
         var loopStart = 0; // 今の処理で、はじめてくり返しに入った時刻（0 はまだ）

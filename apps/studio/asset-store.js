@@ -1,13 +1,15 @@
 // 素材そのもの: 素材ライブラリ（library/）と、このブラウザのオリジナル素材（全作品で共有）
 import {
+  ASSET_TYPES,
   BUILTIN_SE,
   compactAssetLines,
+  defaultStandIn,
+  extOf,
   genreOfId,
   GENRES,
   OWN_ID_RE,
   standInKind,
-} from "./library.js";
-import { ASSET_TYPES, defaultStandIn, extOf } from "./rules.js";
+} from "../../packages/shared/src/index.ts";
 import { listOwnAssets } from "./store.js";
 import { bytesToDataUrl, fresh } from "./ui.js";
 

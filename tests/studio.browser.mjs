@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { makeZip, readZip } from "../apps/studio/zip.js";
+import { makeZip, readZip } from "../packages/shared/src/index.ts";
 import { findChrome } from "../scripts/find-chrome.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");

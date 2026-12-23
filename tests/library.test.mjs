@@ -16,7 +16,7 @@ import {
   ownIdsIn,
   unknownLibraryIdsIn,
   validateCatalog,
-} from "../apps/studio/library.js";
+} from "../packages/shared/src/index.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const libDir = join(root, "library");

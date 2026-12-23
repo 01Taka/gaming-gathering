@@ -14,8 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { coverBytes } from "../apps/studio/rules.js";
-import { readZip } from "../apps/studio/zip.js";
+import { coverBytes, readZip } from "../packages/shared/src/index.ts";
 import { findChrome } from "../scripts/find-chrome.mjs";
 import { putStored } from "./studio-page.mjs";
 

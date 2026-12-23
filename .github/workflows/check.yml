@@ -54,7 +54,7 @@ jobs:
       - id: changed
         name: 作品の動きに関わる変更があるか
         run: |
-          if git diff --quiet HEAD^1 HEAD -- packages/engine library package-lock.json scripts/launch-all.mjs scripts/launch-test.mjs scripts/library-assets.mjs; then
+          if git diff --quiet HEAD^1 HEAD -- packages/engine packages/shared library package-lock.json scripts/launch-all.mjs scripts/launch-test.mjs scripts/library-assets.mjs; then
             echo "変更がないので、起動テストはしません"
           else
             echo "engine=true" >> "$GITHUB_OUTPUT"

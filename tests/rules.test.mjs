@@ -1,15 +1,23 @@
 // 作品ID・安全な名前・コードへの書き戻しの決まりを確かめる（npm test）
 import assert from "node:assert/strict";
 import {
+  checkPackage,
+  coverBytes,
+  coverProblem,
+  dropSetup,
   GAME_ID_RE,
+  hideMeta,
+  LIMITS,
+  linesAround,
   newGameId,
   parseNotes,
+  parseSetup,
   readMeta,
   sanitizeSlug,
   setMetaFields,
   SLUG_RE,
   workFolderName,
-} from "../apps/studio/rules.js";
+} from "../packages/shared/src/index.ts";
 
 // 作品ID: 英小文字1文字 + 英小文字・数字7文字
 for (let i = 0; i < 200; i++) {
@@ -160,7 +168,6 @@ console.log("prompts: ok");
 
 // ver（制作ページだけが数える版の番号）は AI に送る文章に出さない
 {
-  const { hideMeta } = await import("../apps/studio/rules.js");
   const withVer =
     'GG.defineGame({\n  api: 1,\n  meta: { title: "t", ver: 3 },\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
   assert.equal(hideMeta(withVer), withVer.replace('  meta: { title: "t", ver: 3 },\n', ""));
@@ -224,7 +231,6 @@ console.log("samples: ok");
 
 // サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す
 {
-  const { dropSetup, hideMeta, parseSetup } = await import("../apps/studio/rules.js");
   const { buildThumbPrompt } = await import("../apps/studio/prompts.js");
   const answer =
     "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\nfoo: 1\n*/\n";
@@ -289,8 +295,6 @@ console.log("setup: ok");
 
 // サムネイル: 640×360 の JPEG だけを受け取り、使えないものはないのと同じにする
 {
-  const { checkPackage, coverBytes, coverProblem, LIMITS } =
-    await import("../apps/studio/rules.js");
   // JPEG の印 → 飛ばす区切り（APP0）→ 縦横の書いてある区切り（SOF0）
   const jpeg = (w, h, extra = 0) =>
     Uint8Array.from([
@@ -334,7 +338,6 @@ console.log("cover: ok");
 
 // meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
 {
-  const { hideMeta } = await import("../apps/studio/rules.js");
   const base =
     'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: "move",\n  setup(g) {},\n});';
   const how = '{ と } と setup( と `x` と "y" と $& をよけよう';
@@ -362,7 +365,6 @@ assert.equal(
 
 // AI に伝える場所: 行番号のかわりに前後の行。meta は見せない
 {
-  const { linesAround } = await import("../apps/studio/rules.js");
   const full = setMetaFields(
     'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: x,\n\n  setup(g) {\n    a();\n  },\n});',
     { ver: 2, title: "t", author: "a" },

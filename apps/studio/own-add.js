@@ -1,8 +1,16 @@
 // オリジナル素材を追加する画面と、スプライトシートから1コマを選ぶ画面
 import { ownAssets, refreshOwnAssets } from "./asset-store.js";
-import { cellRect, detectGrid, GENRES, gridSize } from "./library.js";
+import {
+  ASSET_TYPES,
+  cellRect,
+  detectGrid,
+  extOf,
+  formatSize,
+  GENRES,
+  gridSize,
+  LIMITS,
+} from "../../packages/shared/src/index.ts";
 import { LABEL_MAX, newOwnId, uniqueLabel } from "./own-assets.js";
-import { ASSET_TYPES, extOf, formatSize, LIMITS } from "./rules.js";
 import { saveOwnAsset } from "./store.js";
 import { $, bytesToDataUrl } from "./ui.js";
 

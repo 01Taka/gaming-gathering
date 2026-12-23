@@ -3,9 +3,8 @@
 //   works.json     … 作品（今のコード、依頼文の入力、「できない」の記録、作品の鍵、提出の状態）
 //   history.json   … これまでのバージョン。似たコードが続くので、1つのファイルにまとめるとよく縮む
 //   own.json       … オリジナル素材の名前・ジャンル・フォルダ。ファイルは assets/<id>.<拡張子>
-import { GENRES, OWN_ID_RE } from "./library.js";
+import { ASSET_TYPES, GENRES, OWN_ID_RE } from "../../packages/shared/src/index.ts";
 import { commonId } from "./own-assets.js";
-import { ASSET_TYPES } from "./rules.js";
 import { newProjectKey } from "./store.js";
 
 export const BACKUP_MARK = "gg-backup.json";

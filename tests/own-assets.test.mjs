@@ -15,7 +15,19 @@ import {
   wishStandIn,
   wishSwap,
 } from "../apps/studio/asset-work.js";
-import { OWN_ID_RE, standInKind } from "../apps/studio/library.js";
+import {
+  ASSET_NAME_RE,
+  hideAssets,
+  hideImports,
+  hideMeta,
+  nullImagesIn,
+  OWN_ID_RE,
+  readAssets,
+  readMeta,
+  setAssets,
+  setMetaFields,
+  standInKind,
+} from "../packages/shared/src/index.ts";
 import {
   absorbAssets,
   commonId,
@@ -24,17 +36,6 @@ import {
   uniqueLabel,
 } from "../apps/studio/own-assets.js";
 import { buildAssetSyncPrompt, buildPrompt, swapsText } from "../apps/studio/prompts.js";
-import {
-  ASSET_NAME_RE,
-  hideAssets,
-  hideImports,
-  hideMeta,
-  nullImagesIn,
-  readAssets,
-  readMeta,
-  setAssets,
-  setMetaFields,
-} from "../apps/studio/rules.js";
 
 let n = 0;
 const makeId = (genre) => `${genre}-mine-n${++n}`;

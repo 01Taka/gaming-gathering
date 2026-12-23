@@ -4,8 +4,16 @@
 //     コードに書いてある（imports と standIns）。状態を変えるのは、AI が出したコードだけ
 //   wishes: { imports: { [ID]: true = 取り込む / false = やめる }, standIns: { [ID]: 自分で選んだ代わり }, swaps: { [もとの ID]: 新しい ID } }
 //     作品のデータに保存し、貼り付けたコードが合うまで覚えておく。合ったら忘れる
-import { BUILTIN_SE, builtinSeIn, libraryIdsIn, OWN_ID_RE, ownIdsIn } from "./library.js";
-import { defaultStandIn, hideAssets, readAssets } from "./rules.js";
+import {
+  BUILTIN_SE,
+  builtinSeIn,
+  defaultStandIn,
+  hideAssets,
+  libraryIdsIn,
+  OWN_ID_RE,
+  ownIdsIn,
+  readAssets,
+} from "../../packages/shared/src/index.ts";
 
 const isMap = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 

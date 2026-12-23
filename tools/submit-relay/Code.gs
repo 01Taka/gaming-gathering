@@ -39,7 +39,7 @@ const LAUNCH_LABELS = {
 };
 const MAX_TEXT = 4000;
 
-// 提出の決まり（apps/studio/member-id.js・rules.js と同じ）
+// 提出の決まり（packages/shared/src と同じ）
 const MEMBER_ID_RE = /^(?=.*-)[a-z0-9][a-z0-9-]{2,39}$/;
 const GAME_ID_RE = /^[a-z](?=[a-z0-9]*\d)[a-z0-9]{7}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
