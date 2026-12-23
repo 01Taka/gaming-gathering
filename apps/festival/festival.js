@@ -3,6 +3,8 @@
   "use strict";
 
   var config = window.__festivalConfig || { title: "Gaming Gathering", sets: [] };
+  // 作品の名前・作者・操作・サムネイルの有無（ビルドが作る works.js）。ない作品は、名前なしの紺色で出す
+  var works = window.__ggWorks || {};
   var MAX_PLAYERS = 4;
   var LOAD_TIMEOUT_SEC = 15; // 読み込みが終わる（ready が届く）まで
   // 作品からの合図（1秒ごと）がこれだけ途切れたら、固まったとみなす
@@ -17,6 +19,8 @@
   var EXTRA_SEC = 30; // 制限時間のほかに待つ時間（タイトル・カウントダウン・結果画面と、遅いPCの分）
   var RESULT_WAIT_MS = 2800;
   var IDLE_TO_LOBBY_SEC = 90;
+  var REVEAL_MS = 600; // 最終結果で、1本ずつ星を出す間
+  var FINAL_GUARD_MS = 1500; // 結果が出そろった直後の連打で、待機画面に戻らないように
 
   var state = {
     screen: "lobby",
@@ -29,12 +33,43 @@
     play: null, // 遊んでいる作品の見張り（startGame で作り直す）
     advanceTimer: null,
     lastInput: Date.now(),
-    finalShownAt: 0,
+    finalDoneAt: 0, // 最終結果が出そろった時刻（0 なら、まだ途中）
   };
 
   var $ = function (id) {
     return document.getElementById(id);
   };
+  function make(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  }
+
+  function fillCover(box, ref) {
+    box.textContent = "";
+    if (!works[ref] || !works[ref].cover) return box;
+    var img = make("img");
+    img.src = "games/" + ref + ".jpg";
+    img.alt = "";
+    box.appendChild(img);
+    return box;
+  }
+
+  /** stars 個ぶん光った星を、total 個ならべる */
+  function fillStars(box, stars, total) {
+    box.textContent = "";
+    for (var i = 0; i < total; i++) box.appendChild(make("span", i < stars ? "" : "empty", "★"));
+  }
+
+  // 音は、最初にキーが押されてから用意する（ブラウザは、操作の前に音を出させない）
+  var audio = null;
+  function sound(name) {
+    if (!window.__ggSound || !window.AudioContext) return;
+    audio = audio || new AudioContext();
+    window.__ggSound(audio, audio.destination, name, 0.6);
+  }
+
   // 作品ごとに iframe を作り直す。終わったら消して、キーボードの入力を親画面に戻す
   var frame = null;
 
@@ -55,24 +90,57 @@
   }
 
   // ---------- 待機画面 ----------
+  /** 背景に、サムネイルをゆっくり流す */
+  function renderWall() {
+    var refs = Object.keys(works).filter(function (ref) {
+      return works[ref].cover;
+    });
+    if (!refs.length) return;
+    for (var r = 0; r < 3; r++) {
+      var row = make("div", "wall-row");
+      // 横長の画面でも途切れないよう、少ないときはくり返す。後ろの半分は、前の半分と同じ並び
+      var half = refs.length * Math.ceil(6 / refs.length);
+      for (var i = 0; i < half * 2; i++) {
+        row.appendChild(fillCover(make("div", "cover"), refs[((i % half) + r * 2) % refs.length]));
+      }
+      $("wall").appendChild(row);
+    }
+  }
+
+  /** 遊ぶのにかかるおよその時間（分）。1本につき、交代や結果の画面で30秒ほど足す */
+  function minutesOf(games) {
+    var sec = games.reduce(function (sum, ref) {
+      return sum + ((works[ref] && works[ref].timeLimit) || 90) + 30;
+    }, 0);
+    return Math.max(1, Math.round(sec / 60));
+  }
+
   function renderLobby() {
     $("festival-title").textContent = config.title || "Gaming Gathering";
     var setList = $("set-list");
     setList.textContent = "";
     config.sets.forEach(function (set, i) {
-      var div = document.createElement("div");
-      div.className = "choice" + (i === state.setIndex ? " selected" : "");
-      div.textContent = set.name + "（" + set.games.length + "本）";
+      var div = make("div", "set" + (i === state.setIndex ? " selected" : ""));
+      var covers = make("div", "set-covers");
+      set.games.forEach(function (ref) {
+        covers.appendChild(fillCover(make("div", "cover"), ref));
+      });
+      div.appendChild(covers);
+      div.appendChild(make("span", "", set.name));
+      div.appendChild(
+        make("span", "small", set.games.length + "本・約" + minutesOf(set.games) + "分"),
+      );
       setList.appendChild(div);
     });
     var playerList = $("player-list");
     playerList.textContent = "";
     for (var p = 1; p <= MAX_PLAYERS; p++) {
-      var div = document.createElement("div");
-      div.className = "choice" + (p === state.players ? " selected" : "");
-      div.textContent = p + "人";
-      playerList.appendChild(div);
+      playerList.appendChild(
+        make("div", "player" + (p === state.players ? " selected" : ""), p + "人"),
+      );
     }
+    $("lobby-help").textContent =
+      (config.sets.length > 1 ? "↑ ↓ でセット、" : "") + "← → で人数をえらべます";
   }
 
   function toLobby() {
@@ -101,17 +169,38 @@
     }, 0);
   }
 
+  /** 使うもの（works.js の keys）を、キーの絵にする */
+  var KEY_LABELS = {
+    move: ["←", "→", "↑", "↓"],
+    space: ["スペース"],
+    shift: ["シフト"],
+    mouse: ["マウス"],
+  };
+
   function showSwap() {
     clearTimers();
     state.lastInput = Date.now();
-    $("swap-progress").textContent = "ゲーム " + (state.index + 1) + " / " + state.games.length;
-    $("swap-player").textContent =
-      state.players > 1 ? "次は プレイヤー " + currentPlayer() + " の番！" : "次のゲーム！";
-    $("swap-hint").textContent =
-      state.players > 1 && state.index > 0 ? "キーボードを交代してね" : "";
-    $("swap-stars").textContent =
-      state.results.length > 0 ? "ここまでのチームの星: " + totalStars() : "";
+    var ref = state.games[state.index];
+    var info = works[ref] || { title: "", author: "", keys: [] };
+    var many = state.players > 1;
+    $("swap").dataset.player = many ? currentPlayer() : "";
+    $("swap-progress").textContent = state.index + 1 + " / " + state.games.length + " 本目";
+    $("swap-number").textContent = many ? currentPlayer() : "";
+    $("swap-turn").textContent = many ? "プレイヤー" + currentPlayer() + "の番！" : "次のゲーム！";
+    $("swap-hint").textContent = many && state.index > 0 ? "キーボードを交代してね" : "";
+    fillCover($("swap-cover"), ref);
+    $("swap-title").textContent = info.title;
+    $("swap-author").textContent = info.author ? "作: " + info.author : "";
+    $("swap-keys").textContent = "";
+    info.keys.forEach(function (kind) {
+      KEY_LABELS[kind].forEach(function (label) {
+        $("swap-keys").appendChild(make("kbd", "", label));
+      });
+    });
+    $("swap-keys-row").hidden = !info.keys.length;
+    fillStars($("swap-stars"), totalStars(), state.games.length * 3);
     show("swap");
+    sound("powerup");
   }
 
   // ---------- 作品の読み込み ----------
@@ -179,8 +268,8 @@
     removeFrame();
     var ref = state.games[state.index];
     var play = {
-      title: ref,
-      author: "",
+      title: (works[ref] && works[ref].title) || ref,
+      author: (works[ref] && works[ref].author) || "",
       ready: false,
       started: false, // 最初の合図（alive）が届いた
       recorded: false, // 結果は1本につき1回だけ数える
@@ -288,37 +377,52 @@
   // ---------- 最終結果 ----------
   function showFinal() {
     clearTimers();
-    var max = state.results.length * 3;
-    $("final-stars").textContent = totalStars() + " / " + max;
     var table = $("final-table");
     table.textContent = "";
     state.results.forEach(function (r, i) {
-      var tr = document.createElement("tr");
-      var cells = [
-        state.players > 1 ? "P" + ((i % state.players) + 1) : String(i + 1),
-        r.title + (r.author ? "（作: " + r.author + "）" : ""),
-        r.skipped ? "スキップ" : "",
-      ];
-      cells.forEach(function (text, c) {
-        var td = document.createElement("td");
-        if (c === 2 && !r.skipped) {
-          td.className = "stars";
-          for (var k = 0; k < 3; k++) {
-            var star = document.createElement("span");
-            star.textContent = "★";
-            if (k >= r.stars) star.className = "empty";
-            td.appendChild(star);
-          }
-        } else {
-          td.textContent = text;
-        }
-        tr.appendChild(td);
-      });
+      var tr = make("tr", "waiting");
+      var badge = make("span", "badge", String((i % state.players) + 1));
+      if (state.players > 1) badge.dataset.player = badge.textContent;
+      else badge.textContent = i + 1;
+      var stars = make("td", r.skipped ? "" : "stars", r.skipped ? "スキップ" : "");
+      if (!r.skipped) fillStars(stars, r.stars, 3);
+      tr.appendChild(make("td")).appendChild(badge);
+      tr.appendChild(make("td", "", r.title + (r.author ? "（作: " + r.author + "）" : "")));
+      tr.appendChild(stars);
       table.appendChild(tr);
     });
-    state.finalShownAt = Date.now();
+    state.finalDoneAt = 0;
     state.lastInput = Date.now();
+    $("final").classList.remove("done");
+    showTotal();
     show("final");
+    state.advanceTimer = setTimeout(revealFinal, REVEAL_MS);
+  }
+
+  /** 最終結果を1本ずつ出し、チームの星に足していく。all なら、残りを全部すぐに出す */
+  function revealFinal(all) {
+    clearTimers();
+    var waiting = document.querySelectorAll("#final-table tr.waiting");
+    var count = all === true ? waiting.length : 1;
+    for (var i = 0; i < count; i++) waiting[i].classList.remove("waiting");
+    showTotal();
+    if (count < waiting.length) {
+      sound("coin");
+      state.advanceTimer = setTimeout(revealFinal, REVEAL_MS);
+      return;
+    }
+    state.finalDoneAt = Date.now();
+    $("final").classList.add("done");
+    sound("clear");
+  }
+
+  /** 出し終わった作品の星の合計 */
+  function showTotal() {
+    var shown = state.results.length - document.querySelectorAll("#final-table tr.waiting").length;
+    var stars = state.results.slice(0, shown).reduce(function (sum, r) {
+      return sum + r.stars;
+    }, 0);
+    $("final-stars").textContent = stars + " / " + state.results.length * 3;
   }
 
   function clearTimers() {
@@ -389,13 +493,18 @@
         e.preventDefault();
         startSet();
         return;
+      } else {
+        return;
       }
+      sound("click");
       renderLobby();
     } else if (state.screen === "swap" && isA) {
       e.preventDefault();
+      sound("start");
       startGame();
-    } else if (state.screen === "final" && isA && Date.now() - state.finalShownAt > 2000) {
-      toLobby();
+    } else if (state.screen === "final" && isA) {
+      if (!state.finalDoneAt) revealFinal(true);
+      else if (Date.now() - state.finalDoneAt > FINAL_GUARD_MS) toLobby();
     }
   });
 
@@ -409,5 +518,6 @@
   if (config.sets.length === 0) {
     $("festival-title").textContent = "playlist.js にセットがありません";
   }
+  renderWall();
   renderLobby();
 })();

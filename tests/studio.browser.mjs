@@ -176,8 +176,8 @@ try {
   await page.goto(`${base}/studio/`);
   if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
 
-  const pasteCode = async (code) => {
-    await page.click("#paste-run");
+  const pasteWith = (button) => async (code) => {
+    await page.click(button);
     await page.locator("#paste-box").waitFor();
     await page.evaluate((text) => {
       const data = new DataTransfer();
@@ -187,6 +187,7 @@ try {
         .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
     }, code);
   };
+  const pasteCode = pasteWith("#paste-run");
   const copied = async (selector) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.evaluate(() => navigator.clipboard.writeText("")); // 前にコピーしたものを読まないように
@@ -1085,14 +1086,7 @@ try {
   console.log("フォームのクリア: OK");
 
   // サムネイル: はじめのコードの #GG-SETUP から名前が入り、AI に送る文章には出ない
-  const thumbPaste = (text) =>
-    page.evaluate((t) => {
-      const data = new DataTransfer();
-      data.setData("text", t);
-      document
-        .getElementById("thumb-paste")
-        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
-    }, text);
+  const thumbPaste = pasteWith("#thumb-paste");
   const codeHas = (text) =>
     until(async () => (await page.inputValue("#code")).includes(text), `コードに ${text}`);
   const setup =

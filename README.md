@@ -130,6 +130,7 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 
 - **エンジン・制作ページ・スクリプトなど**: MIT（[LICENSE](LICENSE)）。
 - **生徒の作品（`games/` の `game.js`）**: これも MIT（taka01 が決定）。著作権は作者（メンバーID）にあり、提出すると同じ MIT の条件で公開されます。制作ページの提出の確認画面と Issue フォームに書いてあります。作者が卒業したあとも、部員が作品を直して文化祭やギャラリーで使えるようにするためです。
+- **文化祭プレイヤーの見出しの書体（`apps/festival/fonts/`）**: Dela Gothic One、SIL Open Font License 1.1（[OFL.txt](apps/festival/fonts/OFL.txt)）。
 - **素材ライブラリ（`library/`）**: CC0（[library/README.md](library/README.md)）。作品で使えるのはライブラリの素材だけです。
 - エンジンが使っている Phaser は MIT です。
 - 制作ページが使っている acorn（コードを読む部品）も MIT です。
