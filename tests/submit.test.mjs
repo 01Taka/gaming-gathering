@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 globalThis.window = {};
-const { codeHash, isSameAsLast, sendSubmit, submitStage, waitResult } =
+const { codeHash, currentState, isSameAsLast, sendSubmit, submitStage, waitResult } =
   await import("../apps/studio/submit.ts");
 
 const submit = (o) => submitStage({ kind: "submit", ...o });
@@ -49,6 +49,26 @@ assert.equal(isSameAsLast(last({ state: "ok", codeHash: "other" }), me), false);
 assert.equal(isSameAsLast(last({ state: "ok", memberId: "2026-other-one" }), me), false);
 // 前の版の記録（codeHash がない）は止めない
 assert.equal(isSameAsLast({ kind: "submit", state: "ok", gameId: me.gameId }, me), false);
+
+// 今の作品の状態: 前の提出の結果ではなく、今の内容が提出済みかで決める
+const now1 = (s, o) => currentState(s, { ...me, known: true, ...o });
+const other = { hash: "other" };
+assert.equal(now1(null, { known: false }), "never");
+assert.equal(now1(null), "unknown"); // ZIP から読み込んだ
+for (const [o, same, changed] of [
+  [{ state: "受付" }, "sending", "changed"],
+  [{ state: "ok", launch: "" }, "sending", "changed"],
+  [{ state: "ok", launch: "ok" }, "latest", "changed"],
+  [{ state: "ok", launch: "ok", merged: true }, "latest", "changed"],
+  [{ state: "ok", launch: "hang" }, "failed", "failed"],
+  [{ state: "error" }, "failed", "failed"],
+  [{ state: "ok", launch: "ok", codeHash: undefined }, "unknown", "unknown"],
+]) {
+  assert.equal(now1(last(o)), same);
+  assert.equal(now1(last(o), other), changed);
+}
+assert.equal(now1(last({ state: "ok" }), { memberId: "2026-other-one", known: false }), "never");
+assert.equal(now1({ kind: "move", state: "ok", gameId: me.gameId }), "moved");
 
 // 結果の問い合わせを断られても、中身のない返事が来ても、提出の失敗にはせずに聞き直す
 const { fetch, setTimeout: realTimeout } = globalThis;

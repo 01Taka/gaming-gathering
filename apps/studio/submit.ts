@@ -44,8 +44,8 @@ export const isPending = (state: string | undefined) => state === "受付";
 export const LAUNCH_FAILED = ["hang", "boot-error"];
 
 /**
- * 提出の段階。制作ページはこの5つで見せる:
- * submitting（提出中）→ checking（自動チェック中）→ waiting（提出完了・承認待ち）→ approved（承認済み）、または failed（提出失敗）
+ * 最後の提出の段階:
+ * submitting（提出中）→ checking（自動チェック中）→ waiting（PR のマージ待ち）→ approved（マージ済み）、または failed（提出失敗）
  */
 export function submitStage(
   s: Pick<LastSubmit, "kind" | "state" | "launch" | "merged" | "prUrl"> | null,
@@ -80,6 +80,29 @@ export function isSameAsLast(
   if (!s || s.kind !== "submit" || !s.codeHash || s.codeHash !== hash) return false;
   if (s.memberId !== memberId || s.gameId !== gameId || s.timeout) return false;
   return submitStage(s) !== "failed";
+}
+
+/**
+ * 今の作品の提出の状態。提出の画面のいちばん上に、どれか1つを出す:
+ * never（まだ）・sending（今の内容をチェック中）・latest（今の内容が提出済み）・changed（前の提出のあとに変えた）・
+ * failed（提出できなかった）・moved（作品の移動）・unknown（前に提出したが、今の内容と同じか分からない）
+ */
+export type SubmitState =
+  "never" | "sending" | "latest" | "changed" | "failed" | "moved" | "unknown";
+
+/** known: 今のメンバーID・作品IDで提出したことがある */
+export function currentState(
+  s: LastSubmit | null,
+  now: { memberId: string; gameId: string; hash: string; known: boolean },
+): SubmitState {
+  if (s?.kind === "move") return "moved";
+  if (!s || s.gameId !== now.gameId || (s.memberId && s.memberId !== now.memberId))
+    return now.known ? "unknown" : "never";
+  const stage = submitStage(s);
+  if (stage === "failed") return "failed";
+  if (s.codeHash && s.codeHash !== now.hash) return "changed";
+  if (stage === "submitting" || stage === "checking") return "sending";
+  return s.codeHash ? "latest" : "unknown";
 }
 
 async function call(body: Record<string, string>): Promise<RelayAnswer> {
