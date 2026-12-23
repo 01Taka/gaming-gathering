@@ -1627,6 +1627,28 @@ button.quiet {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.cover-past {
+  flex: 1 0 100%;
+}
+.cover-past > span {
+  color: var(--quiet);
+  font-size: 13px;
+}
+#cover-past-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 120px));
+  gap: 8px;
+  margin-top: 4px;
+}
+#cover-past-list button {
+  padding: 0;
+  overflow: hidden;
+}
+#cover-past-list img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
 #cover-note {
   margin: 0;
 }

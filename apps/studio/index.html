@@ -421,7 +421,7 @@
                   <div class="info-body">
                     ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、自分で撮れるようになります。「撮り直す」は裏でもう1回撮り、「遊びながら撮る」は好きな場面で
                     X
-                    キーを押して撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
+                    キーを押して撮ります。前のサムネイルは5枚まで残り、押すとそれに替わって、自動更新はオフになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
                   </div>
                 </details>
               </div>
@@ -437,6 +437,10 @@
                 <button type="button" id="cover-again">🔄 撮り直す</button>
                 <button type="button" id="cover-play">📷 遊びながら撮る</button>
               </div>
+            </div>
+            <div class="cover-past" id="cover-past">
+              <span>前のサムネイル（押すと替わります）</span>
+              <div id="cover-past-list"></div>
             </div>
           </section>
           <div class="form-grid" id="thumb-form">
