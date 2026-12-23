@@ -189,6 +189,7 @@ try {
   };
   const copied = async (selector) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.evaluate(() => navigator.clipboard.writeText("")); // 前にコピーしたものを読まないように
     await page.click(selector);
     let text = "";
     await until(async () => {

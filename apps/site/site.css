@@ -1,59 +1,94 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
-  background: #f6f7f9;
-  color: #1d2430;
-  font-family: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
   font-size: 15px;
 }
 a {
-  color: #2f6fde;
+  color: var(--accent);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .top {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: #1d2430;
-  color: #fff;
+  background: var(--night);
+  color: var(--night-ink);
 }
 .top a {
-  color: #fff;
+  color: inherit;
 }
 .logo {
   font-weight: 700;
   text-decoration: none;
 }
+.top-end {
+  margin-left: auto;
+}
 main {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 16px 48px;
 }
 h1 {
   font-size: 26px;
-  margin: 8px 0 8px;
+  margin: 8px 0;
 }
 h2 {
-  font-size: 18px;
-  margin: 28px 0 10px;
+  font-size: 20px;
+  margin: var(--gap-l) 0 12px;
 }
 .lead {
-  color: #5b6576;
+  color: var(--quiet);
   margin: 0 0 24px;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* サムネイル。なければタイトル画面と同じ紺色 */
+.cover {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: linear-gradient(var(--cover-top), var(--cover-bottom));
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 作品のカード */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(max(150px, 17%), 1fr));
+  gap: var(--gap);
 }
 .card {
-  display: block;
-  background: #fff;
-  border: 1px solid #d8dde5;
-  border-radius: 10px;
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   color: inherit;
   text-decoration: none;
   text-align: left;
@@ -62,23 +97,205 @@ h2 {
 }
 .card:hover,
 .card[aria-current="true"] {
-  border-color: #2f6fde;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
-.card strong {
-  display: block;
+.card .cover {
+  width: 100%;
+  flex: none;
+}
+.card-text {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px 14px;
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.card-text strong {
+  color: var(--ink);
   font-size: 17px;
-  margin-bottom: 6px;
 }
-.card span {
-  color: #5b6576;
+
+/* トップページ */
+.welcome {
+  padding: clamp(20px, 4vw, 48px);
+  border-radius: var(--radius-l);
+  background: var(--night);
+  color: var(--night-ink);
+}
+.welcome h1 {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 5vw, 44px);
+  font-weight: 900;
+  line-height: 1.25;
+}
+.welcome h1 span {
+  display: inline-block;
+}
+.welcome p {
+  margin: 0 0 var(--gap-l);
+  color: var(--night-quiet);
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+}
+.door {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 20px;
+  border-radius: var(--radius);
+  color: var(--night-ink);
+  text-decoration: none;
+}
+.door-icon {
+  font-size: 34px;
+  line-height: 1;
+}
+.door strong {
+  font-size: 26px;
+  font-weight: 900;
+}
+.door > :last-child {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+.door-make {
+  background: var(--accent);
+}
+.door-play {
+  background: var(--star);
+  color: var(--star-ink);
+}
+.door-festival {
+  background: #b3364a;
+}
+.door:hover {
+  filter: brightness(1.08);
+}
+.door:focus-visible {
+  outline-color: var(--night-ink);
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* ギャラリー: 今日の1本 */
+.today {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: var(--night);
+  color: var(--night-ink);
+}
+.today-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: clamp(20px, 3vw, 40px);
+  color: var(--night-quiet);
+}
+.today-text h2 {
+  margin: 4px 0 8px;
+  color: var(--night-ink);
+  font-size: clamp(24px, 3.6vw, 40px);
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.today-text button {
+  margin-top: 20px;
+  padding: 12px 32px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--star);
+  color: var(--star-ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.today-text button:focus-visible {
+  outline-color: var(--night-ink);
+}
+
+/* ギャラリー: 遊ぶ画面。画面の高さに収まる幅にする */
+.player {
+  max-width: max(320px, calc((100vh - 110px) * 16 / 9));
+  margin: 0 auto;
+}
+.player-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.player-bar strong {
+  font-size: 20px;
+}
+.player-bar span {
+  color: var(--quiet);
   font-size: 13px;
 }
+.player-bar button,
+.chip {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.player-bar button {
+  margin-left: auto;
+}
+
+/* ギャラリー: 操作の絞り込み */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s);
+  margin-top: 24px;
+}
+.filter > span {
+  color: var(--quiet);
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.empty:empty {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .doors,
+  .today {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ゲームの画面 */
 .stage {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
   background: #000;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   overflow: hidden;
   margin-top: 8px;
 }
@@ -99,7 +316,7 @@ h2 {
   justify-content: center;
 }
 .empty {
-  color: #5b6576;
+  color: var(--quiet);
 }
 .tools {
   display: flex;
@@ -109,16 +326,16 @@ h2 {
 .tools button {
   font: inherit;
   padding: 10px 16px;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
   color: inherit;
   cursor: pointer;
 }
 .error {
   background: #fdecec;
   color: #8f1d1d;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   padding: 12px 16px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -156,8 +373,8 @@ h2 {
 }
 .pad button {
   border: 0;
-  border-radius: 12px;
-  background: #1d2430;
+  border-radius: var(--radius);
+  background: var(--night);
   color: #fff;
   font: inherit;
   font-size: 20px;
@@ -166,63 +383,11 @@ h2 {
   -webkit-user-select: none;
 }
 .pad button:active {
-  background: #2f6fde;
+  background: var(--accent);
 }
 .pad-ab button {
   width: 76px;
   height: 76px;
   border-radius: 50%;
   font-size: 14px;
-}
-/* ギャラリーの絞り込み */
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 24px 0 8px;
-  padding: 12px 16px;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-}
-.filter label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-}
-.card-keys {
-  display: block;
-  margin-top: 4px;
-}
-.card[hidden],
-.cards[hidden] {
-  display: none;
-}
-
-/* 作品のカードの上の部分。サムネイル。なければタイトル画面と同じ紺色 */
-.card .card-cover {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 16 / 9;
-  margin: -16px -16px 12px;
-  padding: 12px;
-  border-radius: 9px 9px 0 0;
-  background: linear-gradient(#19324b, #090f1a);
-  color: #fff;
-  text-align: center;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
-}
-.card .card-cover.has-cover {
-  background:
-    linear-gradient(rgb(0 0 0 / 40%), rgb(0 0 0 / 40%)),
-    var(--cover) center / cover;
-}
-/* 同じ行のカードと高さが違っても、絵の部分がいつも上に付くように */
-.card:has(.card-cover):not([hidden]) {
-  display: flex;
-  flex-direction: column;
-}
-.card .card-cover {
-  flex: none;
 }

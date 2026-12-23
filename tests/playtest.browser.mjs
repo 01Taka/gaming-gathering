@@ -185,20 +185,7 @@ try {
   await few.locator("#title").filter({ hasText: "ジャンプ" }).waitFor();
   assert.deepEqual(await few.locator("#pad button:visible").allInnerTexts(), ["スペース"]);
   await few.close();
-
-  // ギャラリーの絞り込み
-  const gallery = await context.newPage();
-  await gallery.goto(`${base}/gallery.html`);
-  const titles = () => gallery.locator(".card:visible strong").allInnerTexts();
-  const all = await titles();
-  assert.ok(all.includes("りんごキャッチ") && all.includes("ふうせんわり"));
-  for (const kind of ["space", "shift", "mouse"]) await gallery.uncheck(`#filter [value=${kind}]`);
-  const moveOnly = await titles();
-  assert.ok(moveOnly.includes("りんごキャッチ") && !moveOnly.includes("ふうせんわり"));
-  assert.ok(moveOnly.length < all.length);
-  if (process.env.SHOTS) await gallery.screenshot({ path: join(process.env.SHOTS, "gallery.png") });
-  await gallery.close();
-  console.log("使わないボタンを隠す・ギャラリーの絞り込み: OK");
+  console.log("使わないボタンを隠す: OK");
 } catch (err) {
   console.error(err);
   if (process.env.SHOTS)

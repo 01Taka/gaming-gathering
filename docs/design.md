@@ -36,22 +36,22 @@
 
 ## 3. フォルダ
 
-| 場所                                             | 中身                                                                              |
-| ------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `packages/engine/src/`                           | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE）             |
-| `apps/studio/`                                   | 制作ページと AI への説明書 `guide.md`                                             |
-| `apps/site/`                                     | トップページ・ギャラリー・テストプレイ（マージ前の作品を遊ぶページ）              |
-| `apps/festival/`                                 | 文化祭プレイヤー。作品は1本ずつ sandbox 付きの iframe で動かす                    |
-| `games/samples/`                                 | お手本5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ） |
-| `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。                                                           |
-| `festival/2027.js`                               | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）                   |
-| `scripts/assemble-gg.mjs`                        | `dist/site` と `dist/festival` を組み立てる                                       |
-| `scripts/submission.mjs`                         | 提出 Issue をチェックして PR を作る（Actions 用）                                 |
-| `library/`                                       | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`）       |
-| `tools/feedback-sheet/`                          | 改善案のスプレッドシートに貼る Apps Script（`Code.gs`）と手順                     |
-| `tools/submit-relay/`                            | ワンクリック提出の中継の Apps Script と手順（管理者だけのスプレッドシート）       |
-| `tests/member-id.test.mjs`                       | メンバーIDの計算が変わっていないことの確認（`npm test`）                          |
-| `.github/ISSUE_TEMPLATE/`                        | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`                |
+| 場所                                             | 中身                                                                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/engine/src/`                           | エンジン（TypeScript）。ビルドすると `gg-engine.js` 1ファイル（IIFE）                                                                    |
+| `apps/studio/`                                   | 制作ページと AI への説明書 `guide.md`                                                                                                    |
+| `apps/site/`                                     | トップページ・ギャラリー・テストプレイ（マージ前の作品を遊ぶページ）。色・余白・角の丸みは `tokens.css` にまとめ、制作ページもこれを使う |
+| `apps/festival/`                                 | 文化祭プレイヤー。作品は1本ずつ sandbox 付きの iframe で動かす                                                                           |
+| `games/samples/`                                 | お手本5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ）                                                        |
+| `games/<年>/<メンバーID>/<作品ID>-<安全な名前>/` | 提出作品（`game.js`）。                                                                                                                  |
+| `festival/2027.js`                               | 文化祭のセットと順番（file:// でも読めるよう JSON ではなく JS）                                                                          |
+| `scripts/assemble-gg.mjs`                        | `dist/site` と `dist/festival` を組み立てる                                                                                              |
+| `scripts/submission.mjs`                         | 提出 Issue をチェックして PR を作る（Actions 用）                                                                                        |
+| `library/`                                       | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`）                                                              |
+| `tools/feedback-sheet/`                          | 改善案のスプレッドシートに貼る Apps Script（`Code.gs`）と手順                                                                            |
+| `tools/submit-relay/`                            | ワンクリック提出の中継の Apps Script と手順（管理者だけのスプレッドシート）                                                              |
+| `tests/member-id.test.mjs`                       | メンバーIDの計算が変わっていないことの確認（`npm test`）                                                                                 |
+| `.github/ISSUE_TEMPLATE/`                        | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`                                                                       |
 
 ## 4. エンジン（`packages/engine`）
 
@@ -277,6 +277,14 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 - 固まった作品のあとは、次の枠を5秒待ってから作る。ブラウザが固まった処理を数秒残し、すぐに作った枠もその中で動かそうとするため（作った枠が4秒たっても開かないときも、作り直す）。
 - 管理者キー: `Ctrl+Shift+S`（スキップ）、`Ctrl+Shift+L`（待機画面へ）。
 - `dist/festival/` は全作品入りで、ネットなしで `index.html` から動く。
+
+### トップページとギャラリー（`apps/site`）
+
+- 作品のカード（サムネイル・名前・作者・操作）は、2つのページで同じもの（`works.js`）。サムネイルがなければ紺色。
+- トップページは「作る」「遊ぶ」「文化祭」の3つの入り口と、作品のカード（8本まで。今日の1本から順に）。カードを押すと、ギャラリーでその作品が開く（`gallery.html?play=<場所>`。一覧にある作品だけ）。
+- 「今日の1本」は日本時間の日付で決まる（`fromToday`）。毎日1つずつ進み、全部の作品に順番が回る。だれが見ても同じ。
+- 遊ぶ画面は、作品を選んだときだけ、今日の1本と入れ替わりに開く。閉じるとゲームも止まる。
+- 「使う操作」のボタンは、最初は全部オン。オフにすると、その操作がいる作品が隠れる。
 
 ## 11. ビルドと確認
 

@@ -4,29 +4,56 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Gaming Gathering</title>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
   </head>
   <body>
     <header class="top"><a class="logo" href="./">Gaming Gathering</a></header>
     <main>
-      <h1>Gaming Gathering</h1>
-      <p class="lead">
-        プログラミングサークルのゲーム置き場です。AIといっしょに30秒ゲームを作って、文化祭でみんなの作品を連続で遊びます。
-      </p>
-      <div class="cards">
-        <a class="card" href="studio/">
-          <strong>制作ページ</strong>
-          <span>ChatGPT のコードを貼って、動かして、素材を足して、提出までここでできます。</span>
-        </a>
-        <a class="card" href="gallery.html">
-          <strong>ギャラリー</strong>
-          <span>提出された作品を、その場で遊べます。</span>
-        </a>
-        <a class="card" href="festival/">
-          <strong>文化祭プレイヤー</strong>
-          <span>選んだ作品を、プレイヤーを交代しながら連続で遊びます。</span>
-        </a>
-      </div>
+      <section class="welcome">
+        <h1><span>30秒ゲームを、</span><span>作って遊ぼう</span></h1>
+        <p>
+          プログラミングサークルのゲーム置き場です。AIといっしょに作って、文化祭でみんなの作品を連続で遊びます。
+        </p>
+        <nav class="doors" aria-label="入り口">
+          <a class="door door-make" href="studio/">
+            <span class="door-icon" aria-hidden="true">🛠</span>
+            <strong>作る</strong>
+            <span>AI のコードを貼って、動かして、提出する</span>
+          </a>
+          <a class="door door-play" href="gallery.html">
+            <span class="door-icon" aria-hidden="true">🎮</span>
+            <strong>遊ぶ</strong>
+            <span>みんなの作品を、その場で遊ぶ</span>
+          </a>
+          <a class="door door-festival" href="festival/">
+            <span class="door-icon" aria-hidden="true">🎪</span>
+            <strong>文化祭</strong>
+            <span>交代しながら、連続で遊ぶ</span>
+          </a>
+        </nav>
+      </section>
+      <section id="works" hidden>
+        <div class="section-head">
+          <h2 id="works-title">みんなの作品</h2>
+          <a href="gallery.html">すべて見る</a>
+        </div>
+        <div class="cards" id="works-cards"></div>
+      </section>
     </main>
+    <script src="config.js"></script>
+    <script type="module">
+      import { fromToday, workCard } from "./works.js";
+
+      const { games = [], samples = [] } = window.GG_SITE ?? {};
+      const works = games.length ? games : samples;
+      if (!games.length) document.getElementById("works-title").textContent = "サンプル";
+      for (const work of fromToday(works).slice(0, 8)) {
+        const card = workCard(work, "a");
+        card.href = `gallery.html?play=${encodeURIComponent(work.path)}`;
+        document.getElementById("works-cards").append(card);
+      }
+      document.getElementById("works").hidden = !works.length;
+    </script>
   </body>
 </html>
