@@ -1,19 +1,30 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ownIdsOf } from "./asset-state.ts";
 import type { Project } from "./db.ts";
-import { useStudio } from "./state.ts";
+import { openProject, removeProject, startNewDraft } from "./projects.ts";
+import { getStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
+import { toast } from "./ui.ts";
 import { shortTime } from "./versions.ts";
+import { showTab } from "./views.ts";
 
-type Actions = {
-  start: () => void;
-  /** 編集中の作品なら、開発エディタに移動する */
-  open: (project: Project) => void;
-  remove: (project: Project) => void;
-};
+/** 「＋ 新しい作品を作る」 */
+async function start() {
+  if (getStudio().draft.key) await startNewDraft();
+  showTab("prompt");
+  toast(
+    "作りたいゲームを書いて文章をコピーし、AI のコードを「📋 貼り付けて実行」すると作品ができます",
+  );
+}
+
+/** 作品を開く。編集中の作品なら、開発エディタに移動するだけ */
+async function open(p: Project) {
+  if (p.key !== getStudio().draft.key) await openProject(p);
+  showTab("prompt");
+}
 
 /** 📁 作品一覧 */
-export function ProjectList({ start, open, remove }: Actions) {
+export function ProjectList() {
   const projects = useStudio((s) => s.projects);
   const key = useStudio((s) => s.draft.key);
   useStudio((s) => s.assetsRead); // 素材の数が変わる
@@ -40,7 +51,7 @@ export function ProjectList({ start, open, remove }: Actions) {
             project={p}
             current={p.key === key}
             open={() => open(p)}
-            remove={() => remove(p)}
+            remove={() => removeProject(p)}
           />
         ))}
       </ul>

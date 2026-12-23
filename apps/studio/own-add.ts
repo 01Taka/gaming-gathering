@@ -20,7 +20,7 @@ import { deleteOwnAsset, type OwnAsset, saveOwnAsset } from "./db.ts";
 import { LABEL_MAX, newOwnId, uniqueLabel } from "./own-assets.ts";
 import { setOpen } from "./picker-state.ts";
 import { getStudio } from "./state.ts";
-import { bytesToDataUrl, toast } from "./ui.js";
+import { bytesToDataUrl, toast } from "./ui.ts";
 
 /** 画像や音のファイルの中身 */
 type FileData = Pick<OwnAsset, "dataUrl" | "ext" | "size">;

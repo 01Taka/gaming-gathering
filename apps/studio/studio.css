@@ -1471,12 +1471,11 @@ button.quiet {
   font-size: 13px;
 }
 /* パネルの中身は縮めない（長い一覧があっても、上の切り替えがつぶれないように） */
-.panel > *,
-.panel > .mount > * {
+.panel > * {
   flex-shrink: 0;
 }
-/* React の画面を入れる箱。並べ方は、外側のパネルに任せる */
-.mount {
+/* 画面（App.tsx）を入れる箱。並べ方は body に任せる */
+#app {
   display: contents;
 }
 

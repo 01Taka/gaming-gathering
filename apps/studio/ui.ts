@@ -1,36 +1,14 @@
-// 制作ページの画面で共通に使う小さな部品（お知らせ・確認の画面・コピー・ファイルの変換）
-
-export const $ = (id) => document.getElementById(id);
+// 制作ページの画面で共通に使う小さな部品（お知らせ・コピー・ファイルの変換）
 
 /** ビルド番号（?v=...）を付けた場所。覚えられた古いファイルが使われないようにする（assemble-gg.mjs の bust） */
-export const fresh = (path) => path + new URL(import.meta.url).search;
-
-/** ボタンを1つ作る */
-export function makeButton(text, onClick, { className = "", label = "", title = "" } = {}) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.textContent = text;
-  if (className) btn.className = className;
-  if (label) btn.setAttribute("aria-label", label);
-  if (title) btn.title = title;
-  btn.addEventListener("click", onClick);
-  return btn;
-}
-
-/** 文字だけの要素を1つ作る */
-export function makeText(tag, text, className = "") {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  if (className) el.className = className;
-  return el;
-}
+export const fresh = (path: string) => path + new URL(import.meta.url).search;
 
 /**
  * 画面の下に出す短いお知らせ。溜まらないように、ふつうのお知らせと注意（warn）を1つずつだけ出す
  * （新しいものが出たら、前のものは消す）。注意は、ふつうのお知らせでは消えない。押すとすぐ消える
  */
-export function toast(text, ms = 2600, { warn = false } = {}) {
-  let box = document.querySelector(".toasts");
+export function toast(text: string, ms = 2600, { warn = false } = {}) {
+  let box = document.querySelector<HTMLElement>(".toasts");
   if (!box) {
     box = document.createElement("div");
     box.className = "toasts";
@@ -50,33 +28,10 @@ export function toast(text, ms = 2600, { warn = false } = {}) {
   setTimeout(() => el.remove(), ms);
 }
 
-/** ボタンを並べた確認画面を出し、押されたボタンの値を返す */
-export function ask(message, choices) {
-  return new Promise((resolve) => {
-    const dialog = $("choice-dialog");
-    $("choice-message").textContent = message;
-    const box = $("choice-buttons");
-    box.textContent = "";
-    for (const c of choices) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = c.label;
-      if (c.primary) btn.className = "primary";
-      btn.addEventListener("click", () => {
-        dialog.close();
-        resolve(c.value);
-      });
-      box.append(btn);
-    }
-    dialog.addEventListener("cancel", () => resolve("cancel"), { once: true });
-    dialog.showModal();
-  });
-}
-
 /** 制作ページでコピーした文章（「貼り付けて実行」で取り違えに気づくため） */
-export const copiedByStudio = [];
+export const copiedByStudio: { text: string; kind: string }[] = [];
 
-export async function copyText(text, kind = "other") {
+export async function copyText(text: string, kind = "other") {
   copiedByStudio.unshift({ text: text.trim(), kind });
   copiedByStudio.length = Math.min(copiedByStudio.length, 20);
   try {
@@ -95,11 +50,11 @@ export async function copyText(text, kind = "other") {
 /** ファイル名に付ける日付（このPCの時刻。例 2026-12-23） */
 export function today() {
   const d = new Date();
-  const two = (n) => String(n).padStart(2, "0");
+  const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-export function download(name, bytes, type) {
+export function download(name: string, bytes: Uint8Array<ArrayBuffer>, type: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement("a");
   a.href = url;
@@ -110,7 +65,7 @@ export function download(name, bytes, type) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-export function dataUrlToBytes(dataUrl) {
+export function dataUrlToBytes(dataUrl: string) {
   const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
   const bin = atob(base64);
   const out = new Uint8Array(bin.length);
@@ -118,10 +73,10 @@ export function dataUrlToBytes(dataUrl) {
   return out;
 }
 
-export function bytesToDataUrl(bytes, mime) {
+export function bytesToDataUrl(bytes: Uint8Array<ArrayBuffer>, mime: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
+    reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(new Blob([bytes], { type: mime }));
   });

@@ -1,5 +1,6 @@
-import type { GameError } from "./state.ts";
-import { copyText } from "./ui.js";
+import { currentErrorText } from "./game.ts";
+import { type GameError, setStudio } from "./state.ts";
+import { copyText } from "./ui.ts";
 
 /** エラーの番号ごとの一言（ゲーム画面のエラー表示と同じ） */
 const LEADS = {
@@ -8,12 +9,7 @@ const LEADS = {
 };
 
 /** ゲームが止まったときに、開発エディタの上に出す */
-export function ErrorBox(props: {
-  error: GameError;
-  errorText: () => string;
-  gotoLine: (line: number) => void;
-}) {
-  const { error, errorText, gotoLine } = props;
+export function ErrorBox({ error }: { error: GameError }) {
   const { line } = error;
   const code = error.code === 400 ? 400 : 500;
   return (
@@ -29,7 +25,7 @@ export function ErrorBox(props: {
           type="button"
           className="error-copy"
           id="copy-error"
-          onClick={() => copyText(errorText(), "error")}
+          onClick={() => copyText(currentErrorText(), "error")}
         >
           修正依頼をコピー
         </button>
@@ -41,7 +37,11 @@ export function ErrorBox(props: {
         </p>
         <pre id="error-message">{error.message}</pre>
         {line && (
-          <button type="button" id="goto-line" onClick={() => gotoLine(line)}>
+          <button
+            type="button"
+            id="goto-line"
+            onClick={() => setStudio({ view: "code", codeLine: line })}
+          >
             その行を見る
           </button>
         )}

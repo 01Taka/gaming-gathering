@@ -5,7 +5,7 @@ import { type MemberIdResult, toMemberId } from "../../packages/shared/src/index
 import { hasMemberId, identityLabel, setIdentity } from "./identity.ts";
 import { Modal } from "./Modal.tsx";
 import { getStudio, setStudio, useStudio } from "./state.ts";
-import { toast } from "./ui.js";
+import { toast } from "./ui.ts";
 
 /** 右上の表示。押すと入れ直せる */
 export function StudentBadge() {

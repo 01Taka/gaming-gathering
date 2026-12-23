@@ -27,7 +27,7 @@ import { type Draft, getStudio } from "./state.ts";
 import { WORK_KEY_RE } from "./submit.ts";
 import { folderNameOf } from "./submit-checks.ts";
 import { NO_HOW_TEXT, readyCover, readyToSubmit } from "./submit-flow.ts";
-import { bytesToDataUrl, dataUrlToBytes, download, toast, today } from "./ui.js";
+import { bytesToDataUrl, dataUrlToBytes, download, toast, today } from "./ui.ts";
 import { showTab } from "./views.ts";
 
 // ---------------- 書き出す ----------------

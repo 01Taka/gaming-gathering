@@ -13,7 +13,7 @@ import { playAssets } from "./asset-state.ts";
 import type { Project } from "./db.ts";
 import { type Draft, editDraft, getStudio, setStudio } from "./state.ts";
 import { codeHash } from "./submit.ts";
-import { fresh, toast } from "./ui.js";
+import { fresh, toast } from "./ui.ts";
 
 /** 撮り終わらないときに、あきらめるまでの時間 */
 const GIVE_UP_MS = 60 * 1000;

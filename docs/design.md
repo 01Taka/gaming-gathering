@@ -121,10 +121,13 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 
 ## 6. 制作ページ（`apps/studio`）
 
-React と TypeScript に少しずつ移している途中。移した画面は `.tsx`、まだの画面は `studio.js` などが `index.html` の中を直接書きかえる。
+React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並びは `App.tsx`（左側）と `PlayPane.tsx`（右側）。画面は `.tsx`、計算・保存・通信は `.ts` に分ける。
 
-- **状態は `state.ts` の1か所**（Zustand）: 開いている作品・作品の一覧・版・入力中の文章。画面は `useStudio` で読み、変えるときは `setDraft` / `editDraft`（保存もする）で新しい値に替える。中身を直接書きかえると画面が変わらない。
-- **1つの場所を書くのは1つの部品だけ**: React の画面（`index.html` の `class="mount"` の中）を、`studio.js` から書きかえない。React から `studio.js` に頼むことは、部品を作るときに関数で渡す（`mountDevEditor`）。
+- **状態は `state.ts` の1か所**（Zustand）: 開いている作品・作品の一覧・版・入力中の文章・動かしているゲーム。画面は `useStudio` で読み、変えるときは `setDraft` / `editDraft`（保存もする）/ `setStudio` で新しい値に替える。中身を直接書きかえると画面が変わらない。
+- **画面の中身を直接書きかえない**（`document.getElementById(…).textContent = …` など）: 状態を変えれば画面が合う。例外は、いちばん手前に出すお知らせ（`ui.ts` の `toast`）だけ。
+- 作品を動かすのは `game.ts`。枠（iframe）は `GameView.tsx` が出し、`runGame` のたびに新しくする。枠の中（`play.html`）とのやり取りはすべて `game.ts` にある。
+- 「📋 貼り付けて実行」は `paste-run.ts`（何を貼ったかを見分ける）→ `place-code.ts`（作品に入れる）→ `game.ts`（動かす）の順。
+- 部員に選んでもらう確認は `await ask(…)`（`ask.ts`）。
 - ブラウザへの保存は `db.ts`（IndexedDB）。保存する形の型もここにある。
 
 ### 6.1 画面

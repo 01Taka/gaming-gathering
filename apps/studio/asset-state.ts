@@ -43,7 +43,7 @@ import {
 import type { Project, Wishes } from "./db.ts";
 import { type AssetState, swapsText } from "./prompts.ts";
 import { getStudio } from "./state.ts";
-import { toast } from "./ui.js";
+import { toast } from "./ui.ts";
 
 export const hasCode = () => Boolean(getStudio().draft.code.trim());
 

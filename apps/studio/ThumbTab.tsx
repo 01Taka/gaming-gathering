@@ -9,10 +9,10 @@ import { buildThumbPrompt } from "./prompts.ts";
 import { useStudio } from "./state.ts";
 import { editThumb, pasteThumb, undoThumb } from "./thumb.ts";
 import { Tip } from "./Tip.tsx";
-import { copyText } from "./ui.js";
+import { copyText } from "./ui.ts";
 import { useCommit } from "./use-commit.ts";
 
-export function ThumbTab({ play }: { play: () => void }) {
+export function ThumbTab() {
   const code = useStudio((s) => s.draft.code);
   const image = useStudio((s) => s.draft.cover?.image);
   const meta = readMeta(code);
@@ -27,7 +27,7 @@ export function ThumbTab({ play }: { play: () => void }) {
   return (
     <>
       <Preview meta={meta} title={title.value} how={how.value} image={image} />
-      <CoverArea play={play} />
+      <CoverArea />
       <div className="form-grid" id="thumb-form">
         <label htmlFor="game-title">ゲーム名</label>
         <input id="game-title" autoComplete="off" {...title} />

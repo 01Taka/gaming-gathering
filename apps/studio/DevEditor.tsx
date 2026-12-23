@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { AssetWarning } from "./AssetWarning.tsx";
 import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
+import { takeSnapshot } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
 import {
   clearableKeys,
@@ -18,23 +19,15 @@ import {
 import { type Field, PURPOSES } from "./prompts.ts";
 import { remember, setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
-import { copyText, toast } from "./ui.js";
+import { copyText, toast } from "./ui.ts";
+import { useCloseOutside } from "./use-close-outside.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
-
-/** まだ React に移していないところ（studio.js）に頼むこと */
-type Actions = {
-  /** 動いているゲームに、画面の状態を聞く。答えは「ゲームがバグった」の欄に入る */
-  takeSnapshot: () => void;
-  openAssetEditor: () => void;
-  gotoLine: (line: number) => void;
-  /** 止まったゲームの修正依頼 */
-  errorText: () => string;
-};
+import { showTab } from "./views.ts";
 
 /** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */
 const PROMPT_WARN_CHARS = 30000;
 
-export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }: Actions) {
+export function DevEditor() {
   const state = useStudio();
   const form = useRef<HTMLDivElement>(null);
   const hasCode = Boolean(state.draft.code.trim());
@@ -58,7 +51,7 @@ export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }
 
   return (
     <>
-      {state.error && <ErrorBox error={state.error} errorText={errorText} gotoLine={gotoLine} />}
+      {state.error && <ErrorBox error={state.error} />}
 
       <div className="head">
         <h2>今どうしたい？</h2>
@@ -87,7 +80,7 @@ export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }
         ))}
       </div>
 
-      {purpose.id === "assets" && <AssetsArea openAssetEditor={openAssetEditor} />}
+      {purpose.id === "assets" && <AssetsArea />}
 
       <div className="purpose-form" id="purpose-form" ref={form}>
         {purpose.fields.map((field) => (
@@ -97,7 +90,6 @@ export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }
             field={field}
             value={values[field.key] ?? ""}
             onChange={(value) => setFormValues(purpose.id, { [field.key]: value })}
-            takeSnapshot={takeSnapshot}
           />
         ))}
       </div>
@@ -158,7 +150,7 @@ export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }
           {text}
         </pre>
       </details>
-      {state.tab === "prompt" && <AssetWarning openAssetEditor={openAssetEditor} />}
+      {state.tab === "prompt" && <AssetWarning canOpen />}
     </>
   );
 }
@@ -179,9 +171,9 @@ const AI_SITES = [
   ["Claude", "https://claude.ai/new"],
 ];
 
-/** 選んだら閉じる（外を押したときは studio.js が閉じる） */
+/** 選んだら閉じる（外を押したときも閉じる） */
 function OpenAi() {
-  const menu = useRef<HTMLDetailsElement>(null);
+  const menu = useCloseOutside();
   return (
     <details className="ai-menu" id="open-ai" ref={menu}>
       <summary className="button">AIを開く ▾</summary>
@@ -205,7 +197,7 @@ function OpenAi() {
 }
 
 /** 「素材に関する依頼」を選んだときだけ出す */
-function AssetsArea({ openAssetEditor }: { openAssetEditor: () => void }) {
+function AssetsArea() {
   return (
     <div className="assets-area" id="assets-area">
       <div className="row">
@@ -219,7 +211,7 @@ function AssetsArea({ openAssetEditor }: { openAssetEditor: () => void }) {
           に送ってください。
         </Tip>
         <span className="spacer" />
-        <button type="button" id="goto-library" onClick={openAssetEditor}>
+        <button type="button" id="goto-library" onClick={() => showTab("library")}>
           🎨 素材エディタを開く
         </button>
       </div>
@@ -232,8 +224,8 @@ function AssetsArea({ openAssetEditor }: { openAssetEditor: () => void }) {
 
 type InputProps = { id: string; value: string; onChange: (value: string) => void };
 
-function FieldRow(props: InputProps & { field: Field; takeSnapshot: () => void }) {
-  const { id, field, value, onChange, takeSnapshot } = props;
+function FieldRow(props: InputProps & { field: Field }) {
+  const { id, field, value, onChange } = props;
   const check = field.type === "check";
   const label = (
     <label htmlFor={id} className={check ? "inline" : undefined}>
