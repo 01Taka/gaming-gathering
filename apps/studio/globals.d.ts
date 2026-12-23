@@ -6,5 +6,7 @@ interface Window {
     engineVersion?: string;
     /** 改善案の送り先（なければ送らない） */
     feedbackUrl?: string;
+    /** ワンクリック提出の送り先（なければ、ZIP と GitHub で提出する） */
+    submitUrl?: string;
   };
 }

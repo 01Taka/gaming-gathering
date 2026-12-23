@@ -92,6 +92,13 @@ export async function copyText(text, kind = "other") {
   toast("コピーしました");
 }
 
+/** ファイル名に付ける日付（このPCの時刻。例 2026-12-23） */
+export function today() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 export function download(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement("a");

@@ -49,6 +49,19 @@ export type ViewName = "game" | "code" | "message" | "thumb";
 /** AI の「できない」答え（#GG-REQUEST）を読み取ったもの */
 export type AiRequest = NonNullable<ReturnType<typeof parseRequest>>;
 
+export type BackupInfo = {
+  works: number;
+  versions: number;
+  /** オリジナル素材の数 */
+  own: number;
+  /** ZIP の大きさの見込み */
+  size: number;
+  /** 前に保存した時刻 */
+  lastAt: number | null;
+  /** まだ保存していない版の数。すすめるときだけ1以上になる */
+  due: number;
+};
+
 export type StudioState = {
   /** key が "" なら、まだ作品ではない（はじめてコードを貼ったときに作品になる） */
   draft: Draft;
@@ -58,6 +71,14 @@ export type StudioState = {
   versions: HistoryItem[];
   /** 古い版を試しに遊んでいるときは、その版の番号（最新なら null） */
   playSeq: number | null;
+  /** 最後に動かしたとき、エラーなしで始まったか。動かしてからコードを貼り替えたら null */
+  lastRun: "ok" | "error" | null;
+  /** サムネイルの名前や説明を変えたあと、まだ動かし直していない */
+  titleChanged: boolean;
+  /** AI の答えを貼り付ける前の、サムネイルの名前と説明（「貼り付ける前に戻す」で使う） */
+  thumbUndo: { title: string; howToPlay: string } | null;
+  /** サムネイルを裏で撮っている作品（撮っていなければ ""） */
+  shootingKey: string;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
   /** 左側に出しているもの（まだ決めていなければ ""） */
@@ -70,6 +91,14 @@ export type StudioState = {
   unread: boolean;
   /** 今出している、AI の「できない」答え */
   request: AiRequest | null;
+  /** ブラウザに保存してあるものの数（読み終わるまでは null） */
+  backup: BackupInfo | null;
+  /** 全作品のバックアップを作っている */
+  backingUp: boolean;
+  /** AI の改善案を、部員に自動で送る */
+  sendFeedback: boolean;
+  /** クリップボードを読めないときの、貼り付け欄に貼った文章を渡す先（null なら閉じている） */
+  pasteInto: ((text: string) => void) | null;
   /** 学籍番号を聞いている */
   askingId: boolean;
   /** 「新しく作る」の入力。作品はコードを貼ったときにできるので、作品には入れない */
@@ -112,12 +141,20 @@ export const useStudio = create<StudioState>()(() => ({
   projects: [],
   versions: [],
   playSeq: null,
+  lastRun: null,
+  titleChanged: false,
+  thumbUndo: null,
+  shootingKey: "",
   error: null,
   tab: "",
   warningOpen: false,
   view: "game",
   unread: false,
   request: null,
+  backup: null,
+  backingUp: false,
+  sendFeedback: true,
+  pasteInto: null,
   askingId: false,
   newForm: {},
   copiedForm: null,

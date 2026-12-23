@@ -1,7 +1,7 @@
 // 全作品のバックアップの中身と、読み込むときの合流を確かめる（npm test）
 import assert from "node:assert/strict";
 
-import { backupDue, backupFiles, planRestore, readBackup } from "../apps/studio/backup.js";
+import { backupDue, backupFiles, planRestore, readBackup } from "../apps/studio/backup.ts";
 import { makeSmallZip, makeZip, readZip } from "../packages/shared/src/index.ts";
 
 const work = (key, code, extra = {}) => ({

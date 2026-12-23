@@ -70,7 +70,8 @@
 
 | ファイル                     | 役割                                                                                  |
 | ---------------------------- | ------------------------------------------------------------------------------------- |
-| `apps/studio/backup.js`      | ZIP の中身、読み込んだときの合流（`planRestore`）、お知らせの条件（`backupDue`）      |
+| `apps/studio/backup.ts`      | ZIP の中身、読み込んだときの合流（`planRestore`）、お知らせの条件（`backupDue`）      |
+| `apps/studio/backup-all.ts`  | 保存・読み込み・お知らせの出し入れ（画面は `BackupArea.tsx`）                         |
 | `packages/shared/src/zip.ts` | ZIP の読み書き（`makeSmallZip` が圧縮あり）                                           |
 | `apps/studio/db.ts`          | まとめて読む `readEverything`、まとめて書く `writeRestored`（失敗したら何も書かない） |
 | `tests/backup.test.mjs`      | 計算のテスト（`npm test`）                                                            |

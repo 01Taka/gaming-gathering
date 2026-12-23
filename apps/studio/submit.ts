@@ -2,23 +2,43 @@
 // 中継は「メンバーID＋作品ID」ごとの作品の鍵を確かめてから、GitHub Actions の「作品の提出」を動かす。
 // 作品の鍵は、はじめて提出するときにこのブラウザが作って作品に保存する（バックアップZIPにも入る）。
 
-const site = window.GG_SITE || {};
+import type { LastSubmit } from "./db.ts";
 
-export function oneClickEnabled() {
-  return typeof site.submitUrl === "string" && site.submitUrl.startsWith("https://");
-}
+const submitUrl = window.GG_SITE?.submitUrl ?? "";
+
+export const oneClickEnabled = () => submitUrl.startsWith("https://");
+
+/** 中継の返事 */
+export type RelayAnswer = {
+  ok: boolean;
+  /** 受け付けた・調べた結果 */
+  state?: string;
+  /** 起動テストの結果（"" はまだ。undefined は起動テストのない前の中継） */
+  launch?: string;
+  message?: string;
+  prUrl?: string;
+  /** 断られたわけ */
+  code?: string;
+  ticket?: string;
+  /** サムネイルが届いた */
+  cover?: boolean;
+  /** 結果が届かないまま時間が過ぎた */
+  timeout?: boolean;
+};
+
+export type SubmitStage = "submitting" | "checking" | "waiting" | "approved" | "failed";
 
 export const WORK_KEY_RE = /^[0-9a-f]{64}$/;
 
 /** 作品の鍵（推測できない長い文字）を作る */
-export function newWorkKey() {
+export function newWorkKey(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** 中継の返事が「まだ結果待ち」か */
-export const isPending = (state) => state === "受付";
+export const isPending = (state: string | undefined) => state === "受付";
 
 /** 起動テスト（ブラウザで動かすチェック）で止める結果 */
 export const LAUNCH_FAILED = ["hang", "boot-error"];
@@ -26,10 +46,10 @@ export const LAUNCH_FAILED = ["hang", "boot-error"];
 /**
  * 提出の段階。制作ページはこの5つで見せる:
  * submitting（提出中）→ checking（自動チェック中）→ waiting（提出完了・承認待ち）→ approved（承認済み）、または failed（提出失敗）
- * launch は中継が返す起動テストの結果（"" はまだ。undefined は起動テストのない前の中継）
- * @param {{ kind?: string, state?: string, launch?: string, merged?: boolean } | null} s
  */
-export function submitStage(s) {
+export function submitStage(
+  s: Pick<LastSubmit, "kind" | "state" | "launch" | "merged"> | null,
+): SubmitStage | null {
   if (!s) return null;
   if (isPending(s.state)) return "submitting";
   if (s.state !== "ok" && s.state !== "same") return "failed";
@@ -39,8 +59,8 @@ export function submitStage(s) {
 }
 
 /** 提出したコードの印（SHA-256 の頭16けた）。まったく同じコードかを比べるだけに使う */
-export async function codeHash(code) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(code ?? "")));
+export async function codeHash(code: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
   return [...new Uint8Array(buf)]
     .slice(0, 8)
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -51,16 +71,19 @@ export async function codeHash(code) {
  * 前の提出とまったく同じコードを、同じメンバーID・作品IDでもう一度送ろうとしているか。
  * 失敗したとき・結果が届かなかったときは、同じコードでも送り直せる（中継や Actions の不調のことがあるので）
  */
-export function isSameAsLast(s, { memberId, gameId, hash }) {
+export function isSameAsLast(
+  s: LastSubmit | null,
+  { memberId, gameId, hash }: { memberId: string; gameId: string; hash: string },
+): boolean {
   if (!s || s.kind !== "submit" || !s.codeHash || s.codeHash !== hash) return false;
   if (s.memberId !== memberId || s.gameId !== gameId || s.timeout) return false;
   return submitStage(s) !== "failed";
 }
 
-async function call(body) {
+async function call(body: Record<string, string>): Promise<RelayAnswer> {
   let res;
   try {
-    res = await fetch(site.submitUrl, {
+    res = await fetch(submitUrl, {
       method: "POST",
       // text/plain にすると、Apps Script へ事前確認（CORS のプリフライト）なしで送れる
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -85,30 +108,43 @@ async function call(body) {
   }
 }
 
-/** @param {{ passphrase: string, memberId: string, gameId: string, key: string, title: string, code: string }} o */
-// 学籍番号は送らない（中継のシートにも残さない。taka01）
-export const sendSubmit = (o) => call({ action: "submit", ...o });
+/** 作品を送る。学籍番号は送らない（中継のシートにも残さない。taka01） */
+export const sendSubmit = (o: {
+  passphrase: string;
+  memberId: string;
+  gameId: string;
+  key: string;
+  title: string;
+  code: string;
+  cover: string;
+}) => call({ action: "submit", ...o });
 
-/** @param {{ passphrase: string, fromMemberId: string, memberId: string, gameId: string, key: string }} o */
-export const sendMove = (o) => call({ action: "move", ...o });
+/** 提出した作品を、別のメンバーIDに移す */
+export const sendMove = (o: {
+  passphrase: string;
+  fromMemberId: string;
+  memberId: string;
+  gameId: string;
+  key: string;
+  title: string;
+}) => call({ action: "move", ...o });
 
-export const askStatus = (ticket) => call({ action: "status", ticket });
+const askStatus = (ticket: string) => call({ action: "status", ticket });
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * 結果が届くまで待つ。PR ができたあとは、起動テストの結果（launch）が届くまで続けて待つ（onUpdate で途中の結果を知らせる）。
  * 届かないまま時間が過ぎたら、最後に分かった結果に timeout: true を付けて返す
- * @returns {Promise<{ ok: boolean, state?: string, launch?: string, message?: string, prUrl?: string, code?: string, timeout?: boolean }>}
  */
 export async function waitResult(
-  ticket,
-  { timeoutMs = 8 * 60 * 1000, intervalMs = 6000, onUpdate = () => {} } = {},
-) {
+  ticket: string,
+  onUpdate: (r: RelayAnswer) => void,
+): Promise<RelayAnswer> {
   const start = Date.now();
-  let last = { ok: true, state: "受付" };
-  while (Date.now() - start < timeoutMs) {
-    await sleep(intervalMs);
+  let last: RelayAnswer = { ok: true, state: "受付" };
+  while (Date.now() - start < 8 * 60 * 1000) {
+    await sleep(6000);
     const r = await askStatus(ticket);
     if (r.ok && isPending(r.state)) continue;
     if (r.ok && r.launch === "" && (r.state === "ok" || r.state === "same")) {
@@ -127,12 +163,9 @@ export async function waitResult(
   return { ...last, timeout: true };
 }
 
-/**
- * PR がマージされたか（GitHub の公開 API。ログインなしで1時間に60回まで）。分からなければ null
- * @param {string} prUrl https://github.com/<owner>/<repo>/pull/<番号>
- */
-export async function isMerged(prUrl) {
-  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/.exec(prUrl || "");
+/** PR がマージされたか（GitHub の公開 API。ログインなしで1時間に60回まで）。分からなければ null */
+export async function isMerged(prUrl: string): Promise<boolean | null> {
+  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/.exec(prUrl);
   if (!m) return null;
   try {
     const res = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/pulls/${m[3]}`, {

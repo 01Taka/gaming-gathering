@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 globalThis.window = {};
-const { codeHash, isSameAsLast, submitStage } = await import("../apps/studio/submit.js");
+const { codeHash, isSameAsLast, submitStage } = await import("../apps/studio/submit.ts");
 
 const submit = (o) => submitStage({ kind: "submit", ...o });
 assert.equal(submitStage(null), null);

@@ -182,7 +182,9 @@ try {
       data.setData("text", text);
       document
         .getElementById("paste-box")
-        .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+        .dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+        );
     }, code);
   };
   const pasteCode = pasteWith("#paste-run");
@@ -470,6 +472,8 @@ try {
   assert.ok(!checks.includes("まだコードに入っていない"));
 
   // 前の版に戻す依頼には、前の版の素材が入る。その答えでは、取り込みも前の版に戻る
+  // ゲームが始まるとゲームの画面にフォーカスが移るので、書くのはそのあと
+  await page.locator("#play-status").getByText("を実行中").waitFor();
   await openPurpose("revert");
   const oldest = await page.locator("#pf-revert-ver option").last().getAttribute("value");
   const picks = await page.locator("#pf-revert-ver option").allInnerTexts();
