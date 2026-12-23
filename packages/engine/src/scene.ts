@@ -2,7 +2,7 @@ import Phaser from "phaser";
 
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
-import { type ControlKind, kindOfButton, kindsOf } from "./controls";
+import { type ControlKind, KEY_LABELS, kindOfButton, kindsOf } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
@@ -28,8 +28,16 @@ const COVER_HEIGHT = 360;
 
 const FONT =
   'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+/** 見出しの書体の名前（index.ts が読み込む） */
+export const HEADING_FONT = "GG Heading";
 const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 const UI_DEPTH = 10000;
+/** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
+const FIRST_STAR_SEC = 0.4;
+const NEXT_STAR_SEC = 0.35;
+const CONFETTI_COLORS = [0xffd54f, 0x4fc3f7, 0xf2705a, 0x8bd450, 0xc9a2ff];
+/** 動きを減らす設定の人には、画面の動きを付けない */
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const KEY_MAP: Record<ButtonName, string[]> = {
   up: ["UP", "W"],
@@ -100,6 +108,8 @@ export class GGScene extends Phaser.Scene {
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
+  /** 結果の画面で、もう出した星の数 */
+  private starsShown = 0;
   private api!: ReturnType<GGScene["buildApi"]>;
   private debugView?: DebugView;
 
@@ -263,6 +273,43 @@ export class GGScene extends Phaser.Scene {
     return t;
   }
 
+  /** 大きな見出し（作品の名前・カウントダウン・結果） */
+  private uiHeading(x: number, y: number, text: string, size: number, color = "#ffffff") {
+    return this.uiText(x, y, text, size, color).setFontFamily(`"${HEADING_FONT}", ${FONT}`);
+  }
+
+  /** 出てくるときに弾ませる。from は最初の大きさ */
+  private popIn(target: Phaser.GameObjects.Text, from: number) {
+    if (REDUCED_MOTION || runtime.capture) return;
+    this.tweens.add({
+      targets: target,
+      scale: { from, to: 1 },
+      duration: 260,
+      ease: "Back.easeOut",
+    });
+  }
+
+  /** 使う操作を、キーの絵で横に並べる */
+  private uiKeys(y: number) {
+    const height = 50;
+    const gap = 12;
+    const labels = [...this.allowed].flatMap((kind) => KEY_LABELS[kind]);
+    const texts = labels.map((label) =>
+      this.uiText(0, y, label, 26, "#0d1b2a").setStroke("#0d1b2a", 0),
+    );
+    const widths = texts.map((t) => Math.max(height, t.width + 32));
+    let x = (WIDTH - widths.reduce((sum, w) => sum + w + gap, -gap)) / 2;
+    const caps = this.add.graphics().setDepth(UI_DEPTH);
+    texts.forEach((t, i) => {
+      const w = widths[i];
+      caps.fillStyle(0x90a4ae).fillRoundedRect(x, y - height / 2 + 6, w, height, 10);
+      caps.fillStyle(0xffffff).fillRoundedRect(x, y - height / 2, w, height, 10);
+      t.setX(x + w / 2);
+      x += w + gap;
+    });
+    this.ui.push(caps);
+  }
+
   private uiDim(alpha = 0.7) {
     const r = this.add
       .rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x000000, alpha)
@@ -307,15 +354,16 @@ export class GGScene extends Phaser.Scene {
     this.setPhase("title");
     this.titleBackground();
     if (runtime.mode === "festival" && runtime.player) {
-      this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
+      this.uiHeading(WIDTH / 2, 95, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
     }
-    this.uiText(WIDTH / 2, 220, runtime.meta.title, 72);
-    this.uiText(WIDTH / 2, 310, `作: ${runtime.meta.author}`, 30, "#b0bec5");
+    this.uiHeading(WIDTH / 2, 205, runtime.meta.title, 72);
+    this.uiText(WIDTH / 2, 290, `作: ${runtime.meta.author}`, 30, "#b0bec5");
     if (runtime.meta.howToPlay) {
-      this.uiText(WIDTH / 2, 430, runtime.meta.howToPlay, 34, "#e0f7fa");
+      this.uiText(WIDTH / 2, 400, runtime.meta.howToPlay, 34, "#e0f7fa");
     }
-    this.uiText(WIDTH / 2, 540, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
-    this.uiText(WIDTH / 2, 630, "スペース / クリック でスタート", 30, "#ffd54f");
+    this.uiKeys(520);
+    this.uiText(WIDTH / 2, 592, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
+    this.uiText(WIDTH / 2, 650, "スペース / クリック でスタート", 30, "#ffd54f");
   }
 
   private startCountdown() {
@@ -332,10 +380,10 @@ export class GGScene extends Phaser.Scene {
       this.countdownShown = n;
       this.clearUi();
       if (n > 0) {
-        this.uiText(WIDTH / 2, HEIGHT / 2, String(n), 160, "#ffd54f");
+        this.popIn(this.uiHeading(WIDTH / 2, HEIGHT / 2, String(n), 180, "#ffd54f"), 1.6);
         playSound("countdown");
       } else {
-        this.uiText(WIDTH / 2, HEIGHT / 2, "スタート！", 120, "#ffd54f");
+        this.popIn(this.uiHeading(WIDTH / 2, HEIGHT / 2, "スタート！", 120, "#ffd54f"), 0.5);
         playSound("start");
         this.startPlay();
       }
@@ -375,6 +423,8 @@ export class GGScene extends Phaser.Scene {
     if (this.timeBar) {
       this.timeBar.width = (WIDTH * left) / this.timeLimit;
       this.timeBar.fillColor = left < 5 ? 0xff5252 : 0x4fc3f7;
+      // 残り5秒は、1秒に2回点滅させる
+      this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
     }
     if (left <= 0) {
       if (this.def.onTimeUp) {
@@ -415,16 +465,16 @@ export class GGScene extends Phaser.Scene {
     this.setPhase("result");
     playSound(r.cleared ? "clear" : "fail");
     this.uiDim(0.75);
-    this.uiText(
+    const heading = this.uiHeading(
       WIDTH / 2,
       220,
       r.cleared ? "クリア！" : "ざんねん…",
       110,
       r.cleared ? "#ffd54f" : "#90caf9",
     );
-    for (let i = 0; i < 3; i++) {
-      this.uiText(WIDTH / 2 + (i - 1) * 120, 380, "★", 110, i < r.stars ? "#ffd54f" : "#455a64");
-    }
+    if (r.cleared) this.popIn(heading, 0.5);
+    this.starsShown = 0;
+    for (let i = 0; i < 3; i++) this.uiStar(i, "#455a64");
     if (runtime.mode === "studio") {
       this.uiText(WIDTH / 2, 560, "スペース / クリック でもう一度", 32, "#ffffff");
     } else {
@@ -439,7 +489,44 @@ export class GGScene extends Phaser.Scene {
     }
   }
 
+  private uiStar(i: number, color: string) {
+    return this.uiText(WIDTH / 2 + (i - 1) * 140, 390, "★", 120, color);
+  }
+
+  /** 取った星を1つずつ出す。3つそろったら紙吹雪 */
+  private updateStars() {
+    const { stars } = this.result!;
+    if (this.starsShown >= stars) return;
+    if (this.phaseTime < FIRST_STAR_SEC + NEXT_STAR_SEC * this.starsShown) return;
+    this.popIn(this.uiStar(this.starsShown, "#ffd54f"), 0);
+    playSound("coin");
+    this.starsShown += 1;
+    if (this.starsShown === 3) this.confetti();
+  }
+
+  /** 紙吹雪: 画面の上から落ちて消える */
+  private confetti() {
+    if (REDUCED_MOTION) return;
+    for (let i = 0; i < 50; i++) {
+      const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+      const paper = this.add
+        .rectangle(Math.random() * WIDTH, -20 - Math.random() * 120, 12, 20, color)
+        .setDepth(UI_DEPTH + 2)
+        .setAngle(Math.random() * 360);
+      this.ui.push(paper);
+      this.tweens.add({
+        targets: paper,
+        x: paper.x + (Math.random() - 0.5) * 240,
+        y: HEIGHT + 40,
+        angle: paper.angle + (Math.random() - 0.5) * 1080,
+        duration: 1000 + Math.random() * 600,
+        onComplete: () => paper.destroy(),
+      });
+    }
+  }
+
   private updateResult() {
+    this.updateStars();
     if (runtime.mode !== "studio" || this.phaseTime < 0.8) return;
     if (this.pressedNow.space || this.pointer.pressed) {
       runtime.skipTitleOnce = true;

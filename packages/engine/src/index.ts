@@ -12,7 +12,7 @@ import { startCapture } from "./capture";
 import { CONTROLS, isControls } from "./controls";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
-import { clampTimeLimit, GGScene, HEIGHT, WIDTH } from "./scene";
+import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
@@ -39,6 +39,7 @@ function config(opts: {
   debug?: boolean | "only";
   speed?: number;
   cover?: string;
+  font?: string;
   capture?: "random" | "none";
 }) {
   if (opts.mode) runtime.mode = opts.mode;
@@ -49,6 +50,8 @@ function config(opts: {
   if (typeof opts.player === "number") runtime.player = opts.player;
   if (typeof opts.cover === "string" && opts.cover.startsWith("data:image/jpeg;base64,"))
     runtime.coverUrl = opts.cover;
+  if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
+    runtime.fontUrl = opts.font;
   if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
 }
 
@@ -92,6 +95,18 @@ function loadCover(): Promise<void> {
     img.onerror = () => resolve();
     img.src = runtime.coverUrl;
   });
+}
+
+/** 見出しの書体を読み込む。読めなければ、ふつうの太字になる。撮るだけのときは使わない */
+async function loadFont(): Promise<void> {
+  if (!runtime.fontUrl || runtime.capture) return;
+  try {
+    // 太さを 700 として登録する。ブラウザが、太い書体をさらに太らせないように
+    const font = new FontFace(HEADING_FONT, `url(${runtime.fontUrl})`, { weight: "700" });
+    document.fonts.add(await font.load());
+  } catch {
+    console.warn("見出しの書体を読み込めませんでした");
+  }
 }
 
 function validate(def: GameDefinition | null): string[] {
@@ -179,7 +194,7 @@ async function boot() {
 
   getAudioContext();
   unlockAudioOnFirstInput();
-  await Promise.all([...runtime.pendingAssets, loadCover()]);
+  await Promise.all([...runtime.pendingAssets, loadCover(), loadFont()]);
 
   if (runtime.mode === "festival") {
     // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）

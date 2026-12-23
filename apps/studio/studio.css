@@ -1540,6 +1540,13 @@ button.quiet {
 }
 
 /* サムネイル: タイトル画面の見本（エンジンの 1280×720 の画面と同じ割合で置く） */
+/* エンジンの見出しと同じ書体。すでに太いので、太さを 700 として登録する */
+@font-face {
+  font-family: "GG Heading";
+  src: url("../festival/fonts/dela-gothic-one.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 .thumb-preview {
   position: relative;
   flex: none;
@@ -1566,26 +1573,46 @@ button.quiet {
   text-shadow: 0 0 0.12em #000;
 }
 .thumb-title {
-  top: 30.6%;
+  top: 28.5%;
+  font-family: "GG Heading", var(--font);
   font-size: 5.63cqw;
 }
 .thumb-author {
-  top: 43.1%;
+  top: 40.3%;
   font-size: 2.34cqw;
   color: #b0bec5;
 }
 .thumb-how {
-  top: 59.7%;
+  top: 55.6%;
   font-size: 2.66cqw;
   color: #e0f7fa;
 }
+.thumb-keys {
+  top: 72.2%;
+  display: flex;
+  justify-content: center;
+  gap: 0.94cqw;
+  font-size: 2.03cqw;
+}
+.thumb-keys kbd {
+  box-sizing: border-box;
+  min-width: 3.9cqw;
+  padding: 0 1.25cqw;
+  border-radius: 0.78cqw;
+  background: #fff;
+  box-shadow: 0 0.47cqw 0 #90a4ae;
+  color: #0d1b2a;
+  font: inherit;
+  line-height: 3.9cqw;
+  text-shadow: none;
+}
 .thumb-time {
-  top: 75%;
+  top: 82.2%;
   font-size: 2.19cqw;
   color: #b0bec5;
 }
 .thumb-start {
-  top: 87.5%;
+  top: 90.3%;
   font-size: 2.34cqw;
   color: #ffd54f;
 }

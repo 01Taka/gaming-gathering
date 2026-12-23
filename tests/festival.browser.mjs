@@ -91,7 +91,7 @@ writeFileSync(
     "test/quick": {
       title: "はやいゲーム",
       author: "test-member",
-      keys: ["move", "space"],
+      keys: ["←", "→", "↑", "↓", "スペース"],
       timeLimit: 30,
       cover: true,
     },

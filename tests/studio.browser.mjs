@@ -1108,6 +1108,21 @@ try {
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
   assert.equal(await page.inputValue("#game-how"), "");
   assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
+  assert.deepEqual(await page.locator("#thumb-show-keys kbd").allInnerTexts(), [
+    "←",
+    "→",
+    "↑",
+    "↓",
+  ]);
+  // 見出しの書体が、sandbox の中のゲームにも届いている
+  await until(
+    () =>
+      page
+        .frames()
+        .find((f) => f.url().includes("play.html") && f.name() !== "cover")
+        ?.evaluate(() => [...document.fonts].some((f) => f.status === "loaded")),
+    "見出しの書体",
+  );
   await page.click('[data-tab="submit"]');
   assert.match(await page.innerText("#checks"), /説明が空です/);
 

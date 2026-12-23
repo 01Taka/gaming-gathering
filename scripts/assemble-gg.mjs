@@ -14,13 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { validateCatalog } from "../apps/studio/library.js";
-import {
-  controlKinds,
-  COVER_FILE,
-  coverProblem,
-  hideMeta,
-  readMeta,
-} from "../apps/studio/rules.js";
+import { keyLabels, COVER_FILE, coverProblem, hideMeta, readMeta } from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 import { dataUrl, libraryAssets } from "./library-assets.mjs";
 
@@ -142,13 +136,17 @@ bundleGames(join(festival, "games"));
 // 待機画面と交代画面に出す、作品の情報とサムネイル
 const festivalWorks = {};
 for (const { ref, title, author, controls, timeLimit, cover } of games) {
-  festivalWorks[ref] = { title, author, keys: controlKinds(controls), timeLimit, cover };
+  festivalWorks[ref] = { title, author, keys: keyLabels(controls), timeLimit, cover };
   if (cover) cpSync(join(gamesDir, ref, COVER_FILE), join(festival, "games", `${ref}.jpg`));
 }
 writeFileSync(
   join(festival, "works.js"),
   `window.__ggWorks = ${JSON.stringify(festivalWorks, null, 2)};\n`,
 );
+// 見出しの書体。作品は sandbox の中で動き、書体のファイルを読めないことがあるので、文字にして渡す
+const fontFile = join(root, "apps", "festival", "fonts", "dela-gothic-one.woff2");
+const fontScript = `window.__ggFont = "data:font/woff2;base64,${readFileSync(fontFile).toString("base64")}";\n`;
+writeFileSync(join(festival, "font.js"), fontScript);
 // 内蔵の効果音。file:// では import を使えないので、ふつうのスクリプトに直す
 const sounds = readFileSync(join(root, "packages", "engine", "src", "builtin-sounds.js"), "utf8");
 writeFileSync(
@@ -182,6 +180,7 @@ for (const name of readdirSync(join(root, "apps", "site"))) {
   cpSync(join(root, "apps", "site", name), join(site, name));
 }
 cpSync(engine, join(site, "gg-engine.js"));
+writeFileSync(join(site, "gg-font.js"), fontScript);
 copyGames(join(site, "games"));
 cpSync(festival, join(site, "festival"), { recursive: true });
 // 制作ページの素材エディタが読む（一覧・試聴・取り込み）
