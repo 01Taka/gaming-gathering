@@ -1,5 +1,5 @@
 // 素材を選ぶ画面の「オリジナル素材」: ライブラリと同じように、フォルダごとに並べる
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { formatSize, type Genre, GENRES } from "../../packages/shared/src/index.ts";
 import { describeAsset, lib, ownAssets } from "./asset-store.ts";
@@ -10,6 +10,7 @@ import { deleteOwn, editOwn, removeFolder, useOwnAdd } from "./own-add.ts";
 import { foldersOf, LABEL_MAX, uniqueLabel } from "./own-assets.ts";
 import { usePicker } from "./picker-state.ts";
 import { Tip } from "./Tip.tsx";
+import { useCommit } from "./use-commit.ts";
 
 /** actionFor は、行の右のボタン（取り込むなど）を作る関数 */
 export function OwnList(props: { genre: Genre; actionFor: (id: string) => ReactNode }) {
@@ -155,13 +156,11 @@ function OwnEditor({ asset }: { asset: OwnAsset }) {
   return (
     <div className="asset-opts">
       <EditField
-        key={`label:${asset.label}`}
         label="名前"
         value={asset.label}
         onChange={(v) => v && editOwn(asset, { label: uniqueLabel(v, others) })}
       />
       <EditField
-        key={`folder:${asset.folder}`}
         label="フォルダ"
         value={asset.folder}
         list="own-folders"
@@ -175,7 +174,6 @@ function OwnEditor({ asset }: { asset: OwnAsset }) {
   );
 }
 
-/** 書き終わったとき（Enter か、欄の外を押したとき）に変える入力欄 */
 function EditField(props: {
   label: string;
   value: string;
@@ -184,25 +182,10 @@ function EditField(props: {
   onChange: (value: string) => void;
 }) {
   const { label, value, onChange, ...input } = props;
-  const [text, setText] = useState(value);
-  function done() {
-    const next = text.trim();
-    if (next !== value) onChange(next);
-    if (!next) setText(value);
-  }
   return (
     <label>
       {label}
-      <input
-        {...input}
-        maxLength={LABEL_MAX}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) done();
-        }}
-      />
+      <input {...input} maxLength={LABEL_MAX} {...useCommit(value, onChange)} />
     </label>
   );
 }

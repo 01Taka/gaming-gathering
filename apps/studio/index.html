@@ -27,12 +27,8 @@
           <button type="button" role="tab" data-tab="submit">📦 保存・提出</button>
         </nav>
 
-        <!-- しばらくバックアップしていないときのお知らせ（作業は止めない） -->
-        <div class="backup-remind" id="backup-remind" hidden>
-          <span id="backup-remind-text"></span>
-          <button type="button" id="remind-backup">まとめて保存</button>
-          <button type="button" class="quiet" id="remind-later">あとで</button>
-        </div>
+        <!-- しばらくバックアップしていないときのお知らせ -->
+        <div class="mount" id="remind"></div>
 
         <!-- 作品一覧 -->
         <div class="panel" id="tab-projects" role="tabpanel">
@@ -52,132 +48,7 @@
 
         <!-- 保存・提出 -->
         <div class="panel" id="tab-submit" role="tabpanel">
-          <div class="head">
-            <h2>提出する</h2>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                提出した作品は、作者（メンバーID）の名前で MIT
-                ライセンスとして公開されます（だれでも遊んだり、直したりできます）。
-              </div>
-            </details>
-          </div>
-          <!-- 学籍番号がまだないときは、提出の代わりにこちらを出す -->
-          <div class="mount" id="need-id"></div>
-          <div id="submit-ready">
-            <div class="form-grid">
-              <span>メンバーID</span>
-              <div class="row">
-                <code id="member-id"></code>
-                <details class="info">
-                  <summary aria-label="説明を見る" title="説明">i</summary>
-                  <div class="info-body">
-                    作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。（
-                    ）の中の学籍番号は、このページにだけ表示されます。間違っていたら右上から直せます。
-                  </div>
-                </details>
-              </div>
-              <label for="game-slug">安全な名前</label>
-              <div>
-                <div class="row">
-                  <input id="game-slug" autocomplete="off" placeholder="例: cat-fish" />
-                  <details class="info">
-                    <summary aria-label="説明を見る" title="説明">i</summary>
-                    <div class="info-body">
-                      タイトルを英語にした短い名前（半角の英小文字と -
-                      だけ）。提出した作品のフォルダ名「作品ID-安全な名前」に使います。作品ID（<code
-                        id="game-id"
-                      ></code
-                      >）は作品ごとに制作ページが付ける目印で、変わりません。
-                    </div>
-                  </details>
-                </div>
-                <small id="game-id-note"></small>
-              </div>
-            </div>
-            <ul class="checks" id="checks"></ul>
-            <!-- ワンクリック提出（中継の URL があるときだけ出す） -->
-            <div class="oneclick" id="oneclick" hidden>
-              <div class="row">
-                <button type="button" class="primary big" id="oneclick-submit">🚀 提出する</button>
-                <details class="info">
-                  <summary aria-label="説明を見る" title="説明">i</summary>
-                  <div class="info-body">
-                    押すと、作品がサークルに届きます。自動のチェックに通ると、先輩が遊んで確かめてからギャラリーに載ります。<br />はじめて提出すると、この作品の「鍵」がこのブラウザに保存されます。出し直しは、このブラウザから押してください（別のPCでは、「ZIPで保存」したバックアップを読み込んでから）。
-                  </div>
-                </details>
-              </div>
-              <div class="submit-result" id="oneclick-result" aria-live="polite" hidden></div>
-            </div>
-            <details class="manual-submit" id="manual-submit" open>
-              <summary id="manual-submit-summary" hidden>
-                ZIP と GitHub で提出する（別の方法）
-              </summary>
-              <ol class="howto">
-                <li>
-                  <button type="button" class="primary" id="download-zip">
-                    提出用ZIPをダウンロード
-                  </button>
-                </li>
-                <li>
-                  <span class="row">
-                    <button type="button" id="open-form">GitHub の提出フォームを開く</button>
-                    <details class="info">
-                      <summary aria-label="説明を見る" title="説明">i</summary>
-                      <div class="info-body">
-                        GitHub にログインしてから開きます。GitHub
-                        アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
-                      </div>
-                    </details>
-                  </span>
-                </li>
-                <li>
-                  フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
-                  数分で自動チェックの結果がコメントされます。
-                </li>
-              </ol>
-            </details>
-          </div>
-
-          <div class="head">
-            <h2>バックアップ</h2>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存に使います。<br />全作品、これまでのバージョン、オリジナル素材が1つのZIPに入ります。「この作品だけ書き出す」は、今開いている作品の今のコードと、取り込んだオリジナル素材だけです。学籍番号は入りません。提出した作品を出し直すための鍵も入るので、ほかの人には渡さないでください。<br />ZIPから読み込んでも、今ある作品は消えません。ない作品は足し、同じ作品は新しいほうを残し、両方で別々に変わっていたら両方残します。
-              </div>
-            </details>
-          </div>
-          <div class="row">
-            <button type="button" class="primary" id="backup-all">全作品をまとめて保存</button>
-            <button type="button" id="export-work">この作品だけ書き出す</button>
-            <label class="button"
-              >ZIPから読み込む<input type="file" id="import-zip" accept=".zip" hidden
-            /></label>
-          </div>
-          <p class="meta" id="backup-info"></p>
-
-          <div id="dev-section">
-            <div class="head">
-              <h2>開発者向け</h2>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。<br />自動で送るときに送るのはコードではなく、AIが書いた改善案・相談の文と、作品ID・メンバーIDだけです（学籍番号は送りません）。送り先はサークルの非公開のスプレッドシートです。
-                </div>
-              </details>
-            </div>
-            <p id="send-feedback-row" hidden>
-              <label class="inline"
-                ><input type="checkbox" id="send-feedback" checked />
-                AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る</label
-              >
-            </p>
-            <details class="ideas" id="ideas-box">
-              <summary id="ideas-summary">AIからの改善案・相談（開発者向け）</summary>
-              <ul id="ideas-list"></ul>
-            </details>
-          </div>
+          <div class="mount" id="submit"></div>
         </div>
       </section>
 
@@ -212,95 +83,14 @@
           <div class="mount" id="messages"></div>
         </div>
 
-        <!-- サムネイルと、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない -->
         <div class="view" id="view-thumb">
-          <div class="thumb-preview" id="thumb-preview" role="img" aria-label="タイトル画面の見本">
-            <span class="thumb-title" id="thumb-show-title"></span>
-            <span class="thumb-author" id="thumb-show-author"></span>
-            <span class="thumb-how" id="thumb-show-how"></span>
-            <span class="thumb-keys" id="thumb-show-keys"></span>
-            <span class="thumb-time" id="thumb-show-time"></span>
-            <span class="thumb-start">スペース / クリック でスタート</span>
-          </div>
-          <p class="note" id="thumb-empty">
-            コードを貼ると、ここでサムネイル・名前・説明を変えられます。
-          </p>
-          <section class="covers" id="covers" hidden>
-            <img id="cover-image" alt="今のサムネイル" />
-            <div class="cover-side">
-              <div class="row">
-                <label class="inline toggle"
-                  ><input type="checkbox" id="cover-auto" /> サムネイルを自動で更新する</label
-                >
-                <details class="info">
-                  <summary aria-label="説明を見る" title="説明">i</summary>
-                  <div class="info-body">
-                    ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、自分で撮れるようになります。「撮り直す」は裏でもう1回撮り、「遊びながら撮る」は好きな場面で
-                    X
-                    キーを押して撮ります。前のサムネイルは5枚まで残り、押すとそれに替わって、自動更新はオフになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
-                  </div>
-                </details>
-              </div>
-              <p class="note" id="cover-note" role="status"></p>
-              <label class="inline"
-                >裏で撮るときの動き
-                <select id="cover-input">
-                  <option value="random">ランダムに入力する</option>
-                  <option value="none">何も入力しない</option>
-                </select>
-              </label>
-              <div class="row">
-                <button type="button" id="cover-again">🔄 撮り直す</button>
-                <button type="button" id="cover-play">📷 遊びながら撮る</button>
-              </div>
-            </div>
-            <div class="cover-past" id="cover-past">
-              <span>前のサムネイル（押すと替わります）</span>
-              <div id="cover-past-list"></div>
-            </div>
-          </section>
-          <div class="form-grid" id="thumb-form">
-            <label for="game-title">ゲーム名</label>
-            <input id="game-title" autocomplete="off" />
-            <label for="game-how">説明</label>
-            <textarea
-              id="game-how"
-              rows="2"
-              placeholder="例: ← → で動かして、落ちてくる魚を集めよう"
-            ></textarea>
-          </div>
-          <section class="thumb-ai" id="thumb-ai">
-            <div class="head">
-              <h3>AIに直してもらう</h3>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  どのチャットに送ってもかまいません（今のコードも一緒に送ります）。ここで変わるのは、名前・説明だけです。ゲームのコードは変わりません。
-                </div>
-              </details>
-            </div>
-            <div class="field">
-              <label for="thumb-wish">どう直したい？（なくてもよい）</label>
-              <textarea
-                id="thumb-wish"
-                rows="2"
-                placeholder="例: 説明を、小学生にも分かるようにして"
-              ></textarea>
-            </div>
-            <div class="row">
-              <button type="button" class="primary" id="thumb-copy">修正依頼をコピー</button>
-              <button type="button" id="thumb-paste">📋 AIの答えを貼り付ける</button>
-            </div>
-            <div class="row" id="thumb-undo-row" hidden>
-              <button type="button" id="thumb-undo">貼り付ける前に戻す</button>
-            </div>
-          </section>
+          <div class="mount" id="thumb"></div>
         </div>
 
         <div class="view" id="view-game">
           <div class="row">
             <button type="button" id="fullscreen">大きく表示</button>
-            <button type="button" id="cover-shot">📷 サムネイルを撮る（X）</button>
+            <div class="mount" id="shot"></div>
             <label class="inline toggle"
               >当たり判定
               <select id="debug-toggle">
@@ -373,14 +163,7 @@
 
     <div class="mount" id="student"></div>
 
-    <!-- クリップボードを読めないときの貼り付け欄 -->
-    <dialog id="paste-dialog">
-      <p>AIの答えを、下の欄に貼り付けてください（Ctrl + V）。貼り付けるとすぐに反映されます。</p>
-      <textarea id="paste-box" rows="6" aria-label="AIの答えの貼り付け欄"></textarea>
-      <div class="row">
-        <button type="button" id="paste-cancel">やめる</button>
-      </div>
-    </dialog>
+    <div class="mount" id="paste"></div>
 
     <!-- 作品が使わない操作を何度か押したとき、「もしかして、操作が効きませんか？」から開く -->
     <dialog id="input-dialog" aria-labelledby="input-title">

@@ -1,5 +1,5 @@
 // 作品（下書き）とバージョンを、ブラウザの中（IndexedDB）に保存する。
-// 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.js）。
+// 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.ts）。
 
 import type { Genre, Notes } from "../../packages/shared/src/index.ts";
 import type { FeedbackItem } from "./feedback.ts";
@@ -7,7 +7,7 @@ import type { FeedbackItem } from "./feedback.ts";
 /** 作品の鍵で提出したときの ID */
 export type SubmittedAs = { memberId: string; gameId: string };
 
-/** 最後の提出・移動の結果（submit.js の submitStage が段階を決める） */
+/** 最後の提出・移動の結果（submit.ts の submitStage が段階を決める） */
 export type LastSubmit = {
   kind: "submit" | "move";
   /** 受付番号。送っている途中は "" */
@@ -57,7 +57,7 @@ export type Project = {
   /** 作品ID */
   gameId: string;
   wishes: Wishes;
-  /** サムネイルの絵と、撮ったときのゲームの中身の印（cover.js） */
+  /** サムネイルの絵と、撮ったときのゲームの中身の印（cover.ts） */
   cover: { image: string; base: string } | null;
   /** コードを貼るたびに、サムネイルを自動で撮り直す */
   coverAuto: boolean;
@@ -208,7 +208,7 @@ export async function deleteProject(key: string) {
 
 // ---------------- オリジナル素材（全作品で共有） ----------------
 
-type Everything = { projects: Project[]; history: HistoryItem[]; own: OwnAsset[] };
+export type Everything = { projects: Project[]; history: HistoryItem[]; own: OwnAsset[] };
 
 /** 全作品のバックアップに入れるもの。1回の読み取りでそろえる（途中で書き換わらないように） */
 export async function readEverything(): Promise<Everything> {

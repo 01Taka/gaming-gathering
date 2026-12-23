@@ -133,7 +133,9 @@ export async function openBrowser({ onRelay } = {}) {
           data.setData("text", text);
           document
             .getElementById("paste-box")
-            .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+            .dispatchEvent(
+              new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+            );
         }, text);
       },
       close: () => context.close(),
