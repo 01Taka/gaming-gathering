@@ -1,14 +1,14 @@
 // 右側の「サムネイル」: 絵と、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない
 import {
   controlItems,
-  controlsImage,
   controlsText,
-  descriptionLayout,
+  LINE_HEIGHT,
   readMeta,
-  titleSize,
+  TITLE_SHOT,
+  titleLayout,
 } from "../../packages/shared/src/index.ts";
 import { CoverArea } from "./CoverArea.tsx";
-import { Box, Button, cx, Heading } from "./kit.tsx";
+import { Box, Button, Heading } from "./kit.tsx";
 import { readPasted } from "./paste.ts";
 import { formValues, setFormValues, THUMB_FORM } from "./prompt-form.ts";
 import { buildThumbPrompt } from "./prompts.ts";
@@ -59,17 +59,13 @@ export function ThumbTab() {
   );
 }
 
-/** 見本の中の1行。場所と大きさは、エンジンの showTitle（1280×720 の画面）と同じ割合 */
-const LINE =
-  "absolute left-1/2 w-[89%] -translate-1/2 leading-tight text-balance wrap-anywhere whitespace-pre-wrap";
 /** 1280×720 の画面での大きさを、見本の大きさに直す */
 const px = (size: number) => `${size / 12.8}cqw`;
 
-/** エンジンの titleBackground と同じ色と明るさ */
-const COVER_SHADE = "linear-gradient(rgb(8 16 30 / 25%), rgb(8 16 30 / 25%))";
+/** エンジンの titleBackground と同じ明るさ */
 const NO_COVER = "linear-gradient(var(--cover-top), var(--cover-bottom))";
 
-/** タイトル画面の見本（入力中の名前と説明も、すぐに映る） */
+/** タイトル画面の見本（入力中の名前と説明も、すぐに映る）。エンジンの showTitle と同じ配置 */
 function Preview(props: {
   meta: ReturnType<typeof readMeta>;
   title: string;
@@ -77,50 +73,88 @@ function Preview(props: {
   image?: string;
 }) {
   const { meta, title, how, image } = props;
-  const controls = controlsImage(controlItems(meta.controls));
+  const { name, x, authorX, description, controls } = titleLayout({
+    title,
+    description: how,
+    controls: controlItems(meta.controls),
+    hasShot: Boolean(image),
+  });
+  const shot = TITLE_SHOT;
   return (
     <div
-      className="@container relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg bg-cover bg-center text-center font-bold text-white"
+      className="@container relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg font-bold whitespace-pre text-white"
       id="thumb-preview"
       role="img"
       aria-label="タイトル画面の見本"
-      style={{ backgroundImage: image ? `${COVER_SHADE}, url("${image}")` : NO_COVER }}
+      style={{ backgroundImage: NO_COVER }}
     >
+      {image && (
+        <>
+          <img
+            className="absolute inset-0 size-full scale-110"
+            style={{ filter: `blur(${px(16)})` }}
+            src={image}
+            alt=""
+          />
+          <div className="absolute inset-0 bg-[rgb(8_16_30/72%)]" />
+          <img
+            className="absolute max-w-none"
+            style={{
+              left: px(shot.x),
+              top: px(shot.y),
+              width: px(shot.width),
+              height: px(shot.height),
+              borderRadius: px(14),
+              boxShadow: `0 0 0 ${px(4)} #fff`,
+            }}
+            src={image}
+            alt=""
+          />
+        </>
+      )}
       <span
-        className={cx(LINE, "top-[29.9%] font-heading [paint-order:stroke]")}
+        className="absolute left-1/2 -translate-1/2 text-center font-heading leading-tight [paint-order:stroke]"
         id="thumb-show-title"
-        style={{ fontSize: px(titleSize(title)), WebkitTextStroke: `${px(14)} #0d1b2a` }}
+        style={{
+          top: px(100),
+          fontSize: px(name.size),
+          WebkitTextStroke: `${px(14)} #0d1b2a`,
+        }}
       >
-        {title}
+        {name.text}
       </span>
       <span
-        className="absolute top-[50.7%] left-1/2 -translate-1/2 rounded-full bg-star px-[2.66cqw] py-[0.94cqw] leading-tight whitespace-nowrap text-[#0d1b2a]"
-        style={{ fontSize: px(32) }}
-      >
-        スペース / クリック でスタート
-      </span>
-      <span
-        className="absolute top-[63.1%] right-[2.2%] -translate-y-1/2 rounded-full bg-[#0d1b2a] px-[1.25cqw] py-[0.47cqw] leading-tight whitespace-nowrap text-[#cfd8dc]"
-        id="thumb-show-author"
-        style={{ fontSize: px(22) }}
-      >
-        作: {meta.author}
-      </span>
-      <div className="absolute inset-x-0 top-[68.06%] bottom-0 bg-[#0d1b2a]" />
-      <span
-        className={cx(LINE, "top-[75.7%]")}
+        className="absolute -translate-y-1/2"
         id="thumb-show-description"
-        style={{ fontSize: px(descriptionLayout(how).size) }}
+        style={{
+          left: px(x),
+          top: px(description.y),
+          fontSize: px(description.size),
+          lineHeight: LINE_HEIGHT,
+        }}
       >
-        {how}
+        {description.text}
       </span>
       <img
-        className="absolute left-1/2 max-w-none -translate-1/2"
+        className="absolute max-w-none"
         id="thumb-show-controls"
-        style={{ top: how ? "90.6%" : "84%", width: `${controls.width / 12.8}%` }}
+        style={{ left: px(x), top: px(controls.y), width: px(controls.width) }}
         src={controls.url}
         alt={controlsText(meta.controls)}
       />
+      <span
+        className="absolute -translate-y-1/2 text-[#cfd8dc]"
+        id="thumb-show-author"
+        style={{ left: px(authorX), top: px(576), fontSize: px(22) }}
+      >
+        作: {meta.author}
+      </span>
+      <span
+        className="absolute left-1/2 -translate-1/2 rounded-full bg-star px-[2.66cqw] py-[0.94cqw] leading-tight text-[#0d1b2a]"
+        style={{ top: px(647), fontSize: px(32) }}
+      >
+        スペース / クリック でスタート
+      </span>
     </div>
   );
 }

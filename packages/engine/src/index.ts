@@ -7,8 +7,8 @@
  */
 import Phaser from "phaser";
 
-import { controlsImage } from "../../shared/src/control-icons.ts";
 import { controlItems, controlsProblem } from "../../shared/src/controls.ts";
+import { titleLayout } from "../../shared/src/title-screen.ts";
 import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
 import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
@@ -98,17 +98,20 @@ function loadCover(): Promise<void> {
   });
 }
 
-/** タイトル画面に出す、操作のアイコンと説明の絵 */
-function loadControls(def: GameDefinition): Promise<void> {
+/** タイトル画面の配置を決めて、操作のアイコンと説明の絵を読み込む。サムネイルを読み込んだあとに呼ぶ */
+function loadTitle(def: GameDefinition): Promise<void> {
   return new Promise((resolve) => {
-    const { url, width, height } = controlsImage(controlItems(def.controls));
+    const { title, description = "" } = runtime.meta;
+    const controls = controlItems(def.controls);
+    const layout = titleLayout({ title, description, controls, hasShot: Boolean(runtime.cover) });
     const image = new Image();
-    image.onload = () => {
-      runtime.controls = { image, width, height };
+    const done = () => {
+      runtime.title = { layout, controls: image.naturalWidth ? image : null };
       resolve();
     };
-    image.onerror = () => resolve();
-    image.src = url;
+    image.onload = done;
+    image.onerror = done;
+    image.src = layout.controls.url;
   });
 }
 
@@ -206,7 +209,8 @@ async function boot() {
 
   getAudioContext();
   unlockAudioOnFirstInput();
-  await Promise.all([...runtime.pendingAssets, loadCover(), loadControls(def), loadFont()]);
+  const title = loadCover().then(() => loadTitle(def));
+  await Promise.all([...runtime.pendingAssets, title, loadFont()]);
 
   if (runtime.mode === "festival") {
     // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）

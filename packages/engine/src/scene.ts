@@ -1,10 +1,9 @@
 import Phaser from "phaser";
 
-import { textWidth } from "../../shared/src/control-icons.ts";
 import { type ControlInput, controlInputs } from "../../shared/src/controls.ts";
 import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
 import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
-import { descriptionLayout, TITLE_WIDTH, titleSize } from "../../shared/src/title-screen.ts";
+import { LINE_HEIGHT, TITLE_SHOT } from "../../shared/src/title-screen.ts";
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
 import { inputOfButton } from "./controls";
@@ -32,9 +31,8 @@ const FONT =
 export const HEADING_FONT = "GG Heading";
 const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 const UI_DEPTH = 10000;
-/** タイトル画面の下の帯の、色と上のはし */
+/** タイトル画面の、文字のふちやボタンの文字の色 */
 const INK = "#0d1b2a";
-const TITLE_BAND_Y = 490;
 /** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
 const FIRST_STAR_SEC = 0.4;
 const NEXT_STAR_SEC = 0.35;
@@ -86,6 +84,40 @@ interface PointerState {
 
 /** 効かない操作をこれだけ押したら、制作ページに知らせる（1〜2回は押しまちがいとみなす） */
 const BLOCKED_PRESSES = 3;
+
+/**
+ * サムネイルをぼかした小さな絵。画面いっぱいに引きのばして使う。
+ * Safari では canvas の filter が使えないので、まわりの点との平均を自分で計算する
+ */
+function blurred(image: HTMLImageElement): HTMLCanvasElement {
+  const width = 160;
+  const height = 90;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d")!;
+  context.drawImage(image, 0, 0, width, height);
+  const picture = context.getImageData(0, 0, width, height);
+  const { data } = picture;
+  /** step は次の点までの間、length は1列の点の数 */
+  const smooth = (start: number, step: number, length: number) => {
+    const line = Array.from({ length }, (_, i) => data[start + i * step]);
+    for (let i = 0; i < length; i++) {
+      let sum = 0;
+      for (let d = -3; d <= 3; d++) sum += line[Math.max(0, Math.min(length - 1, i + d))];
+      data[start + i * step] = Math.round(sum / 7);
+    }
+  };
+  // 1回だと四角い跡が残るので、2回くり返す
+  for (let pass = 0; pass < 2; pass++) {
+    for (let color = 0; color < 3; color++) {
+      for (let y = 0; y < height; y++) smooth(y * width * 4 + color, 4, width);
+      for (let x = 0; x < width; x++) smooth(x * 4 + color, width * 4, height);
+    }
+  }
+  context.putImageData(picture, 0, 0);
+  return canvas;
+}
 
 export class GGScene extends Phaser.Scene {
   private def!: GameDefinition;
@@ -295,7 +327,7 @@ export class GGScene extends Phaser.Scene {
         fontStyle: "bold",
         stroke: "#000000",
         strokeThickness: Math.max(2, Math.round(size / 10)),
-        wordWrap: { width: TITLE_WIDTH, useAdvancedWrap: true },
+        wordWrap: { width: WIDTH - 140, useAdvancedWrap: true },
       })
       .setOrigin(0.5)
       .setDepth(UI_DEPTH + 1)
@@ -320,16 +352,6 @@ export class GGScene extends Phaser.Scene {
     });
   }
 
-  /** 使う操作のアイコンと説明（index.ts の loadControls が作った絵） */
-  private uiControls(y: number) {
-    if (!runtime.controls) return;
-    const { image, width, height } = runtime.controls;
-    const key = "__gg-controls";
-    if (!this.textures.exists(key)) this.textures.addImage(key, image);
-    const row = this.add.image(WIDTH / 2, y, key).setDepth(UI_DEPTH + 1);
-    this.ui.push(row.setDisplaySize(width, height));
-  }
-
   private uiDim(alpha = 0.7) {
     const r = this.add
       .rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x000000, alpha)
@@ -339,33 +361,39 @@ export class GGScene extends Phaser.Scene {
   }
 
   /**
-   * タイトル画面の背景: サムネイル（なければ決まった2色のグラデーション）と、下の帯。
-   * 四角を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に1枚の絵にしておく
+   * タイトル画面の絵: ぼかして暗くしたサムネイルの上に、そのままのサムネイルを小さく出す。なければ決まった2色のグラデーション。
+   * 絵を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に1枚の絵にしておく
    */
   private titleBackground() {
     const key = "__gg-title";
     if (!this.textures.exists(key)) {
-      const texture = this.textures.createCanvas(key, COVER_WIDTH, COVER_HEIGHT);
+      const texture = this.textures.createCanvas(key, WIDTH, HEIGHT);
       if (!texture) return;
       const { context } = texture;
       if (runtime.cover) {
-        context.drawImage(runtime.cover, 0, 0, COVER_WIDTH, COVER_HEIGHT);
-        context.fillStyle = "rgb(8 16 30 / 25%)";
+        context.drawImage(blurred(runtime.cover), 0, 0, WIDTH, HEIGHT);
+        context.fillStyle = "rgb(8 16 30 / 72%)";
+        context.fillRect(0, 0, WIDTH, HEIGHT);
+        const { x, y, width, height } = TITLE_SHOT;
+        context.beginPath();
+        context.roundRect(x - 4, y - 4, width + 8, height + 8, 18);
+        context.fillStyle = "#ffffff";
+        context.fill();
+        context.beginPath();
+        context.roundRect(x, y, width, height, 14);
+        context.clip();
+        context.drawImage(runtime.cover, x, y, width, height);
       } else {
-        const gradient = context.createLinearGradient(0, 0, 0, COVER_HEIGHT);
+        const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
         TITLE_COLORS.forEach((color, i) => gradient.addColorStop(i, color));
         context.fillStyle = gradient;
-        context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
+        context.fillRect(0, 0, WIDTH, HEIGHT);
         context.fillStyle = "rgb(0 0 0 / 30%)";
+        context.fillRect(0, 0, WIDTH, HEIGHT);
       }
-      context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
-      const bandTop = (TITLE_BAND_Y * COVER_HEIGHT) / HEIGHT;
-      context.fillStyle = INK;
-      context.fillRect(0, bandTop, COVER_WIDTH, COVER_HEIGHT - bandTop);
       texture.refresh();
     }
-    const image = this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH);
-    this.ui.push(image.setDisplaySize(WIDTH, HEIGHT));
+    this.ui.push(this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH));
   }
 
   /** 文字の後ろに、角の丸い札を敷く */
@@ -378,36 +406,41 @@ export class GGScene extends Phaser.Scene {
     this.ui.push(pill);
   }
 
-  /** 上に名前とスタートの案内、下の帯に説明と操作。制作ページの見本（ThumbTab.tsx）も同じ配置 */
+  /** 上に名前、左にゲーム画面、右に説明と操作。配置は title-screen.ts で決め、制作ページの見本（ThumbTab.tsx）と同じにする */
   private showTitle() {
     this.setPhase("title");
     this.titleBackground();
-    const { title, author, description } = runtime.meta;
-    if (runtime.mode === "festival" && runtime.player) {
-      this.uiHeading(WIDTH / 2, 75, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
-    }
+    const { layout, controls } = runtime.title!;
+    const { name, x, authorX, description } = layout;
     // ふちが太いので、はしが切れないように余白を付ける
-    this.uiHeading(WIDTH / 2, 215, title, titleSize(title))
+    this.uiHeading(WIDTH / 2, 100, name.text, name.size)
       .setStroke(INK, 14)
       .setPadding(10);
-    this.uiPill(
-      this.uiText(WIDTH / 2, 365, "スペース / クリック でスタート", 32, INK),
-      34,
-      12,
-      "#ffd54f",
-    );
-    const by = this.uiText(WIDTH - 44, 454, `作: ${author}`, 22, "#cfd8dc").setOrigin(1, 0.5);
-    this.uiPill(by, 16, 6, INK);
-    if (description) {
-      const { size, lines } = descriptionLayout(description);
-      const text = this.uiText(WIDTH / 2, 545, description, size);
-      // 最後の行だけ短くならないように、行の幅をそろえる
-      if (lines > 1 && !description.includes("\n")) {
-        const width = textWidth(description, size) / lines + size * 2;
-        text.setWordWrapWidth(Math.min(TITLE_WIDTH, width), true);
-      }
+    if (description.text) {
+      const text = this.uiText(x, description.y, description.text, description.size);
+      text.setOrigin(0, 0.5).setAlign("left");
+      // 書体で行の高さが違うので、見本と同じ高さになるように行の間をあける
+      const { fontSize } = text.getTextMetrics();
+      text.setLineSpacing(description.size * LINE_HEIGHT - fontSize - text.style.strokeThickness);
     }
-    this.uiControls(description ? 652 : 605);
+    if (controls) {
+      const key = "__gg-controls";
+      if (!this.textures.exists(key)) this.textures.addImage(key, controls);
+      const { y, width, height } = layout.controls;
+      const image = this.add
+        .image(x, y, key)
+        .setOrigin(0)
+        .setDepth(UI_DEPTH + 1);
+      this.ui.push(image.setDisplaySize(width, height));
+    }
+    const author = this.uiText(authorX, 576, `作: ${runtime.meta.author}`, 22, "#cfd8dc");
+    author.setOrigin(0, 0.5);
+    const start = this.uiText(WIDTH / 2, 647, "スペース / クリック でスタート", 32, INK);
+    this.uiPill(start, 34, 12, "#ffd54f");
+    if (runtime.mode === "festival" && runtime.player) {
+      const player = `プレイヤー ${runtime.player}`;
+      this.uiHeading(TITLE_SHOT.x, 647, player, 36, "#ffd54f").setOrigin(0, 0.5);
+    }
   }
 
   private startCountdown() {
