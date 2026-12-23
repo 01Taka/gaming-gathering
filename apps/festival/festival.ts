@@ -275,10 +275,12 @@ function startGame(play: Play) {
     play.elapsed = 0;
     play.limitSec = play.timeLimit + EXTRA_SEC;
     show("play");
-    frame.inert = false;
-    frame.focus();
+    const el = frame;
+    el.inert = false;
+    // Firefox では、スペースが押された処理の中で移すと、ゲームにキーが届かない。処理が終わってから移す
+    setTimeout(() => el.focus());
     const message: StartMessage = { source: "gg-festival", type: "start" };
-    frame.contentWindow!.postMessage(message, "*");
+    el.contentWindow!.postMessage(message, "*");
   }
 }
 
