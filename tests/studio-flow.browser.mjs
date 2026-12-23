@@ -332,9 +332,12 @@ const scenes = [
       const input = page.locator("#choice-input");
       await input.waitFor();
       assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");
-      await page.keyboard.type("ちがう");
-      await page.keyboard.press("Enter");
-      await until(async () => (await input.inputValue()) === "", "もう一度聞く");
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.type("ちがう");
+        await page.keyboard.press("Enter");
+        await until(async () => (await input.inputValue()) === "", "もう一度聞く");
+      }
+      // 3回目に入れたものも、ちゃんと送る
       assert.match(await page.innerText("#choice-message"), /合言葉が違います/);
       if (process.env.SHOTS)
         await page.screenshot({ path: join(process.env.SHOTS, "passphrase.png") });

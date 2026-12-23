@@ -49,20 +49,20 @@ async function updateProject(key: string, fields: Partial<Project>) {
   await reloadProjects();
 }
 
-/** 合言葉がいるときは聞いて、もう一度送る */
+/** 合言葉がいるとき・違うとき・変わったときは聞いて、もう一度送る。聞くのは3回まで */
 async function withPassphrase(
   send: (passphrase: string) => Promise<RelayAnswer>,
 ): Promise<RelayAnswer> {
   let passphrase = (await getSetting<string>("submitPassphrase").catch(() => "")) || "";
-  for (let i = 0; i < 3; i++) {
+  for (let asked = 0; ; asked++) {
     const r = await send(passphrase);
     if (r.ok || r.code !== "passphrase") return r;
+    if (asked === 3) return { ...r, message: "合言葉が違います。部員に確かめてください。" };
     const input = await askText(`${r.message}\n部員から聞いた合言葉を入れてください。`);
     if (input === null) return r;
     passphrase = input.trim();
     await setSetting("submitPassphrase", passphrase).catch(() => {});
   }
-  return { ok: false, code: "passphrase", message: "合言葉が違います。部員に確かめてください。" };
 }
 
 // ---------------- 結果を待つ ----------------
