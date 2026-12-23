@@ -1,10 +1,9 @@
 /* #GG-NOTES
 メッセージ:
-- 操作は「スペース」長押しで前に進み、離すと止まるルールにしました。片手でも遊びやすいですが、矢印キー（右）などにしたい場合は言ってください
-- オニが「だるまさんがころんだ」と唱えるあいだは後ろを向いています。セリフの進みぐあいを見て、ギリギリまで進んでみてください
-- 「だ！」で振り向いたときに少しでも動いているとアウトになります。少し早めに離すのがコツです
-- 制限時間は30秒です。ゴールまでの距離やオニの速さがちょうどよいか、遊んで確かめてください
-変更点: なし
+- 「が」（5文字目）で止まる確率は40%にしました。多すぎる・少なすぎる場合は言ってください
+- 溜めの時間（0.4〜0.7秒）と、その後の加速スピード（0.07秒/文字）も遊んで確かめてください
+変更点:
+- オニが「だるまさんが」のタイミングで一定確率で少し止まり、そのあとの「ころんだ」の読み上げ速度が急に速くなるフェイントを追加した（意図: 時々フェイントで「が」のタイミングで少し止まって急に読み上げ速度が上がるようにしたい）
 バグ修正: なし
 改善案: なし
 */
@@ -12,7 +11,7 @@ GG.defineGame({
   api: 1,
   gameId: "gv26qzsb",
   meta: {
-    ver: 1,
+    ver: 2,
     author: "2026-ivory-snail",
     title: "だるまさんがころんだ",
     slug: "daruma-san",
@@ -88,13 +87,15 @@ GG.defineGame({
     });
 
     // ゲームの状態
-    // phase: "ready" (後ろ向き・進める) -> "warning" (もうすぐ振り向く) -> "look" (こっちを見ている)
+    // phase: "ready" (後ろ向き・進める) -> "look" (こっちを見ている)
     this.phase = "ready";
     this.phaseTimer = 0;
     this.chantPhrase = "だるまさんがころんだ";
     this.chantIndex = 0;
     this.chantStepTime = 0.22;
     this.chantAccum = 0;
+    this.isFeint = false;
+    this.feintPauseDone = false;
     this.lookDuration = 1.6;
     this.isMoving = false;
     this.finished = false;
@@ -108,8 +109,11 @@ GG.defineGame({
     this.phase = "ready";
     this.chantIndex = 0;
     this.chantAccum = 0;
-    // ランダムでセリフの速さを少し変えてフェイント感を出す
-    this.chantStepTime = g.random(0.14, 0.28);
+    // ランダムでセリフの速さを少し変える
+    this.chantStepTime = g.random(0.16, 0.28);
+    // 40%の確率で「が」で止まってから急加速するフェイントにする
+    this.isFeint = g.random() < 0.4;
+    this.feintPauseDone = false;
     this.oni.text = "👤"; // 後ろ姿のイメージ
     this.oni.flip = false;
     this.subText.text = "";
@@ -181,6 +185,14 @@ GG.defineGame({
         if (this.chantIndex < this.chantPhrase.length) {
           this.chantText.text = this.chantPhrase.slice(0, this.chantIndex + 1);
           g.sound.play("click");
+
+          // フェイント: 「が」（インデックス5）で少し止まり、その後の「ころんだ」を急加速させる
+          if (this.isFeint && !this.feintPauseDone && this.chantIndex === 5) {
+            this.feintPauseDone = true;
+            this.chantStepTime = g.random(0.4, 0.7);
+          } else if (this.isFeint && this.feintPauseDone && this.chantIndex === 6) {
+            this.chantStepTime = 0.07;
+          }
         } else {
           this.startLookPhase(g);
         }
