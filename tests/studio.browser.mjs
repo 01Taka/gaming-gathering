@@ -952,8 +952,10 @@ try {
       await page.waitForTimeout(200);
     }
   };
+  // カウントダウンが終わって動きだすまで。描画が遅いと、ゲームの時間（1.8秒）も伸びるので長めに待つ
+  const started = (fn) => frameOf().waitForFunction(fn, null, { timeout: 40000 });
   await play(`controls: { move: "移動" }, update(g) { ${seen} }`);
-  await frameOf().waitForFunction(() => window.testSeen);
+  await started(() => window.testSeen);
   assert.equal(await page.innerText("#keys"), "矢印・WASD: 移動");
   await press("ArrowUp", 4);
   await press("Space", 2);
@@ -984,7 +986,7 @@ try {
 
   // コードが使っていない操作なら、問題ではないと伝える
   await play('controls: { click: "押す" }, update(g) { window.testDone = g.input.pointer.x; }');
-  await frameOf().waitForFunction(() => window.testDone !== undefined);
+  await started(() => window.testDone !== undefined);
   assert.ok(await page.isHidden("#input-hint")); // 動かし直すと消える
   await press("Shift", 3);
   await page.click("#input-hint");
@@ -1007,7 +1009,7 @@ try {
       `controls: { move: { horizontal: "移動" }, ${name}: "押す" }, update(g) { ${look} }`,
     );
     if (await page.isVisible("#both-ok")) await page.click("#both-ok");
-    await frameOf().waitForFunction(() => window.testSeen);
+    await started(() => window.testSeen);
     await page.locator("#stage iframe").focus();
     await press("ArrowUp", 1);
     await press("ArrowLeft", 1);
