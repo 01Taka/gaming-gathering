@@ -52,7 +52,14 @@ import { parse } from "./acorn.js";
 import { guardLoops, loopMessage } from "./loop-guard.js";
 import { makeSmallZip, makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
-import { buildPrompt, buildThumbPrompt, PURPOSES, purposeById, visibleFields } from "./prompts.js";
+import {
+  buildPrompt,
+  buildThumbPrompt,
+  PURPOSES,
+  purposeById,
+  THUMB_MARK,
+  visibleFields,
+} from "./prompts.js";
 import {
   codeHash,
   isMerged,
@@ -70,6 +77,7 @@ import {
   ensureCover,
   initCover,
   readCover,
+  readCoverInput,
   renderCover,
   setHandShot,
   stopShooting,
@@ -108,6 +116,8 @@ let draft = {
   wishes: readWishes(), // 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.js）
   gameId: "", // コードに id がないときだけ使う作品ID
   coverAuto: true, // コードを貼るたびに、サムネイルを自動で撮り直す
+  coverInput: "random", // 裏で撮るときの動き
+  coverKept: "", // 自動更新をオフにしたときの、ゲームの中身の印
   cover: null, // サムネイルの絵 { image: data URL, base: 撮ったときのゲームの中身の印 }（cover.js）
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
@@ -146,7 +156,8 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, gameId, cover, coverAuto, requests, purpose, prompts } = draft;
+    const { key, code, gameId, cover, requests, purpose, prompts } = draft;
+    const { coverAuto, coverInput, coverKept } = draft;
     const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, wishes } = draft;
     if (!key) return;
     await saveProject({
@@ -155,6 +166,8 @@ async function saveNow() {
       gameId,
       cover,
       coverAuto,
+      coverInput,
+      coverKept,
       requests,
       purpose,
       prompts,
@@ -469,12 +482,12 @@ function openRequestForm(req) {
 
 /** 貼り付けた文章を処理する。AIの「できない」答えならコードは変えずに相談欄を出す */
 /** AI に送る文章の目印（読み込み直したあとでも見分けられるように） */
-const THUMB_MARK = "game.js は出さないでください。\n\n## 今のタイトル画面";
 const PROMPT_MARKS = [
   "ここまでが説明書です",
   "game.js を実行したら次のエラーが出ました",
   "メモ（#GG-NOTES）付きで1つのコードブロックで出力してください",
   "のコードは使いません。",
+  THUMB_MARK,
 ];
 
 /**
@@ -1223,6 +1236,8 @@ async function openProject(p) {
     gameId: p.gameId ?? "",
     cover: readCover(p.cover),
     coverAuto: p.coverAuto !== false,
+    coverInput: readCoverInput(p.coverInput),
+    coverKept: String(p.coverKept ?? ""),
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
@@ -1283,6 +1298,8 @@ async function createProject({
   wishes,
   cover = null,
   coverAuto = true,
+  coverInput = "random",
+  coverKept = "",
 } = {}) {
   const p = {
     key: newProjectKey(),
@@ -1292,6 +1309,8 @@ async function createProject({
     wishes: readWishes(wishes),
     cover,
     coverAuto,
+    coverInput,
+    coverKept,
   };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
@@ -1565,6 +1584,7 @@ async function sendRun(frame) {
       assets,
       debug: debugMode(),
       cover: draft.cover?.image,
+      shotKey: !draft.coverAuto,
     },
     "*",
   );
@@ -1966,7 +1986,7 @@ function commitThumbInput(key) {
 /** サムネイルの修正依頼への答えを反映する。変えるのは、このタブに出ている項目だけ */
 async function pasteThumb(text) {
   const copied = copiedByStudio.some((c) => c.text === text.trim());
-  if (copied || PROMPT_MARKS.some((m) => text.includes(m)) || text.includes(THUMB_MARK)) {
+  if (copied || PROMPT_MARKS.some((m) => text.includes(m))) {
     await warnPasteMistake(
       "今コピーされているのは、制作ページで作った「AI に送る文章」です。\n先に ChatGPT に送り、返ってきた答えをコピーしてから貼り付けてください。",
     );
@@ -2008,7 +2028,7 @@ function initThumb() {
     savePromptValues("thumb");
   });
   $("thumb-copy").addEventListener("click", () =>
-    copyText(buildThumbPrompt(readMeta(draft.code), promptValues("thumb").wish), "prompt"),
+    copyText(buildThumbPrompt(draft.code, promptValues("thumb").wish), "prompt"),
   );
   $("thumb-paste").addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text") ?? "";
@@ -2070,6 +2090,8 @@ function packageFiles(work, { forSubmit = false } = {}) {
     );
     if (cover) info.coverBase = work.cover.base;
     info.coverAuto = work.coverAuto !== false;
+    info.coverInput = readCoverInput(work.coverInput);
+    if (work.coverKept) info.coverKept = work.coverKept;
     info.wishes = readWishes(work.wishes); // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
     if (work.submitKey) {
@@ -2701,6 +2723,8 @@ async function importZip(file) {
   let wishes;
   let coverBase = "";
   let coverAuto = true;
+  let coverInput = "random";
+  let coverKept = "";
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
@@ -2709,6 +2733,8 @@ async function importZip(file) {
       wishes = meta.wishes;
       if (typeof meta.coverBase === "string") coverBase = meta.coverBase;
       coverAuto = meta.coverAuto !== false;
+      coverInput = readCoverInput(meta.coverInput);
+      coverKept = String(meta.coverKept ?? "");
       const labels =
         meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
       const metas = meta.assetMeta && typeof meta.assetMeta === "object" ? meta.assetMeta : {};
@@ -2749,6 +2775,8 @@ async function importZip(file) {
     wishes,
     cover,
     coverAuto,
+    coverInput,
+    coverKept,
   });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
@@ -2837,6 +2865,17 @@ async function init() {
       e.preventDefault();
       runGame();
     }
+    // ゲームの外を押していても、X キーで撮れるように（ゲームの中で押した分は play.html が受け取る）
+    const typing = e.target.closest?.("input, textarea, select, dialog");
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat;
+    if (
+      e.code === "KeyX" &&
+      plain &&
+      !typing &&
+      !$("cover-shot").disabled &&
+      !$("view-game").hidden
+    )
+      $("cover-shot").click();
   });
 
   const pasteAndRun = async (text) => {
@@ -2976,11 +3015,17 @@ async function init() {
   initThumb();
   initCover({
     work: () => draft,
-    changed: scheduleSave,
+    changed: () => {
+      scheduleSave();
+      runState.frame?.contentWindow?.postMessage(
+        { source: "gg-studio", type: "shotKey", on: !draft.coverAuto },
+        "*",
+      );
+    },
     play: () => {
       if (runState.playSeq === null && runState.titleChanged) runGame();
       else showView("game");
-      toast("遊びながら、好きな場面で「📷 サムネイルを撮る」を押してください", 5000);
+      toast("遊びながら、好きな場面で X キーを押してください", 5000);
     },
     shot: () => {
       if (!runState.frame) return toast("ゲームが始まってから押してください");

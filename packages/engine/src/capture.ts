@@ -1,4 +1,4 @@
-// サムネイルを撮る: 見えないところで適当に操作して遊び、終わる0.5秒前の場面を1枚だけ親ページに送る。
+// サムネイルを撮る: 見えないところで適当に操作して（または何もせずに）遊び、終わる0.5秒前の場面を1枚だけ親ページに送る。
 // いつ終わるかは前もって分からないので、短い間隔で小さな絵を描いておき、終わったときに0.5秒前のものを選ぶ。
 import type Phaser from "phaser";
 
@@ -22,7 +22,8 @@ const CHANGE_EVERY = 8;
 
 const pick = <T>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
 
-export function startCapture(game: Phaser.Game) {
+/** input が false なら、何も押さずに見ているだけにする */
+export function startCapture(game: Phaser.Game, input: boolean) {
   let timer = 0;
   let time = 0;
   let steps = 0;
@@ -50,7 +51,9 @@ export function startCapture(game: Phaser.Game) {
       return true;
     }
 
-    if (steps++ % CHANGE_EVERY === 0) {
+    if (!input) {
+      // 何も押さない
+    } else if (steps++ % CHANGE_EVERY === 0) {
       const button = pick(BUTTON_NAMES.filter((n) => allowed.has(kindOfButton(n))));
       const at = pick(points) ?? { x: 640, y: 360 };
       runtime.pilot = { down: new Set(button ? [button] : []), ...at, mouse: true };

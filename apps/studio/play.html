@@ -90,6 +90,25 @@
           throw new Error(line + " 行目の " + loop + " のくり返しが終わりません");
         };
 
+        // 「サムネイルを撮る」: 今の場面の画像を返す（遊んでいる途中でなければ空）
+        function sendShot() {
+          parent.postMessage({ source: "gg-play", type: "shot", image: GG.shot() || "" }, "*");
+        }
+        // 自分で撮れるあいだは、X キーで撮る。X はゲームのシフトの代わりのキーでもあるので、ゲームには渡さない
+        var shotKey = false;
+        ["keydown", "keyup"].forEach(function (type) {
+          window.addEventListener(
+            type,
+            function (e) {
+              if (!shotKey || e.code !== "KeyX" || e.ctrlKey || e.metaKey || e.altKey) return;
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              if (type === "keydown" && !e.repeat) sendShot();
+            },
+            true,
+          );
+        });
+
         var started = false;
         window.addEventListener("message", function (e) {
           if (e.source !== parent) return;
@@ -104,8 +123,11 @@
             return;
           }
           if (msg.type === "shot") {
-            // 「サムネイルを撮る」: 今の場面の画像を返す（遊んでいる途中でなければ空）
-            parent.postMessage({ source: "gg-play", type: "shot", image: GG.shot() || "" }, "*");
+            sendShot();
+            return;
+          }
+          if (msg.type === "shotKey") {
+            shotKey = msg.on === true;
             return;
           }
           if (msg.type === "key") {
@@ -117,11 +139,12 @@
           }
           if (msg.type !== "run" || started) return;
           started = true;
+          shotKey = msg.shotKey === true;
           // capture: 見えないところで適当に遊び、サムネイルを撮る
           GG.config({
             debug: msg.debug === "only" ? "only" : !!msg.debug,
             cover: msg.cover,
-            capture: msg.capture === true,
+            capture: msg.capture,
           });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる

@@ -23,7 +23,7 @@ const FRAME_HTML = `<!doctype html><meta charset="utf-8"><body style="margin:0">
       document.body.append(s);
     };
     run(data.engine);
-    GG.config({ mode: "studio", capture: true });
+    GG.config({ mode: "studio", capture: "random" });
     GG.addAssets(data.assets);
     run(data.code);
     GG.boot();

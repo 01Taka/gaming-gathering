@@ -274,10 +274,16 @@ console.log("samples: ok");
   }
   assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
   assert.match(buildPrompt("new", promptCtx).text, /はじめて game\.js を出すときだけ/);
-  const ask = buildThumbPrompt(readMeta(full), "");
-  assert.match(ask, /- 名前: t\n- 説明: 1行目 2行目/);
-  assert.ok(!/色/.test(ask));
-  assert.ok(!ask.includes("defineGame"));
+
+  // サムネイルの修正依頼: 今のコードと今の値がそろっていて、それだけで頼める
+  const ask = buildThumbPrompt(full, "明るく");
+  assert.ok(ask.includes(hideMeta(full).trimEnd()));
+  assert.match(
+    ask,
+    /## 今の #GG-SETUP\n\n```text\n#GG-SETUP\ntitle: t\nhowToPlay: 1行目 2行目 "引用"\n```/,
+  );
+  assert.ok(ask.includes("明るく"));
+  assert.ok(!ask.includes("2026-kind-gull"));
 }
 console.log("setup: ok");
 

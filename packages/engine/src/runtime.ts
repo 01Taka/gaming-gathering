@@ -23,8 +23,8 @@ export const runtime = {
   /** サムネイル（遊んでいる場面の画像）。タイトル画面の背景にする。data URL。なければ決まった色 */
   coverUrl: "",
   cover: null as HTMLImageElement | null,
-  /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。音は出さない */
-  capture: false,
+  /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。適当に押すか、何も押さないか。音は出さない。ふつうは空 */
+  capture: "" as "" | "random" | "none",
   /** 自動で遊ぶときに押すボタンとマウス。ふつうに遊ぶときは null */
   pilot: null as Pilot | null,
   /** 今の場面を撮る。今動いているシーンが入れる。遊んでいる途中でなければ null を返す */
