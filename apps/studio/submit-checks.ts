@@ -1,6 +1,5 @@
 // 提出の前の確認（「保存・提出」に並べる項目）
 import {
-  controlsText,
   formatSize,
   GAME_ID_RE,
   LIMITS,
@@ -12,7 +11,7 @@ import type { Project } from "./db.ts";
 import { hasMemberId } from "./identity.ts";
 import { getStudio } from "./state.ts";
 
-/** ok: よい / warn: 確かめてほしい / ng: 直さないと提出できない */
+/** ok: 機械が確かめた / warn: 提出はできるが、人に見てほしい / ng: 直さないと提出できない */
 export type Check = { state: "ok" | "warn" | "ng"; text: string };
 
 /** 提出するフォルダ・ZIP の名前（ID-安全な名前） */
@@ -28,9 +27,9 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
   if (!code.trim()) add("ng", "コードがありません");
   else if (!/GG\s*\.\s*defineGame\s*\(/.test(code))
     add("ng", "コードに GG.defineGame( がありません");
-  else add("ok", meta.title ? `タイトル「${meta.title}」` : "コードがあります");
+  else add("ok", "コードの形");
 
-  if (lastRun === "ok") add("ok", "エラーなしで動きました");
+  if (lastRun === "ok") add("ok", "エラーなしで動いた");
   else if (lastRun === "error") add("ng", "最後の実行でエラーが出ています");
   else add("warn", "変更してからまだ実行していません（提出前に一度遊んでみてください）");
 
@@ -40,20 +39,20 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
       "warn",
       `コードの作者（${meta.author}）がメンバーID（${memberId}）と違います（提出するときに、このメンバーIDに直します）`,
     );
-  else add("ok", `メンバーID: ${memberId}`);
+  else add("ok", "メンバーID");
 
-  // 説明が古くなっていないか目で確かめられるよう、使う操作と並べて出す
-  const how = meta.howToPlay.replace(/\n/g, " ").trim();
-  if (code.trim() && !how) add("warn", "説明が空です（右側の「サムネイル」のタブで書けます）");
-  else if (code.trim()) add("ok", `説明「${how}」（使う操作: ${controlsText(meta.controls)}）`);
+  // 説明の中身は、使う操作と並べてカードに出す（Checks.tsx）
+  if (code.trim() && !meta.howToPlay.trim())
+    add("warn", "説明が空です（右側の「サムネイル」のタブで書けます）");
 
   if (!GAME_ID_RE.test(gameId))
     add("ng", "作品ID がありません（コードを貼り付けて実行してください）");
-  else add("ok", `提出するフォルダの名前: ${folderNameOf(draft)}`);
+  else add("ok", "作品ID");
 
   // オリジナル素材は提出に入らない。代わりが初期値のままのものは1つずつ知らせる
   items.push(...assetChecks());
   if (code.length > LIMITS.code) add("ng", `コードが大きすぎます（${formatSize(code.length)}）`);
+  else add("ok", `コードの大きさ（${formatSize(code.length)}）`);
   return items;
 }
 

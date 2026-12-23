@@ -1125,6 +1125,7 @@ try {
   );
   await page.click('[data-tab="submit"]');
   assert.match(await page.innerText("#checks"), /説明が空です/);
+  assert.match(await page.innerText("#public-card"), /ねこの魚キャッチ\s+（説明なし）/);
 
   // 手で直すとコードに入り、版は増えない。次に AI のコードを貼っても戻らない
   await page.fill("#game-title", "ねこのおさかな大作戦");
@@ -1132,7 +1133,7 @@ try {
   await page.locator("#game-how").blur();
   await codeHas('howToPlay: "← → で動かして、落ちてくる魚を集めよう"');
   await codeHas("ver: 1,");
-  assert.match(await page.innerText("#checks"), /落ちてくる魚を集めよう」（使う操作: 移動/);
+  assert.match(await page.innerText("#checks"), /落ちてくる魚を集めよう\s+使う操作: 移動/);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "thumb.png") });
   // ゲームに戻ると、新しいタイトル画面から動かし直す
   await page.click('[data-view="game"]');

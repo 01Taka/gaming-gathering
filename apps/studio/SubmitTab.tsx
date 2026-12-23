@@ -3,9 +3,10 @@ import { useState } from "react";
 
 import { readMeta, sanitizeSlug } from "../../packages/shared/src/index.ts";
 import { BackupArea } from "./BackupArea.tsx";
+import { Checks } from "./Checks.tsx";
 import { DevArea } from "./DevArea.tsx";
 import { hasMemberId, identityLabel } from "./identity.ts";
-import { Button, cx } from "./kit.tsx";
+import { Button } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import { NeedStudentId } from "./StudentId.tsx";
 import { oneClickEnabled, type SubmitState } from "./submit.ts";
@@ -37,12 +38,16 @@ export function SubmitTab() {
 
 function SubmitReady() {
   const state = useSubmitState();
+  const studio = useStudio();
+  // 開いているあいだだけ調べる
+  const items = studio.tab === "submit" ? submitChecks(studio) : [];
+  const blocked = items.some((i) => i.state === "ng");
   return (
     <div id="submit-ready">
       {oneClickEnabled() && state && <SubmitStatus state={state} />}
       <WorkNames />
-      <Checks />
-      {oneClickEnabled() && <OneClick state={state} />}
+      <Checks items={items} />
+      {oneClickEnabled() && <OneClick state={state} blocked={blocked} />}
       <ManualSubmit />
     </div>
   );
@@ -93,35 +98,8 @@ function WorkNames() {
   );
 }
 
-const MARKS = {
-  ok: { mark: "✔", color: "text-ok" },
-  warn: { mark: "!", color: "text-warn" },
-  ng: { mark: "✖", color: "text-danger" },
-};
-
-function Checks() {
-  const state = useStudio();
-  // 開いているあいだだけ調べる
-  const items = state.tab === "submit" ? submitChecks(state) : [];
-  return (
-    <ul
-      className="my-3 flex flex-col gap-1 rounded-lg border border-line bg-bg px-3.5 py-3"
-      id="checks"
-    >
-      {items.map(({ state, text }) => (
-        <li key={text} className="flex">
-          <span className={cx("w-[1.4em] flex-none font-bold", MARKS[state].color)}>
-            {MARKS[state].mark}
-          </span>
-          {text}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** ワンクリック提出（中継の URL があるときだけ出す） */
-function OneClick({ state }: { state: SubmitState | null }) {
+function OneClick({ state, blocked }: { state: SubmitState | null; blocked: boolean }) {
   const [busy, setBusy] = useState(false);
   const last = useStudio((s) => s.draft.lastSubmit);
   const ver = useStudio((s) => readMeta(s.draft.code).ver);
@@ -151,7 +129,7 @@ function OneClick({ state }: { state: SubmitState | null }) {
           look="primary"
           size="big"
           id="oneclick-submit"
-          disabled={busy || Boolean(locked)}
+          disabled={busy || blocked || Boolean(locked)}
           onClick={submit}
         >
           {locked ? done : label}
