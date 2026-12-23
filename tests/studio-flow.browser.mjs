@@ -201,10 +201,23 @@ const scenes = [
     assert.equal(chosen, 'throw new Error("だめ");');
     assert.ok(s.errors.length && s.errors.every((e) => /だめ/.test(e)));
     s.errors.length = 0; // 枠の中のエラー
+    // エラーのあるあいだは提出できない
+    const button = page.locator("#oneclick-submit");
+    await page.click('[data-tab="submit"]');
+    assert.match(await page.innerText("#checks-ng"), /最後の実行でエラーが出ています/);
+    assert.ok(await button.isDisabled());
+    assert.equal(await page.locator("#checks-auto").count(), 0);
+    if (process.env.SHOTS)
+      await page.screenshot({ path: join(process.env.SHOTS, "checks-ng.png") });
     await page.click('[data-view="game"]');
     // 直ったコードを貼ると、エラーは消える
     await s.paste(game("x", A, 3));
     await s.playing();
+    await page.click('[data-tab="submit"]');
+    await page.locator("#checks-auto summary").click();
+    assert.match(await page.innerText("#checks-auto"), /✔\s*エラーなしで動いた/);
+    assert.equal(await page.locator("#checks-ng").count(), 0);
+    assert.ok(await button.isEnabled());
     assert.ok(await page.isHidden("#error-box"));
   }),
 
