@@ -64,7 +64,7 @@ function PublicCard({ warnings }: { warnings: Check[] }) {
           直す
         </Button>
       </div>
-      <div className="mt-2 flex gap-3">
+      <div className="mt-2 flex items-start gap-3">
         <Cover image={image} />
         <div className="min-w-0 flex-1 wrap-anywhere">
           <strong className="block">{title || "（タイトルなし）"}</strong>
