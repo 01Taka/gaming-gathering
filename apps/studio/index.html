@@ -12,7 +12,7 @@
       <a class="logo" href="../">Gaming Gathering</a>
       <span class="page-name">制作ページ</span>
       <span id="save-status" class="save-status" aria-live="polite"></span>
-      <button type="button" id="student-badge" class="student-badge"></button>
+      <div class="mount" id="badge"></div>
       <nav class="top-links">
         <a href="../gallery.html">ギャラリー</a>
       </nav>
@@ -36,21 +36,7 @@
 
         <!-- 作品一覧 -->
         <div class="panel" id="tab-projects" role="tabpanel">
-          <div class="head">
-            <h2>作品一覧</h2>
-            <details class="info">
-              <summary aria-label="説明を見る" title="説明">i</summary>
-              <div class="info-body">
-                このPCのこのブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。<br />「＋
-                新しい作品を作る」のあと、はじめてコードを「📋
-                貼り付けて実行」したときに作品ができます。
-              </div>
-            </details>
-          </div>
-          <div class="row">
-            <button type="button" class="primary" id="new-project">＋ 新しい作品を作る</button>
-          </div>
-          <ul class="projects" id="project-list"></ul>
+          <div class="mount" id="projects"></div>
         </div>
 
         <!-- 開発エディタ（プロンプトエディタ） -->
@@ -139,22 +125,7 @@
             </details>
           </div>
           <!-- 学籍番号がまだないときは、提出の代わりにこちらを出す -->
-          <form class="need-id" id="submit-need-id" hidden>
-            <p>
-              提出するには学籍番号が必要です。学籍番号から、作者として公開される「メンバーID」が自動で決まります（学籍番号そのものは公開されません）。
-            </p>
-            <div class="row">
-              <input
-                id="submit-id-input"
-                autocomplete="off"
-                placeholder="例: A26123"
-                aria-label="学籍番号"
-              />
-              <button type="submit" class="primary">決定</button>
-            </div>
-            <p class="member-preview" id="submit-id-preview" aria-live="polite"></p>
-            <p class="error" id="submit-id-error" hidden></p>
-          </form>
+          <div class="mount" id="need-id"></div>
           <div id="submit-ready">
             <div class="form-grid">
               <span>メンバーID</span>
@@ -300,31 +271,7 @@
         </nav>
 
         <div class="view" id="view-message">
-          <div id="request-box" class="request-box" hidden>
-            <p class="request-title">AIの答え: 今のエンジンではできないことがあります</p>
-            <pre id="request-student"></pre>
-            <p class="note">
-              「かわりにできること」の番号を ChatGPT
-              に伝えると、そのまま作り続けられます。どうしても今の形で作りたいときは、部員に相談してください（エンジンに機能を足すか、別のやり方を一緒に考えます）。
-            </p>
-            <div class="row">
-              <button type="button" class="primary" id="request-open">部員に修正を依頼する</button>
-              <button type="button" id="request-copy">相談の文章をコピー</button>
-              <details class="info">
-                <summary aria-label="説明を見る" title="説明">i</summary>
-                <div class="info-body">
-                  この内容は部員に自動で届きます（自動で送る設定のとき）。急ぎのときや詳しく相談したいときは「部員に修正を依頼する」から。GitHub
-                  アカウントがない人は「相談の文章をコピー」して部員に送ってください。
-                </div>
-              </details>
-              <span class="spacer"></span>
-              <button type="button" id="request-close">閉じる</button>
-            </div>
-          </div>
-          <ol id="message-log" class="message-log" hidden></ol>
-          <p class="note" id="message-empty">
-            AIからのメッセージ（AIが自分で決めたこと、確かめてほしいことなど）と、「今のエンジンではできない」と答えたときの説明が、ここに古いものまで全部出ます。
-          </p>
+          <div class="mount" id="messages"></div>
         </div>
 
         <!-- サムネイルと、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない -->
@@ -486,30 +433,7 @@
       </section>
     </main>
 
-    <dialog id="student-dialog">
-      <form method="dialog" id="student-form">
-        <h2>学籍番号を入れてください</h2>
-        <p>
-          学籍番号から、作者として公開される「メンバーID」（例:
-          2026-maple-otter）が自動で決まります。学籍番号そのものは公開されません。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
-        </p>
-        <input
-          id="student-dialog-input"
-          autocomplete="off"
-          placeholder="例: A26123"
-          aria-label="学籍番号"
-        />
-        <p class="member-preview" id="student-dialog-preview" aria-live="polite"></p>
-        <p class="error" id="student-dialog-error" hidden></p>
-        <div class="row">
-          <button type="submit" class="primary" id="student-dialog-ok">はじめる</button>
-          <button type="button" id="student-dialog-later">あとで入力する</button>
-        </div>
-        <small
-          >右上の表示からいつでも変えられます。部員からメンバーIDを受け取った人は、学籍番号の代わりにそのメンバーIDを入れてください。</small
-        >
-      </form>
-    </dialog>
+    <div class="mount" id="student"></div>
 
     <!-- クリップボードを読めないときの貼り付け欄 -->
     <dialog id="paste-dialog">

@@ -1,4 +1,10 @@
 /** ビルドが作る config.js（scripts/assemble-gg.mjs） */
 interface Window {
-  GG_SITE?: { repo: string; engineVersion?: string };
+  GG_SITE?: {
+    /** GitHub の「持ち主/リポジトリ」。なければ "" */
+    repo: string;
+    engineVersion?: string;
+    /** 改善案の送り先（なければ送らない） */
+    feedbackUrl?: string;
+  };
 }
