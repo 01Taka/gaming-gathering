@@ -256,12 +256,13 @@ const scenes = [
       await page.click('[data-tab="submit"]');
       const result = page.locator("#oneclick-result");
       await result.getByText("提出できました").waitFor();
-      // 合言葉が違って断られても、「提出失敗」にしない
+      // 合言葉を入れずにやめても、「提出失敗」にしない
       await page.click("#oneclick-submit");
       await page
         .locator("#choice-buttons button", { hasText: "提出する" })
         .click({ timeout: 30000 }); // サムネイルを撮り終わるまで待つ
-      for (let i = 0; i < 3; i++) assert.match(await choose(page, "決定"), /合言葉が必要です/);
+      assert.match(await choose(page, "決定"), /合言葉が必要です/);
+      assert.match(await choose(page, "やめる"), /合言葉が必要です/);
       assert.match(await choose(page), /受け付けられませんでした/);
       await result.getByText("提出できました").waitFor();
       assert.equal((await s.saved())[0].lastSubmit.ticket, "t000009");
@@ -332,12 +333,12 @@ const scenes = [
       const input = page.locator("#choice-input");
       await input.waitFor();
       assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 4; i++) {
         await page.keyboard.type("ちがう");
         await page.keyboard.press("Enter");
         await until(async () => (await input.inputValue()) === "", "もう一度聞く");
       }
-      // 3回目に入れたものも、ちゃんと送る
+      // 何回間違えても、続けて入れられる
       assert.match(await page.innerText("#choice-message"), /合言葉が違います/);
       if (process.env.SHOTS)
         await page.screenshot({ path: join(process.env.SHOTS, "passphrase.png") });
