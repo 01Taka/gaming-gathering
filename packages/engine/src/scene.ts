@@ -1,8 +1,10 @@
 import Phaser from "phaser";
 
+import { textWidth } from "../../shared/src/control-icons.ts";
 import { type ControlInput, controlInputs } from "../../shared/src/controls.ts";
 import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
 import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
+import { descriptionLayout, TITLE_WIDTH, titleSize } from "../../shared/src/title-screen.ts";
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
 import { inputOfButton } from "./controls";
@@ -30,6 +32,9 @@ const FONT =
 export const HEADING_FONT = "GG Heading";
 const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 const UI_DEPTH = 10000;
+/** タイトル画面の下の帯の、色と上のはし */
+const INK = "#0d1b2a";
+const TITLE_BAND_Y = 490;
 /** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
 const FIRST_STAR_SEC = 0.4;
 const NEXT_STAR_SEC = 0.35;
@@ -290,7 +295,7 @@ export class GGScene extends Phaser.Scene {
         fontStyle: "bold",
         stroke: "#000000",
         strokeThickness: Math.max(2, Math.round(size / 10)),
-        wordWrap: { width: WIDTH - 160, useAdvancedWrap: true },
+        wordWrap: { width: TITLE_WIDTH, useAdvancedWrap: true },
       })
       .setOrigin(0.5)
       .setDepth(UI_DEPTH + 1)
@@ -334,51 +339,75 @@ export class GGScene extends Phaser.Scene {
   }
 
   /**
-   * タイトル画面の背景: サムネイル。なければ決まった2色のグラデーション。明るい絵でも文字が読めるよう暗くする。
-   * 暗くする四角を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に暗くした1枚を作っておく
+   * タイトル画面の背景: サムネイル（なければ決まった2色のグラデーション）と、下の帯。
+   * 四角を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に1枚の絵にしておく
    */
   private titleBackground() {
-    if (runtime.cover) {
-      const key = "__gg-cover";
-      if (!this.textures.exists(key)) {
-        const texture = this.textures.createCanvas(key, COVER_WIDTH, COVER_HEIGHT);
-        if (texture) {
-          const { context } = texture;
-          context.drawImage(runtime.cover, 0, 0, COVER_WIDTH, COVER_HEIGHT);
-          context.fillStyle = "rgb(8 16 30 / 62%)";
-          context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
-          texture.refresh();
-        }
+    const key = "__gg-title";
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, COVER_WIDTH, COVER_HEIGHT);
+      if (!texture) return;
+      const { context } = texture;
+      if (runtime.cover) {
+        context.drawImage(runtime.cover, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+        context.fillStyle = "rgb(8 16 30 / 25%)";
+      } else {
+        const gradient = context.createLinearGradient(0, 0, 0, COVER_HEIGHT);
+        TITLE_COLORS.forEach((color, i) => gradient.addColorStop(i, color));
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
+        context.fillStyle = "rgb(0 0 0 / 30%)";
       }
-      const cover = this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH);
-      this.ui.push(cover.setDisplaySize(WIDTH, HEIGHT));
-      return;
+      context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
+      const bandTop = (TITLE_BAND_Y * COVER_HEIGHT) / HEIGHT;
+      context.fillStyle = INK;
+      context.fillRect(0, bandTop, COVER_WIDTH, COVER_HEIGHT - bandTop);
+      texture.refresh();
     }
-    const [top, bottom] = TITLE_COLORS.map((c) => {
-      const n = toColorNumber(c);
-      const dark = (shift: number) => Math.round(((n >> shift) & 255) * 0.7) << shift;
-      return dark(16) | dark(8) | dark(0);
-    });
-    const g = this.add.graphics().setDepth(UI_DEPTH);
-    g.fillGradientStyle(top, top, bottom, bottom, 1);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
-    this.ui.push(g);
+    const image = this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH);
+    this.ui.push(image.setDisplaySize(WIDTH, HEIGHT));
   }
 
+  /** 文字の後ろに、角の丸い札を敷く */
+  private uiPill(text: Phaser.GameObjects.Text, padX: number, padY: number, color: string) {
+    const { x, y, width, height } = text.setStroke(INK, 0).getBounds();
+    const pill = this.add.graphics().setDepth(UI_DEPTH);
+    const h = height + padY * 2;
+    pill.fillStyle(toColorNumber(color));
+    pill.fillRoundedRect(x - padX, y - padY, width + padX * 2, h, h / 2);
+    this.ui.push(pill);
+  }
+
+  /** 上に名前とスタートの案内、下の帯に説明と操作。制作ページの見本（ThumbTab.tsx）も同じ配置 */
   private showTitle() {
     this.setPhase("title");
     this.titleBackground();
+    const { title, author, description } = runtime.meta;
     if (runtime.mode === "festival" && runtime.player) {
-      this.uiHeading(WIDTH / 2, 95, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
+      this.uiHeading(WIDTH / 2, 75, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
     }
-    this.uiHeading(WIDTH / 2, 205, runtime.meta.title, 72);
-    this.uiText(WIDTH / 2, 290, `作: ${runtime.meta.author}`, 30, "#b0bec5");
-    if (runtime.meta.description) {
-      this.uiText(WIDTH / 2, 385, runtime.meta.description, 34, "#e0f7fa");
+    // ふちが太いので、はしが切れないように余白を付ける
+    this.uiHeading(WIDTH / 2, 215, title, titleSize(title))
+      .setStroke(INK, 14)
+      .setPadding(10);
+    this.uiPill(
+      this.uiText(WIDTH / 2, 365, "スペース / クリック でスタート", 32, INK),
+      34,
+      12,
+      "#ffd54f",
+    );
+    const by = this.uiText(WIDTH - 44, 454, `作: ${author}`, 22, "#cfd8dc").setOrigin(1, 0.5);
+    this.uiPill(by, 16, 6, INK);
+    if (description) {
+      const { size, lines } = descriptionLayout(description);
+      const text = this.uiText(WIDTH / 2, 545, description, size);
+      // 最後の行だけ短くならないように、行の幅をそろえる
+      if (lines > 1 && !description.includes("\n")) {
+        const width = textWidth(description, size) / lines + size * 2;
+        text.setWordWrapWidth(Math.min(TITLE_WIDTH, width), true);
+      }
     }
-    this.uiControls(505);
-    this.uiText(WIDTH / 2, 592, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
-    this.uiText(WIDTH / 2, 650, "スペース / クリック でスタート", 30, "#ffd54f");
+    this.uiControls(description ? 652 : 605);
   }
 
   private startCountdown() {

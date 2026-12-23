@@ -14,5 +14,6 @@ export * from "./member-id.ts";
 export * from "./member-words.ts";
 export * from "./package-check.ts";
 export * from "./sprite-sheet.ts";
+export * from "./title-screen.ts";
 export * from "./work-id.ts";
 export * from "./zip.ts";

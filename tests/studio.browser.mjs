@@ -1139,7 +1139,6 @@ try {
   await page.click('[data-view="thumb"]');
   assert.equal(await page.inputValue("#game-title"), "ねこの魚キャッチ");
   assert.equal(await page.inputValue("#game-description"), "");
-  assert.equal(await page.innerText("#thumb-show-time"), "制限時間 30秒"); // メモの timeLimit は見ない
   assert.equal(await page.getAttribute("#thumb-show-controls", "alt"), "矢印・WASD: 移動");
   // 見出しの書体が、sandbox の中のゲームにも届いている
   await until(
