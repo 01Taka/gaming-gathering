@@ -302,15 +302,15 @@ ChatGPT に最初に渡す文章です。中身がそのまま AI への指示�
 
 ## 11. ビルドと確認
 
-| コマンド        | 中身                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `npm run build` | `tsc -b` → エンジンの vite build → `scripts/assemble-gg.mjs`（`dist/site`、`dist/festival`） |
-| `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox・physics       |
-| `npm run dev`   | ビルドして制作ページを開く                                                                   |
+| コマンド        | 中身                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build` | `tsc -b` → エンジンの vite build → `scripts/assemble-gg.mjs`（制作ページとサイトを Vite でまとめ、`dist/site`、`dist/festival` を作る） |
+| `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox・physics                                                  |
+| `npm run dev`   | ビルドして制作ページを開く                                                                                                              |
 
-- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
+- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、サイトの4つのページを1つずつ Vite でまとめて（`bundlePage`）URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `check.yml`: PR ごとに、テスト・lint・書式・ビルドと `npm run test:browser`。エンジン・ライブラリ・依存を変えた PR では、全作品の起動テスト（`npm run test:games`）も。生徒の提出で Actions が作る PR では動かない（GitHub の決まり）ので、`submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
 - `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（追加、AI のコード、変更を目立たせる・やめる、代わりの素材、入れ替え、前の版、ZIP、削除）と全作品のバックアップ（`tests/studio.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。
-- 制作ページの画面のテストは Playwright（ヘッドレス Chromium）で手元で回してきた。リポジトリにはまだ入れていない（open-issues.md）。
+- `tests/studio-flow.browser.mjs`: 制作ページの、ほかの作品のコードを貼ったとき・前の版・「できない」答え・エラーの行・作品の削除と移動。準備は `tests/studio-page.mjs` にまとめた。

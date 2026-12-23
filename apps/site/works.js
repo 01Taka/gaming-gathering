@@ -1,5 +1,5 @@
 // 作品のカード。トップページとギャラリーで使う
-import { controlsText } from "./studio/rules.js";
+import { controlsText } from "../studio/rules.js";
 
 /** 今日の番号（日本時間の日付が変わると1つ進む） */
 const dayNumber = (now) => Math.floor((now + 9 * 3600 * 1000) / (24 * 3600 * 1000));

@@ -2,6 +2,9 @@
 
 export const $ = (id) => document.getElementById(id);
 
+/** ビルド番号（?v=...）を付けた場所。覚えられた古いファイルが使われないようにする（assemble-gg.mjs の bust） */
+export const fresh = (path) => path + new URL(import.meta.url).search;
+
 /** ボタンを1つ作る */
 export function makeButton(text, onClick, { className = "", label = "", title = "" } = {}) {
   const btn = document.createElement("button");

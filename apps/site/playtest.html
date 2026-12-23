@@ -7,7 +7,7 @@
     <title>テストプレイ | Gaming Gathering</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
-    <script src="config.js"></script>
+    <script vite-ignore src="config.js"></script>
   </head>
   <body>
     <!--
@@ -40,10 +40,10 @@
       </p>
     </main>
     <script type="module">
-      import { parse } from "./studio/acorn.js";
-      import { libraryIdsIn } from "./studio/library.js";
-      import { guardLoops, loopMessage } from "./studio/loop-guard.js";
-      import { MEMBER_ID_RE } from "./studio/member-id.js";
+      import { parse } from "acorn";
+      import { libraryIdsIn } from "../studio/library.js";
+      import { guardLoops, loopMessage } from "../studio/loop-guard.js";
+      import { MEMBER_ID_RE } from "../studio/member-id.js";
       import {
         ASSET_TYPES,
         coverBytes,
@@ -54,7 +54,7 @@
         GAME_ID_RE,
         readMeta,
         SLUG_RE,
-      } from "./studio/rules.js";
+      } from "../studio/rules.js";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;

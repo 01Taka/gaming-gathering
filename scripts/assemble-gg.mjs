@@ -13,6 +13,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { build } from "vite";
+
 import { validateCatalog } from "../apps/studio/library.js";
 import { keyLabels, COVER_FILE, coverProblem, hideMeta, readMeta } from "../apps/studio/rules.js";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
@@ -176,9 +178,6 @@ cpSync(join(root, "festival", playlist), join(festival, "playlist.js"));
 // ---------- 公開サイト ----------
 const site = join(dist, "site");
 fresh(site);
-for (const name of readdirSync(join(root, "apps", "site"))) {
-  cpSync(join(root, "apps", "site", name), join(site, name));
-}
 cpSync(engine, join(site, "gg-engine.js"));
 writeFileSync(join(site, "gg-font.js"), fontScript);
 copyGames(join(site, "games"));
@@ -192,35 +191,42 @@ cpSync(libDir, join(site, "library"), {
 const studio = join(site, "studio");
 mkdirSync(studio);
 // GitHub Pages はファイルを約10分ブラウザに覚えさせるので、更新がすぐ届くよう
-// 読み込むファイルの名前の後ろにビルドごとの番号（?v=...）を付ける
+// 読み込むファイルの名前の後ろにビルドごとの番号（?v=...）を付ける。
+// Vite の標準（毎回変わるファイル名）にしないのは、覚えられた古い HTML が、もうないファイルを探して真っ白になるため
 const buildId = (process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 10);
-const bust = (text) =>
-  text.replace(
-    /((?:src|href)="|from "|fetch\(")(\.{1,2}\/[^"?]+|[a-z-]+\.(?:js|css|md))"/g,
-    (_, head, path) => `${head}${path}?v=${buildId}"`,
-  );
-for (const name of readdirSync(join(root, "apps", "studio"))) {
-  if (name === "guide.md") continue;
-  const from = join(root, "apps", "studio", name);
-  if (/\.(html|js)$/.test(name))
-    writeFileSync(join(studio, name), bust(readFileSync(from, "utf8")));
-  else cpSync(from, join(studio, name));
+const bust = (html) =>
+  html.replace(/((?:src|href)=")([^":?]+\.(?:js|css))"/g, `$1$2?v=${buildId}"`);
+
+/** ページ1つ分の HTML・JavaScript・CSS を、<名前>.js と <名前>.css にまとめる */
+async function bundlePage(dir, html, name, outDir) {
+  await build({
+    root: join(root, "apps", dir),
+    base: "./",
+    configFile: false,
+    publicDir: false,
+    logLevel: "warn",
+    build: {
+      outDir,
+      emptyOutDir: false,
+      license: { fileName: `${name}.licenses.md` },
+      rolldownOptions: {
+        input: { [name]: join(root, "apps", dir, html) },
+        output: { entryFileNames: "[name].js", assetFileNames: "[name][extname]" },
+      },
+    },
+  });
+  const file = join(outDir, html);
+  writeFileSync(file, bust(readFileSync(file, "utf8")));
 }
-// 内蔵の効果音（エンジンと同じもの）。素材エディタの試し聞きに使う
-cpSync(
-  join(root, "packages", "engine", "src", "builtin-sounds.js"),
-  join(studio, "builtin-sounds.js"),
-);
-// 終わらないくり返しの見張り（loop-guard.js）が使う、JavaScript を読む部品
-const acorn = join(root, "node_modules", "acorn");
+await bundlePage("site", "index.html", "top", site);
+await bundlePage("site", "gallery.html", "gallery", site);
+await bundlePage("site", "playtest.html", "playtest", site);
+await bundlePage("studio", "index.html", "studio", studio);
+// 作品を動かす枠は、部員のコードを閉じ込める場所なので、まとめずにそのまま置く
 writeFileSync(
-  join(studio, "acorn.js"),
-  `/*! acorn\n${readFileSync(join(acorn, "LICENSE"), "utf8").trim()}\n*/\n` +
-    readFileSync(join(acorn, "dist", "acorn.mjs"), "utf8"),
+  join(studio, "play.html"),
+  bust(readFileSync(join(root, "apps", "studio", "play.html"), "utf8")),
 );
-for (const name of ["index.html", "gallery.html", "playtest.html", "works.js"]) {
-  writeFileSync(join(site, name), bust(readFileSync(join(site, name), "utf8")));
-}
 
 // AIへの説明書: 目印のところにお手本の game.js を入れる（名前など、AI に書かせない項目は外す）
 const sampleCode = hideMeta(readFileSync(join(root, guideSample, "game.js"), "utf8"));

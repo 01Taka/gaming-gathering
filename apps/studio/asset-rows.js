@@ -1,5 +1,5 @@
 // 素材エディタの行（素材の絵・試し聞き・名前・ボタン）。トップ画面と、素材を選ぶモーダルで共通に使う
-import { playBuiltin } from "./builtin-sounds.js";
+import { playBuiltin } from "../../packages/engine/src/builtin-sounds.js";
 import { copyText, makeButton, makeText } from "./ui.js";
 
 let audioCtx = null;

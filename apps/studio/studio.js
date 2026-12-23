@@ -49,7 +49,7 @@ import {
   planRestore,
   readBackup,
 } from "./backup.js";
-import { parse } from "./acorn.js";
+import { parse } from "acorn";
 import { guardLoops, loopMessage } from "./loop-guard.js";
 import { makeSmallZip, makeZip, readZip } from "./zip.js";
 import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
@@ -106,6 +106,7 @@ import {
   copyText,
   dataUrlToBytes,
   download,
+  fresh,
   toast,
 } from "./ui.js";
 
@@ -1569,7 +1570,7 @@ function runGame() {
   frame.setAttribute("allow", "autoplay; gamepad; clipboard-write");
   frame.title = "ゲーム画面";
   // ビルド番号（?v=...）を引き継いで、古い play.html がキャッシュから使われないようにする
-  frame.src = "play.html" + new URL(import.meta.url).search;
+  frame.src = fresh("play.html");
   runState.frame = frame;
   $("stage").append(frame);
   $("play-status").textContent = "読み込み中…";
@@ -1928,7 +1929,7 @@ function personalGuide() {
 let guideText = "";
 async function loadGuide() {
   try {
-    const res = await fetch("guide.md");
+    const res = await fetch(fresh("guide.md"));
     guideText = await res.text();
   } catch {
     toast("説明書を読み込めませんでした。ページを再読み込みしてください。", 8000, { warn: true });

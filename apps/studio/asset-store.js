@@ -9,7 +9,7 @@ import {
 } from "./library.js";
 import { ASSET_TYPES, defaultStandIn, extOf } from "./rules.js";
 import { listOwnAssets } from "./store.js";
-import { bytesToDataUrl } from "./ui.js";
+import { bytesToDataUrl, fresh } from "./ui.js";
 
 // ---------------- ライブラリ ----------------
 
@@ -34,8 +34,8 @@ export function loadLibrary() {
 async function readLibrary() {
   try {
     const [catalog, sites] = await Promise.all([
-      fetch("../library/catalog.json").then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch("../library/sites.json").then((r) => (r.ok ? r.json() : {})),
+      fetch(fresh("../library/catalog.json")).then((r) => (r.ok ? r.json() : Promise.reject())),
+      fetch(fresh("../library/sites.json")).then((r) => (r.ok ? r.json() : {})),
     ]);
     lib.assets = Array.isArray(catalog.assets) ? catalog.assets : [];
     lib.groups = catalog.groups && typeof catalog.groups === "object" ? catalog.groups : {};
