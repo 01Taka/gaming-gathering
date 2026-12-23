@@ -1,6 +1,9 @@
 // 提出の前の確認。人が見て決めるもの（カード）と、機械が確かめたものを分けて出す
-import { controlsText, readMeta } from "../../packages/shared/src/index.ts";
-import { Box, Button, Cover, cx } from "./kit.tsx";
+import { useEffect, useRef } from "react";
+
+import { readMeta } from "../../packages/shared/src/index.ts";
+import { card } from "../site/works.ts";
+import { Box, Button, cx } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import type { Check } from "./submit-checks.ts";
 import { showView } from "./views.ts";
@@ -51,10 +54,7 @@ function Lines({ items }: { items: Check[] }) {
 
 /** 公開されたときに見えるもの。よいかどうかは人が決めるので、✔ は付けない */
 function PublicCard({ warnings }: { warnings: Check[] }) {
-  const code = useStudio((s) => s.draft.code);
-  const image = useStudio((s) => s.draft.cover?.image);
-  const { title, howToPlay, controls } = readMeta(code);
-  const how = howToPlay.trim();
+  const how = useStudio((s) => readMeta(s.draft.code).howToPlay.trim());
   return (
     <Box id="public-card">
       <div className="row">
@@ -64,17 +64,29 @@ function PublicCard({ warnings }: { warnings: Check[] }) {
           直す
         </Button>
       </div>
-      <div className="mt-2 flex items-start gap-3">
-        <Cover image={image} />
-        <div className="min-w-0 flex-1 wrap-anywhere">
-          <strong className="block">{title || "（タイトルなし）"}</strong>
-          <p className={cx("text-sm whitespace-pre-wrap", !how && "text-warn")}>
-            {how || "（説明なし）"}
-          </p>
-          <span className="note">使う操作: {controlsText(controls)}</span>
+      <div className="mt-2 flex flex-wrap items-start gap-4">
+        <GalleryCard />
+        <div className="min-w-40 flex-1 wrap-anywhere">
+          <span className="note">タイトル画面に出る説明</span>
+          <p className={cx("whitespace-pre-wrap", !how && "text-warn")}>{how || "（説明なし）"}</p>
         </div>
       </div>
       {warnings.length > 0 && <Lines items={warnings} />}
     </Box>
   );
+}
+
+/** ギャラリーに並ぶカード。ギャラリーと同じ関数と CSS で作るので、見た目がずれない */
+function GalleryCard() {
+  const code = useStudio((s) => s.draft.code);
+  const image = useStudio((s) => s.draft.cover?.image);
+  const author = useStudio((s) => s.draft.memberId); // 提出するときに、作者はこのメンバーIDになる
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const { title, controls } = readMeta(code);
+    box.current?.replaceChildren(
+      card({ title: title || "（タイトルなし）", author, controls, image }, "div"),
+    );
+  }, [code, image, author]);
+  return <div className="w-52 flex-none" ref={box} />;
 }

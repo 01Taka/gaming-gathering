@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { fromToday } from "../apps/site/works.js";
+import { fromToday } from "../apps/site/works.ts";
 import { findChrome } from "../scripts/find-chrome.mjs";
 
 const dist = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "dist", "site");

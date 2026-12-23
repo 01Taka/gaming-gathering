@@ -1,7 +1,7 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ownIdsOf } from "./asset-state.ts";
 import type { Project } from "./db.ts";
-import { Button, Cover, cx, Heading } from "./kit.tsx";
+import { Button, cx, Heading } from "./kit.tsx";
 import { openProject, removeProject, startNewDraft } from "./projects.ts";
 import { getStudio, useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
@@ -109,4 +109,11 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
       </div>
     </li>
   );
+}
+
+/** 作品のサムネイル。まだなければ、ギャラリーと同じ紺色 */
+function Cover({ image }: { image?: string }) {
+  const shape = "aspect-video w-28 flex-none rounded-md";
+  if (image) return <img className={cx(shape, "object-cover")} src={image} alt="" />;
+  return <div className={cx(shape, "bg-linear-to-b from-(--cover-top) to-(--cover-bottom)")} />;
 }
