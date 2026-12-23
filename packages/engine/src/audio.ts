@@ -26,12 +26,13 @@ export function getAudioContext(): AudioContext | null {
 
 // ブラウザは「ユーザー操作のあと」でないと音を出させないので、最初の操作で再開する
 export function unlockAudioOnFirstInput() {
-  const resume = () => {
-    const ctx = getAudioContext();
-    if (ctx && ctx.state === "suspended") void ctx.resume();
-  };
-  window.addEventListener("keydown", resume);
-  window.addEventListener("pointerdown", resume);
+  window.addEventListener("keydown", resumeAudio);
+  window.addEventListener("pointerdown", resumeAudio);
+}
+
+export function resumeAudio() {
+  const ctx = getAudioContext();
+  if (ctx?.state === "suspended") void ctx.resume();
 }
 
 export async function decodeAudioAsset(name: string, dataUrl: string): Promise<void> {

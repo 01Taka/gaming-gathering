@@ -11,7 +11,8 @@ export interface Pilot {
 /** エンジン全体で共有する状態 */
 export const runtime = {
   mode: "studio" as EngineMode,
-  player: 0,
+  /** 文化祭: 親ページから「始めて」が届いた */
+  startRequested: false,
   definition: null as GameDefinition | null,
   /** 作品の情報。ゲームのコードが this.meta を書きかえても変わらないよう、読み込んだときに写しておく */
   meta: { title: "(不明)", author: "(不明)" } as GameMeta,

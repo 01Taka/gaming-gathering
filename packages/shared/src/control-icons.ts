@@ -1,4 +1,4 @@
-// 操作のアイコン。タイトル画面・制作ページの見本・文化祭の交代画面で同じ絵を使うため、SVG の画像として作る
+// 操作のアイコン。タイトル画面・制作ページの見本・文化祭の準備画面で同じ絵を使うため、SVG の画像として作る
 import type { ControlIcon, ControlItem } from "./controls.ts";
 
 const INK = "#0d1b2a";

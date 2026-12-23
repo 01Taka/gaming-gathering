@@ -20,27 +20,28 @@
     </section>
 
     <section id="swap" class="screen">
+      <canvas id="swap-back" width="320" height="180" aria-hidden="true"></canvas>
       <header id="swap-band">
-        <div id="swap-progress" class="mid"></div>
-        <div id="swap-player">
-          <span id="swap-number"></span>
-          <span id="swap-turn"></span>
+        <span id="swap-number"></span>
+        <div>
+          <div id="swap-turn"></div>
+          <div id="swap-hint"></div>
         </div>
-        <div id="swap-hint" class="mid"></div>
+        <div id="swap-set">
+          <div id="swap-progress"></div>
+          <div id="swap-total">チームの星 <span id="swap-stars" class="stars"></span></div>
+        </div>
       </header>
       <div id="swap-game">
         <div id="swap-cover" class="cover"></div>
         <div id="swap-info">
           <div id="swap-title"></div>
-          <div id="swap-author" class="small"></div>
+          <div id="swap-author"></div>
+          <div id="swap-description"></div>
           <ul id="swap-controls"></ul>
-          <div class="mid row"><kbd class="next">スペース</kbd>準備ができたら</div>
         </div>
       </div>
-      <div class="mid row" id="swap-total">
-        チームの星
-        <span id="swap-stars" class="stars"></span>
-      </div>
+      <div id="swap-start"></div>
     </section>
 
     <section id="final" class="screen">

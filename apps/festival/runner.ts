@@ -7,8 +7,6 @@ export type RunMessage = FestivalBundle & {
   source: "gg-festival";
   engine: string;
   font?: string;
-  /** 何人目の番か（1から） */
-  player: number;
 };
 
 const bundles: Record<string, FestivalBundle> = {};
@@ -53,7 +51,7 @@ function runner() {
         boot: () => void;
       };
     };
-    GG.config({ mode: "festival", player: msg.player, cover: msg.cover, font: msg.font });
+    GG.config({ mode: "festival", font: msg.font });
     GG.addAssets(msg.assets);
     run(msg.code, "game.js");
     GG.boot();
