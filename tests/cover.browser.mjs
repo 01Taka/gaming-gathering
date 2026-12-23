@@ -1,6 +1,7 @@
 // サムネイルの絵を、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・コードを貼るたびに、裏で適当に遊んで、終わる0.5秒前を1枚撮る
-//   ・自動更新をオフにすると固定され、遊びながら自分で撮れる。オンに戻すときは、今の絵がなくなると警告する
+//   ・自動更新をオフにすると固定され、遊びながら自分で撮れる。オフのあいだに絵が変わっていなければ、オンに戻しても撮り直さない
+//   ・前の絵は5枚まで残り、押すと替わる
 //   ・裏で撮るときの動き（ランダム・何も入力しない）を選べる。「撮り直す」で、もう1回撮れる
 //   ・提出には必ず付く。撮っている途中なら待つ
 //   ・オリジナル画像は写さず、代わりの絵で写す
@@ -105,6 +106,9 @@ const cover = () =>
     const img = document.getElementById("cover-image");
     return img.hidden ? null : img.src;
   });
+/** 前のサムネイル（新しい順） */
+const past = () =>
+  page.locator("#cover-past-list img").evaluateAll((all) => all.map((img) => img.src));
 const shooting = () => page.locator("iframe.cover-frame").count();
 /** 画像の中の色 [r, g, b]。x, y は 0〜1 */
 const colorAt = (url, x, y) =>
@@ -234,7 +238,9 @@ try {
   await page.uncheck("#cover-auto");
   await until(() => page.isEnabled("#cover-play"), "自分で撮れる");
 
-  // オフにしたときと同じコードなら、オンに戻しても、警告も撮り直しもしない
+  // オフのあいだに絵が変わらなければ、コードが変わっていても、オンに戻したときに撮り直さない
+  await paste(4);
+  await page.click('[data-view="thumb"]');
   await page.click("#cover-auto");
   await page.locator(".toast", { hasText: "今のサムネイルはそのまま" }).waitFor();
   await page.waitForTimeout(500);
@@ -248,7 +254,6 @@ try {
   await page.waitForTimeout(300);
   assert.equal(await cover(), auto2, "自動更新がオンなら、X キーでは撮らない");
   await page.click('[data-view="thumb"]');
-  assert.ok(await page.isHidden("#choice-dialog"));
   await page.uncheck("#cover-auto");
   await until(() => page.isEnabled("#cover-play"), "自分で撮れる");
   await paste(3);
@@ -260,9 +265,9 @@ try {
   await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
   await until(async () => {
     await page.keyboard.press("x");
+    await page.waitForTimeout(500); // 続けて押して、2枚撮らないように
     return (await cover()) !== auto2;
   }, "X キーで撮る");
-  await page.waitForTimeout(500); // 続けて押した分が届くのを待つ
   await page.click('[data-view="thumb"]');
   const hand = await cover();
   near(await colorAt(hand, 0.5, 0.5), [0, 255, 0], "自分で撮っても、写るのは代わり");
@@ -283,6 +288,18 @@ try {
   assert.equal(await shooting(), 0, "オフなら、動きを変えただけでは撮らない");
   near(await again(), [0, 0, 255], "何も入力しない");
   const fixed = await cover();
+
+  // 前の絵が新しい順に並ぶ。押すと入れ替わる
+  const row = await past();
+  assert.deepEqual(row.slice(1), [hand, auto2, auto1], "前の絵");
+  await page.locator("#cover-past-list button").nth(2).click();
+  assert.equal(await cover(), auto2);
+  assert.deepEqual(await past(), [fixed, row[0], hand, auto1]);
+  await page.locator("#cover-past-list button").first().click();
+  assert.equal(await cover(), fixed);
+  const kept = await past();
+  assert.deepEqual(kept, [auto2, row[0], hand, auto1]);
+  await shot("cover-past");
   console.log("撮り直す・動きを選ぶ: OK");
 
   // 開き直しても残り、書き出したファイルにも入る
@@ -291,6 +308,7 @@ try {
   await page.locator("#play-status").getByText("を実行中").waitFor();
   await page.click('[data-view="thumb"]');
   assert.equal(await cover(), fixed);
+  assert.deepEqual(await past(), kept);
   assert.ok(!(await page.isChecked("#cover-auto")));
   assert.equal(await page.inputValue("#cover-input"), "none");
   await page.click('[data-tab="submit"]');
@@ -301,6 +319,8 @@ try {
     Buffer.from(files.find((f) => f.name === "cover.jpg").data),
     Buffer.from(coverBytes(fixed)),
   );
+  const info = JSON.parse(Buffer.from(files.find((f) => f.name === "gg.json").data).toString());
+  assert.deepEqual(info.coverPast, kept);
 
   // 中継が前の版のままなら、届かないことを知らせる
   oldRelay = true;
@@ -308,24 +328,27 @@ try {
   assert.equal(sent[1].cover, fixed);
   await page.locator(".toast", { hasText: "サムネイルは届きませんでした" }).waitFor();
 
-  // オンに戻すときは、今の絵がなくなると警告する。やめたらそのまま
+  // オフのあいだに絵を替えていたら、オンに戻すと撮り直す。前の絵は列に残り、5枚を超えると古いものから消える
+  await paste(6);
   await page.click('[data-view="thumb"]');
-  const turnOn = async (answer) => {
-    await page.click("#cover-auto");
-    await page.locator("#choice-dialog").waitFor();
-    assert.match(await page.innerText("#choice-message"), /今のサムネイル画像は破棄されます/);
-    await shot("cover-discard");
-    await page.locator("#choice-buttons button", { hasText: answer }).click();
-  };
   await page.selectOption("#cover-input", "random"); // 何も入力しないと、毎回同じ絵になる
-  await turnOn("やめる");
-  await until(async () => !(await page.isChecked("#cover-auto")), "オフのまま");
-  assert.equal(await cover(), fixed);
-  await turnOn("オンにする");
+  await page.click("#cover-auto");
   await until(async () => (await cover()) !== fixed && !(await shooting()), "撮り直し");
   assert.ok(await page.isChecked("#cover-auto"));
+  assert.ok(await page.isHidden("#choice-dialog"));
+  assert.deepEqual(await past(), [fixed, ...kept]);
+  const auto5 = await cover();
+  await paste(5);
+  await page.click('[data-view="thumb"]');
+  await until(async () => (await cover()) !== auto5 && !(await shooting()), "自動更新");
+  assert.deepEqual(await past(), [auto5, fixed, ...kept.slice(0, 3)]);
+
+  // 自動更新がオンのまま前の絵を選ぶと、オフになる
+  await page.locator("#cover-past-list button").first().click();
+  assert.equal(await cover(), auto5);
+  assert.ok(!(await page.isChecked("#cover-auto")));
   assert.deepEqual(pageErrors, []);
-  console.log("保存・オンに戻す警告: OK");
+  console.log("保存・オンに戻す・前の絵: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-cover-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors, dialogs);

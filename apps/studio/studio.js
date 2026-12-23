@@ -78,6 +78,7 @@ import {
   initCover,
   readCover,
   readCoverInput,
+  readCoverPast,
   renderCover,
   setHandShot,
   stopShooting,
@@ -117,7 +118,8 @@ let draft = {
   gameId: "", // コードに id がないときだけ使う作品ID
   coverAuto: true, // コードを貼るたびに、サムネイルを自動で撮り直す
   coverInput: "random", // 裏で撮るときの動き
-  coverKept: "", // 自動更新をオフにしたときの、ゲームの中身の印
+  coverKept: false, // 自動更新をオフにしてから、絵が変わっていない
+  coverPast: [], // 前のサムネイルの絵（新しい順）
   cover: null, // サムネイルの絵 { image: data URL, base: 撮ったときのゲームの中身の印 }（cover.js）
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
@@ -157,7 +159,7 @@ async function saveNow() {
   savePending = false;
   try {
     const { key, code, gameId, cover, requests, purpose, prompts } = draft;
-    const { coverAuto, coverInput, coverKept } = draft;
+    const { coverAuto, coverInput, coverKept, coverPast } = draft;
     const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, wishes } = draft;
     if (!key) return;
     await saveProject({
@@ -168,6 +170,7 @@ async function saveNow() {
       coverAuto,
       coverInput,
       coverKept,
+      coverPast,
       requests,
       purpose,
       prompts,
@@ -1237,7 +1240,8 @@ async function openProject(p) {
     cover: readCover(p.cover),
     coverAuto: p.coverAuto !== false,
     coverInput: readCoverInput(p.coverInput),
-    coverKept: String(p.coverKept ?? ""),
+    coverKept: Boolean(p.coverKept),
+    coverPast: readCoverPast(p.coverPast),
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
@@ -1299,7 +1303,8 @@ async function createProject({
   cover = null,
   coverAuto = true,
   coverInput = "random",
-  coverKept = "",
+  coverKept = false,
+  coverPast = [],
 } = {}) {
   const p = {
     key: newProjectKey(),
@@ -1311,6 +1316,7 @@ async function createProject({
     coverAuto,
     coverInput,
     coverKept,
+    coverPast,
   };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
@@ -2091,7 +2097,8 @@ function packageFiles(work, { forSubmit = false } = {}) {
     if (cover) info.coverBase = work.cover.base;
     info.coverAuto = work.coverAuto !== false;
     info.coverInput = readCoverInput(work.coverInput);
-    if (work.coverKept) info.coverKept = work.coverKept;
+    info.coverKept = Boolean(work.coverKept);
+    info.coverPast = readCoverPast(work.coverPast);
     info.wishes = readWishes(work.wishes); // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
     if (work.submitKey) {
@@ -2724,7 +2731,8 @@ async function importZip(file) {
   let coverBase = "";
   let coverAuto = true;
   let coverInput = "random";
-  let coverKept = "";
+  let coverKept = false;
+  let coverPast = [];
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
@@ -2734,7 +2742,8 @@ async function importZip(file) {
       if (typeof meta.coverBase === "string") coverBase = meta.coverBase;
       coverAuto = meta.coverAuto !== false;
       coverInput = readCoverInput(meta.coverInput);
-      coverKept = String(meta.coverKept ?? "");
+      coverKept = Boolean(meta.coverKept);
+      coverPast = readCoverPast(meta.coverPast);
       const labels =
         meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
       const metas = meta.assetMeta && typeof meta.assetMeta === "object" ? meta.assetMeta : {};
@@ -2777,6 +2786,7 @@ async function importZip(file) {
     coverAuto,
     coverInput,
     coverKept,
+    coverPast,
   });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
