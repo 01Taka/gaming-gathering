@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { CONTROL_KINDS, controlsText, readMeta } from "../../packages/shared/src/index.ts";
 import { blockedInputText } from "./game-texts.ts";
+import { Button } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { type BlockedInput, useStudio } from "./state.ts";
 import { copyText } from "./ui.ts";
@@ -15,9 +16,9 @@ export function InputHint() {
   return (
     <>
       {blocked && (
-        <button type="button" className="input-hint" id="input-hint" onClick={() => setOpen(true)}>
+        <Button look="link" id="input-hint" onClick={() => setOpen(true)}>
           もしかして、操作が効きませんか？
-        </button>
+        </Button>
       )}
       <Modal
         id="input-dialog"
@@ -27,9 +28,8 @@ export function InputHint() {
       >
         {blocked && <Reason blocked={blocked} code={code} />}
         <div className="row">
-          <button
-            type="button"
-            className="primary"
+          <Button
+            look="primary"
             id="input-copy"
             onClick={async () => {
               if (blocked) await copyText(blockedInputText(blocked, code), "error");
@@ -37,10 +37,10 @@ export function InputHint() {
             }}
           >
             修正依頼をコピー
-          </button>
-          <button type="button" id="input-close" onClick={close}>
+          </Button>
+          <Button id="input-close" onClick={close}>
             閉じる
-          </button>
+          </Button>
         </div>
       </Modal>
     </>
@@ -52,13 +52,15 @@ function Reason({ blocked: { kind, used }, code }: { blocked: BlockedInput; code
   const now = controlsText(readMeta(code).controls);
   return (
     <>
-      <h2 id="input-title">{name}は、この作品では効きません</h2>
-      <p id="input-reason">
+      <h2 className="mb-3" id="input-title">
+        {name}は、この作品では効きません
+      </h2>
+      <p className="mb-3" id="input-reason">
         {used
           ? `この作品が使う操作は「${now}」と書かれています。でも、コードの中では${name}も使おうとしています。AIが操作を書き忘れたのかもしれません。`
           : `この作品が使う操作は「${now}」だけです。${name}を使わないように作られているので、問題ではありません。`}
       </p>
-      <p id="input-advice">
+      <p className="mb-3" id="input-advice">
         {used
           ? "修正依頼をコピーして、AIに送ってください。"
           : `まちがえて押しただけなら、何もしなくて大丈夫です。${name}も使えるようにしたいときだけ、修正依頼をコピーしてAIに送ってください。`}

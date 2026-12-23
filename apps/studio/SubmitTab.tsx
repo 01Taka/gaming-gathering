@@ -5,6 +5,7 @@ import { readMeta, sanitizeSlug } from "../../packages/shared/src/index.ts";
 import { BackupArea } from "./BackupArea.tsx";
 import { DevArea } from "./DevArea.tsx";
 import { hasMemberId, identityLabel } from "./identity.ts";
+import { Button, cx } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import { NeedStudentId } from "./StudentId.tsx";
 import { oneClickEnabled } from "./submit.ts";
@@ -20,7 +21,7 @@ export function SubmitTab() {
   const ready = useStudio((s) => hasMemberId(s.draft.memberId));
   return (
     <>
-      <div className="head">
+      <div className="row">
         <h2>提出する</h2>
         <Tip>
           提出した作品は、作者（メンバーID）の名前で MIT
@@ -50,16 +51,20 @@ function WorkNames() {
   const field = useCommit(slug, (text) => editNames({ slug: sanitizeSlug(text) }));
   const noCode = !draft.code.trim();
   return (
-    <div className="form-grid">
+    <div className="grid grid-cols-[6em_1fr] items-center gap-x-3 gap-y-2">
       <span>メンバーID</span>
       <div className="row">
-        <code id="member-id">{identityLabel(draft)}</code>
+        <code className="font-mono" id="member-id">
+          {identityLabel(draft)}
+        </code>
         <Tip>
           作者として公開される名前です。学籍番号から自動で決まり、学籍番号そのものは公開されません。（
           ）の中の学籍番号は、このページにだけ表示されます。間違っていたら右上から直せます。
         </Tip>
       </div>
-      <label htmlFor="game-slug">安全な名前</label>
+      <label className="font-bold" htmlFor="game-slug">
+        安全な名前
+      </label>
       <div>
         <div className="row">
           <input
@@ -76,20 +81,34 @@ function WorkNames() {
             ）は作品ごとに制作ページが付ける目印で、変わりません。
           </Tip>
         </div>
-        <small id="game-id-note">{noCode && "コードを貼ると入ります。"}</small>
+        <small className="note" id="game-id-note">
+          {noCode && "コードを貼ると入ります。"}
+        </small>
       </div>
     </div>
   );
 }
+
+const MARKS = {
+  ok: { mark: "✔", color: "text-ok" },
+  warn: { mark: "!", color: "text-warn" },
+  ng: { mark: "✖", color: "text-danger" },
+};
 
 function Checks() {
   const state = useStudio();
   // 開いているあいだだけ調べる
   const items = state.tab === "submit" ? submitChecks(state) : [];
   return (
-    <ul className="checks" id="checks">
+    <ul
+      className="my-3 flex flex-col gap-1 rounded-lg border border-line bg-bg px-3.5 py-3"
+      id="checks"
+    >
       {items.map(({ state, text }) => (
-        <li key={text} className={state}>
+        <li key={text} className="flex">
+          <span className={cx("w-[1.4em] flex-none font-bold", MARKS[state].color)}>
+            {MARKS[state].mark}
+          </span>
           {text}
         </li>
       ))}
@@ -109,17 +128,11 @@ function OneClick() {
     }
   }
   return (
-    <div className="oneclick" id="oneclick">
+    <div className="my-3" id="oneclick">
       <div className="row">
-        <button
-          type="button"
-          className="primary big"
-          id="oneclick-submit"
-          disabled={busy}
-          onClick={submit}
-        >
+        <Button look="primary" size="big" id="oneclick-submit" disabled={busy} onClick={submit}>
           🚀 提出する
-        </button>
+        </Button>
         <Tip>
           押すと、作品がサークルに届きます。自動のチェックに通ると、先輩が遊んで確かめてからギャラリーに載ります。
           <br />
@@ -134,17 +147,17 @@ function OneClick() {
 /** ZIP と GitHub での提出。ワンクリック提出があるときは、「別の方法」としてたたむ */
 function ManualSubmit() {
   const steps = (
-    <ol className="howto">
+    <ol className="flex list-decimal flex-col gap-2 pl-6">
       <li>
-        <button type="button" className="primary" id="download-zip" onClick={downloadSubmission}>
+        <Button look="primary" id="download-zip" onClick={downloadSubmission}>
           提出用ZIPをダウンロード
-        </button>
+        </Button>
       </li>
       <li>
         <span className="row">
-          <button type="button" id="open-form" onClick={openSubmitForm}>
+          <Button id="open-form" onClick={openSubmitForm}>
             GitHub の提出フォームを開く
-          </button>
+          </Button>
           <Tip>
             GitHub にログインしてから開きます。GitHub
             アカウントがない人は、ダウンロードしたZIPを先輩に渡してください（Googleフォームは準備中）。
@@ -159,8 +172,10 @@ function ManualSubmit() {
   );
   if (!oneClickEnabled()) return steps;
   return (
-    <details className="manual-submit" id="manual-submit">
-      <summary id="manual-submit-summary">ZIP と GitHub で提出する（別の方法）</summary>
+    <details id="manual-submit">
+      <summary className="mb-2 text-quiet" id="manual-submit-summary">
+        ZIP と GitHub で提出する（別の方法）
+      </summary>
       {steps}
     </details>
   );

@@ -6,6 +6,7 @@ import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { takeSnapshot } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
+import { Button, buttonClass, cx, InlineLabel } from "./kit.tsx";
 import {
   clearableKeys,
   clearForm,
@@ -53,36 +54,47 @@ export function DevEditor() {
     <>
       {state.error && <ErrorBox error={state.error} />}
 
-      <div className="head">
-        <h2>今どうしたい？</h2>
+      <div className="row">
+        <h2>{hasCode ? "今どうしたい？" : "どんなゲームを作りたい？"}</h2>
         <Tip>
-          いまの状況を選ぶと、書くところだけが出ます。説明書・コード・素材の一覧・これまでの流れは、AIに送る文章へ自動で入ります。
-          <br />
-          コードがまだないときは「新しく作る」だけ選べます。
+          {hasCode
+            ? "いまの状況を選ぶと、書くところだけが出ます。説明書・コード・素材の一覧・これまでの流れは、AIに送る文章へ自動で入ります。"
+            : "書いたら文章をコピーして、AIに送ります。ゲームの作り方の説明書は、文章に自動で入ります。"}
         </Tip>
       </div>
-      <div className="purposes" id="purpose-list" role="radiogroup">
-        {PURPOSES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            className="purpose"
-            data-purpose={p.id}
-            aria-checked={p.id === purpose.id}
-            disabled={!hasCode && p.id !== "new"}
-            title={p.detail}
-            onClick={() => selectPurpose(p.id)}
-          >
-            <strong>{p.label}</strong>
-            <small>{p.hint}</small>
-          </button>
-        ))}
-      </div>
+      {/* コードがまだないときは「新しく作る」しか選べないので、出さない */}
+      {hasCode && (
+        <div
+          className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2"
+          id="purpose-list"
+          role="radiogroup"
+        >
+          {PURPOSES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              className={cx(
+                "cursor-pointer rounded-lg border px-3 py-2 text-left",
+                p.id === purpose.id
+                  ? "border-accent bg-accent-soft ring-1 ring-accent"
+                  : "border-line hover:border-accent",
+              )}
+              data-purpose={p.id}
+              aria-checked={p.id === purpose.id}
+              title={p.detail}
+              onClick={() => selectPurpose(p.id)}
+            >
+              <strong className="block">{p.label}</strong>
+              <span className="text-xs text-quiet">{p.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {purpose.id === "assets" && <AssetsArea />}
 
-      <div className="purpose-form" id="purpose-form" ref={form}>
+      <div className="flex flex-col gap-3" id="purpose-form" ref={form}>
         {purpose.fields.map((field) => (
           <FieldRow
             key={`${purpose.id}-${field.key}`}
@@ -93,10 +105,10 @@ export function DevEditor() {
           />
         ))}
       </div>
-      <div className="row form-tools">
+      <div className="row">
         {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
         {hasCode && (
-          <label className="inline" id="auto-clear-row">
+          <InlineLabel className="text-[13px]" id="auto-clear-row">
             <input
               type="checkbox"
               id="auto-clear"
@@ -107,11 +119,12 @@ export function DevEditor() {
               }}
             />{" "}
             貼り付けて実行したら、送った文章を自動で消す
-          </label>
+          </InlineLabel>
         )}
-        <span className="spacer" />
-        <button
-          type="button"
+        <span className="flex-1" />
+        <Button
+          look="link"
+          size="small"
           id="clear-form"
           disabled={!clearableKeys(purpose.id).some((key) => values[key])}
           onClick={() => {
@@ -120,33 +133,36 @@ export function DevEditor() {
           }}
         >
           フォームをすべてクリア
-        </button>
+        </Button>
       </div>
 
       {/* 素材がない・コードがないなど、送っても意味がないときはコピーできなくする */}
       {problems.length > 0 && (
-        <p className="prompt-problem" id="prompt-problem">
+        <p className="text-sm whitespace-pre-wrap text-danger" id="prompt-problem">
           {problems.join("\n")}
         </p>
       )}
       <div className="row">
-        <button
-          type="button"
-          className="primary"
+        <Button
+          look="primary"
+          size={hasCode ? "normal" : "big"}
           id="copy-prompt"
           disabled={problems.length > 0}
           onClick={copy}
         >
           📋 AIに送る文章をコピー
-        </button>
+        </Button>
         {/* 新しいチャットになるので、新しく始めるときだけ出す */}
         {(purpose.id === "new" || purpose.id === "newai") && <OpenAi />}
-        <span className="spacer" />
+        <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
       <details>
         <summary>送る文章を見る</summary>
-        <pre id="prompt-preview" className="guide-text">
+        <pre
+          id="prompt-preview"
+          className="mt-2 max-h-90 overflow-auto rounded-lg bg-bg p-3 font-mono text-xs whitespace-pre-wrap"
+        >
           {text}
         </pre>
       </details>
@@ -158,7 +174,10 @@ export function DevEditor() {
 function PromptLength({ length }: { length: number }) {
   const long = length > PROMPT_WARN_CHARS;
   return (
-    <span className={long ? "meta warn" : "meta"} id="prompt-length">
+    <span
+      className={cx("text-[13px]", long ? "font-bold text-warn" : "text-quiet")}
+      id="prompt-length"
+    >
       約 {length.toLocaleString()} 文字
       {long && "（長いので、貼れないときは部員に相談してください）"}
     </span>
@@ -175,12 +194,13 @@ const AI_SITES = [
 function OpenAi() {
   const menu = useCloseOutside();
   return (
-    <details className="ai-menu" id="open-ai" ref={menu}>
-      <summary className="button">AIを開く ▾</summary>
-      <div className="ai-menu-list">
+    <details className="relative" id="open-ai" ref={menu}>
+      <summary className={cx(buttonClass(), "list-none")}>AIを開く ▾</summary>
+      <div className="absolute top-full left-0 z-5 mt-1 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg">
         {AI_SITES.map(([name, url]) => (
           <a
             key={name}
+            className="rounded-md px-2.5 py-2 text-ink no-underline hover:bg-accent-soft"
             href={url}
             target="_blank"
             rel="noopener"
@@ -199,7 +219,7 @@ function OpenAi() {
 /** 「素材に関する依頼」を選んだときだけ出す */
 function AssetsArea() {
   return (
-    <div className="assets-area" id="assets-area">
+    <div id="assets-area">
       <div className="row">
         <strong>素材</strong>
         <Tip>
@@ -210,10 +230,10 @@ function AssetsArea() {
           使ってほしい素材があるときは、素材エディタの「素材を取り込む」で選び、下に出る文章を AI
           に送ってください。
         </Tip>
-        <span className="spacer" />
-        <button type="button" id="goto-library" onClick={() => showTab("library")}>
+        <span className="flex-1" />
+        <Button id="goto-library" onClick={() => showTab("library")}>
           🎨 素材エディタを開く
-        </button>
+        </Button>
       </div>
       <ImportedAssets />
     </div>
@@ -228,7 +248,7 @@ function FieldRow(props: InputProps & { field: Field }) {
   const { id, field, value, onChange } = props;
   const check = field.type === "check";
   const label = (
-    <label htmlFor={id} className={check ? "inline" : undefined}>
+    <label htmlFor={id} className={cx("font-bold", check && "inline-flex items-center gap-1.5")}>
       {check && (
         <input
           type="checkbox"
@@ -241,9 +261,9 @@ function FieldRow(props: InputProps & { field: Field }) {
     </label>
   );
   return (
-    <div className="field">
+    <div className="flex flex-col gap-1">
       {field.tip ? (
-        <div className="head">
+        <div className="row">
           {label}
           <Tip>{field.tip}</Tip>
         </div>
@@ -289,7 +309,11 @@ function VersionSelect({ id, value, onChange }: InputProps) {
           </option>
         ))}
       </select>
-      {warning && <p className="field-warn">{warning}</p>}
+      {warning && (
+        <p className="text-sm font-bold text-warn" data-ui="field-warn">
+          {warning}
+        </p>
+      )}
     </>
   );
 }
@@ -314,16 +338,10 @@ function Snapshot({ taken, take, clear }: { taken: boolean; take: () => void; cl
   return (
     <>
       <div className="row">
-        <button type="button" onClick={take}>
-          今の画面の状態を取り込む
-        </button>
-        {taken && (
-          <button type="button" onClick={clear}>
-            消す
-          </button>
-        )}
+        <Button onClick={take}>今の画面の状態を取り込む</Button>
+        {taken && <Button onClick={clear}>消す</Button>}
       </div>
-      {taken && <small>取り込み済み（もう一度押すと取り込み直します）</small>}
+      {taken && <small className="note">取り込み済み（もう一度押すと取り込み直します）</small>}
     </>
   );
 }

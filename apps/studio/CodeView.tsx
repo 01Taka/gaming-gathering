@@ -5,7 +5,7 @@ import { readMeta } from "../../packages/shared/src/index.ts";
 import { setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 
-/** 1行の高さ（studio.css の .editor と同じ） */
+/** 1行の高さ（下の text-sm/5 と同じ） */
 const LINE_PX = 20;
 
 export function CodeView() {
@@ -30,24 +30,30 @@ export function CodeView() {
   return (
     <>
       <div className="row">
-        <span className="meta" id="code-meta">
+        <span className="note" id="code-meta">
           {title && `「${title}」${ver !== null ? ` ver ${ver}` : ""} `}
           {lines.length}行
         </span>
-        <span className="badge">閲覧専用</span>
-        <span className="spacer" />
+        <span className="rounded-full bg-bg px-2.5 py-0.5 text-[13px] text-quiet">閲覧専用</span>
+        <span className="flex-1" />
         <Tip>
           コードは見るだけで、ここでは書きかえられません（間違えて壊さないため）。直したいときは AI
           に頼んで、新しいコードを「📋 貼り付けて実行」してください。Ctrl + Enter
           で最初から動かせます。
         </Tip>
       </div>
-      <div className="editor">
-        <pre className="gutter" id="gutter" aria-hidden="true" ref={gutter}>
+      <div className="flex min-h-70 flex-1 overflow-hidden rounded-lg border border-line bg-bg font-mono text-sm/5">
+        <pre
+          className="min-w-12 overflow-hidden border-r border-line p-2 text-right text-quiet/70 select-none"
+          id="gutter"
+          aria-hidden="true"
+          ref={gutter}
+        >
           {lines.map((_, i) => `${i + 1}\n`).join("")}
         </pre>
         <textarea
           id="code"
+          className="flex-1 resize-none overflow-auto rounded-none border-0 bg-panel p-2 whitespace-pre outline-none [tab-size:2]"
           ref={area}
           value={code}
           readOnly

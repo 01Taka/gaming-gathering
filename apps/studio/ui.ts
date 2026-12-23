@@ -8,15 +8,19 @@ export const fresh = (path: string) => path + new URL(import.meta.url).search;
  * （新しいものが出たら、前のものは消す）。注意は、ふつうのお知らせでは消えない。押すとすぐ消える
  */
 export function toast(text: string, ms = 2600, { warn = false } = {}) {
-  let box = document.querySelector<HTMLElement>(".toasts");
+  const name = warn ? "toast-warn" : "toast";
+  let box = document.querySelector<HTMLElement>("[data-ui=toasts]");
   if (!box) {
     box = document.createElement("div");
-    box.className = "toasts";
+    box.dataset.ui = "toasts";
+    box.className =
+      "pointer-events-none fixed inset-auto bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 overflow-visible bg-transparent";
     document.body.append(box);
   }
-  box.querySelector(warn ? ".toast.warn" : ".toast:not(.warn)")?.remove();
+  box.querySelector(`[data-ui=${name}]`)?.remove();
   const el = document.createElement("div");
-  el.className = warn ? "toast warn" : "toast";
+  el.dataset.ui = name;
+  el.className = `pointer-events-auto max-w-[min(560px,92vw)] cursor-pointer rounded-lg px-4.5 py-2.5 text-white shadow-lg ${warn ? "bg-[#92400e]" : "bg-night"}`;
   el.textContent = text;
   el.title = "押すと消えます";
   el.addEventListener("click", () => el.remove());

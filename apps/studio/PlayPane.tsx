@@ -6,6 +6,7 @@ import { CodeView } from "./CodeView.tsx";
 import type { HistoryItem } from "./db.ts";
 import { backToGame, runGame } from "./game.ts";
 import { GameView } from "./GameView.tsx";
+import { Box, Button, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { Messages } from "./Messages.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
@@ -23,7 +24,7 @@ function playVersion(playSeq: number | null) {
 export function PlayPane() {
   const old = useStudio(playingVersion);
   return (
-    <section className="play">
+    <section className="flex min-h-0 min-w-0 flex-col gap-2.5">
       <PlayBar />
       {old && <OldVersion version={old} />}
       <Views />
@@ -36,21 +37,17 @@ function PlayBar() {
   const { ver } = readMeta(draft.code);
   return (
     <div className="row">
-      <button
-        type="button"
-        className="primary"
-        id="paste-run"
-        onClick={() => readPasted(pasteAndRun)}
-      >
+      <Button look="primary" id="paste-run" onClick={() => readPasted(pasteAndRun)}>
         📋 貼り付けて実行
-      </button>
-      <button type="button" id="run" disabled={!draft.code.trim()} onClick={runGame}>
+      </Button>
+      <Button id="run" disabled={!draft.code.trim()} onClick={runGame}>
         ↻ 最初から
-      </button>
-      <label className="inline">
+      </Button>
+      <InlineLabel className="min-w-0">
         遊ぶ版{" "}
         <select
           id="play-version"
+          className="max-w-48 min-w-0"
           value={playSeq ?? ""}
           onChange={(e) => playVersion(e.target.value === "" ? null : Number(e.target.value))}
         >
@@ -61,15 +58,14 @@ function PlayBar() {
               <option
                 key={h.seq}
                 value={h.seq}
-                className={brokenVersion(h, versions) ? "broken" : undefined}
+                className={brokenVersion(h, versions) ? "text-danger" : undefined}
               >
                 {versionLabel(h, versions)}
               </option>
             ))}
         </select>
-      </label>
-      <span className="spacer" />
-      <span className="meta" id="play-status">
+      </InlineLabel>
+      <span className="note ml-auto" id="play-status">
         {playStatus}
       </span>
     </div>
@@ -81,17 +77,17 @@ function PlayBar() {
 function OldVersion({ version }: { version: HistoryItem }) {
   const latest = useStudio((s) => readMeta(s.draft.code).ver);
   return (
-    <div id="play-banner" className="play-banner">
-      <p id="play-banner-text">
+    <Box tone="warn" id="play-banner" className="flex flex-col gap-2 text-sm">
+      <p className="font-bold" id="play-banner-text">
         {`ver ${version.ver ?? "なし"} を試しに遊んでいます（最新は ver ${latest ?? "なし"}）。作品のコードは最新のままです。`}
       </p>
       <VersionNotes version={version} />
       <div className="row">
-        <button type="button" id="play-latest" onClick={() => playVersion(null)}>
+        <Button id="play-latest" onClick={() => playVersion(null)}>
           最新の版に戻す
-        </button>
+        </Button>
       </div>
-    </div>
+    </Box>
   );
 }
 
@@ -103,8 +99,8 @@ function VersionNotes({ version }: { version: HistoryItem }) {
   if (!broken && !changes.length && !bugfixes.length) return null;
   const now = `ver ${ver ?? "なし"}`;
   return (
-    <div className="version-notes" id="history-notes">
-      {broken && <p className="broken">⚠ この版にはバグがあります（{broken}）</p>}
+    <div className="border-l-3 border-accent pl-3" id="history-notes">
+      {broken && <p className="font-bold text-danger">⚠ この版にはバグがあります（{broken}）</p>}
       {bugfixes.length > 0 && (
         <NoteList title={`🔧 ver ${bugfixOf ?? "?"} のバグ修正:`} items={bugfixes} />
       )}
@@ -122,7 +118,7 @@ function NoteList({ title, items }: { title: string; items: string[] }) {
   return (
     <>
       <p>{title}</p>
-      <ul>
+      <ul className="list-disc pl-5">
         {items.map((text, i) => (
           <li key={i}>{text}</li>
         ))}
@@ -137,34 +133,39 @@ function Views() {
   const unread = useStudio((s) => s.unread);
   const view = useStudio((s) => s.view);
   const tab = (name: ViewName, label: ReactNode, open = () => showView(name)) => (
-    <button type="button" role="tab" data-view={name} aria-selected={view === name} onClick={open}>
+    <Tab data-view={name} selected={view === name} onClick={open}>
       {label}
-    </button>
+    </Tab>
   );
   // 隠れているあいだも作ったままにする（ゲームが止まらないように）
   const panel = (name: ViewName, content: ReactNode) => (
-    <div className="view" id={`view-${name}`} hidden={view !== name}>
+    <TabPanel className="gap-2.5" id={`view-${name}`} hidden={view !== name}>
       {content}
-    </div>
+    </TabPanel>
   );
   return (
-    <>
-      <nav className="views" role="tablist">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Tabs>
         {tab("game", "ゲーム", backToGame)}
         {tab("code", "コード")}
         {tab(
           "message",
           <>
             メッセージ
-            {unread && <span className="dot" id="message-dot" />}
+            {unread && (
+              <span
+                className="ml-1.5 inline-block size-2 rounded-full bg-danger"
+                id="message-dot"
+              />
+            )}
           </>,
         )}
         {tab("thumb", "サムネイル")}
-      </nav>
+      </Tabs>
       {panel("message", <Messages />)}
       {panel("thumb", <ThumbTab />)}
       {panel("game", <GameView />)}
       {panel("code", <CodeView />)}
-    </>
+    </div>
   );
 }

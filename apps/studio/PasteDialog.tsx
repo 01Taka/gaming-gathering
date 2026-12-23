@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from "react";
 
+import { Button } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { setStudio, useStudio } from "./state.ts";
 
@@ -18,11 +19,17 @@ export function PasteDialog() {
   return (
     <Modal id="paste-dialog" open={Boolean(then)} onClose={close}>
       <p>AIの答えを、下の欄に貼り付けてください（Ctrl + V）。貼り付けるとすぐに反映されます。</p>
-      <textarea id="paste-box" rows={6} aria-label="AIの答えの貼り付け欄" onPaste={paste} />
+      <textarea
+        className="my-3 w-full font-mono"
+        id="paste-box"
+        rows={6}
+        aria-label="AIの答えの貼り付け欄"
+        onPaste={paste}
+      />
       <div className="row">
-        <button type="button" id="paste-cancel" onClick={close}>
+        <Button id="paste-cancel" onClick={close}>
           やめる
-        </button>
+        </Button>
       </div>
     </Modal>
   );

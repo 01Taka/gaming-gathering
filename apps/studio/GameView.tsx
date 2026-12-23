@@ -6,6 +6,7 @@ import { COVER_LOCKED } from "./CoverArea.tsx";
 import { attachFrame, focusGame, setDebug, takeShot } from "./game.ts";
 import { ONE_INPUT_TEXT } from "./game-texts.ts";
 import { InputHint } from "./InputHint.tsx";
+import { Box, Button, InlineLabel } from "./kit.tsx";
 import { type DebugMode, setStudio, useStudio } from "./state.ts";
 import { copyText, fresh } from "./ui.ts";
 
@@ -18,15 +19,15 @@ export function GameView() {
     <>
       <Tools stage={stage} />
       <Stage stage={stage} />
-      <div className="keys-row">
-        <p className="keys" id="keys">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3">
+        <p className="note" id="keys">
           操作: {controlsText(readMeta(code).controls)}
         </p>
         <InputHint />
       </div>
       {tellBoth && <BothBox />}
       {debug !== "off" && (
-        <ul className="note debug-legend" id="debug-legend">
+        <ul className="note list-disc pl-5" id="debug-legend">
           <li>緑の枠: 当たり判定</li>
           <li>赤の枠: ぶつかった瞬間の当たり判定</li>
           <li>太い枠: 壁（solid）</li>
@@ -46,23 +47,18 @@ function Tools({ stage }: StageRef) {
   const coverAuto = useStudio((s) => s.draft.coverAuto);
   return (
     <div className="row">
-      <button
-        type="button"
-        id="fullscreen"
-        onClick={() => stage.current?.requestFullscreen?.().then(focusGame)}
-      >
+      <Button id="fullscreen" onClick={() => stage.current?.requestFullscreen?.().then(focusGame)}>
         大きく表示
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
         id="cover-shot"
         disabled={coverAuto}
         title={coverAuto ? COVER_LOCKED : ""}
         onClick={takeShot}
       >
         📷 サムネイルを撮る（X）
-      </button>
-      <label className="inline toggle">
+      </Button>
+      <InlineLabel className="ml-auto">
         当たり判定{" "}
         <select
           id="debug-toggle"
@@ -73,7 +69,7 @@ function Tools({ stage }: StageRef) {
           <option value="on">見た目に重ねる</option>
           <option value="only">判定だけ表示</option>
         </select>
-      </label>
+      </InlineLabel>
     </div>
   );
 }
@@ -81,12 +77,17 @@ function Tools({ stage }: StageRef) {
 function Stage({ stage }: StageRef) {
   const run = useStudio((s) => s.play?.id);
   return (
-    <div className="stage" id="stage" ref={stage}>
+    <div
+      className="relative aspect-video w-full flex-none overflow-hidden rounded-lg bg-black"
+      id="stage"
+      ref={stage}
+    >
       {run ? (
         // 動かすたびに、新しい枠にする。
         // allow-same-origin を付けないので、ゲームのコードは制作ページの下書きなどに触れない
         <iframe
           key={run}
+          className="absolute inset-0 size-full"
           ref={attachFrame}
           sandbox="allow-scripts allow-pointer-lock"
           allow="autoplay; gamepad; clipboard-write"
@@ -94,7 +95,7 @@ function Stage({ stage }: StageRef) {
           src={fresh("play.html")}
         />
       ) : (
-        <p className="stage-empty">
+        <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-white/65">
           AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここでゲームが動きます
         </p>
       )}
@@ -106,13 +107,12 @@ function Stage({ stage }: StageRef) {
 function BothBox() {
   const close = () => setStudio({ tellBoth: false });
   return (
-    <div className="both-box" id="both-box" role="status">
-      <p>
+    <Box tone="warn" id="both-box" role="status">
+      <p className="mb-2.5">
         この作品は、マウスとキーボードの両方を使います。文化祭では、どちらか片方だけで遊べる作品のほうが選ばれやすくなります。
       </p>
       <div className="row">
-        <button
-          type="button"
+        <Button
           id="both-copy"
           onClick={() => {
             copyText(ONE_INPUT_TEXT, "error");
@@ -120,11 +120,11 @@ function BothBox() {
           }}
         >
           修正依頼をコピー
-        </button>
-        <button type="button" id="both-ok" onClick={close}>
+        </Button>
+        <Button id="both-ok" onClick={close}>
           このままでいい
-        </button>
+        </Button>
       </div>
-    </div>
+    </Box>
   );
 }

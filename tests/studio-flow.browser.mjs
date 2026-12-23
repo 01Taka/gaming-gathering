@@ -130,7 +130,10 @@ const scenes = [
     await page.click('[data-tab="prompt"]');
     await page.click('[data-purpose="revert"]');
     await page.selectOption("#pf-revert-ver", { index: 1 });
-    assert.match(await page.innerText(".field-warn"), /遊んでいるのは ver 2 .*は ver 3 です/);
+    assert.match(
+      await page.innerText("[data-ui=field-warn]"),
+      /遊んでいるのは ver 2 .*は ver 3 です/,
+    );
     await page.click("#play-latest");
     assert.ok(await page.isHidden("#play-banner"));
     await s.playing();
@@ -191,7 +194,7 @@ const scenes = [
     const { page } = s;
     await s.playing();
     const cards = page.locator("#project-list > li");
-    assert.match(await page.locator("#project-list .current").innerText(), /作品いち/);
+    assert.match(await page.locator("#project-list [aria-current]").innerText(), /作品いち/);
     await cards.filter({ hasText: "作品いち" }).getByText("削除").click();
     await until(async () => (await cards.count()) === 1, "1本になる");
     assert.match(s.dialogs[0], /作品いち/);
