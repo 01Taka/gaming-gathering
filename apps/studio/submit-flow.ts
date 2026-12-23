@@ -1,4 +1,4 @@
-// ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitResult.tsx
+// ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitStatus.tsx
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ask, askText, notify } from "./ask.ts";
 import { ensureCover } from "./cover.ts";
@@ -117,10 +117,10 @@ export function resumeWaiting({ key, lastSubmit: s }: Draft) {
   waitAndRecord(key, s).catch(() => {});
 }
 
-/** 承認（PR のマージ）を確かめた時刻。受付番号ごと、このタブの中だけ */
+/** PR のマージを確かめた時刻。受付番号ごと、このタブの中だけ */
 const mergedCheckedAt = new Map<string, number>();
 
-/** 承認（PR のマージ）を確かめる。同じ提出は10分に1回まで。マージされていたら残す */
+/** PR のマージを確かめる。同じ提出は10分に1回まで。マージされていたら残す */
 export async function checkMerged(key: string, s: LastSubmit) {
   if (!s.prUrl || Date.now() - (mergedCheckedAt.get(s.ticket) ?? 0) < 10 * 60 * 1000) return;
   mergedCheckedAt.set(s.ticket, Date.now());
@@ -298,6 +298,7 @@ export async function submitWork() {
     gameId,
     memberId,
     codeHash: hash,
+    ver: meta.ver,
   };
   await updateProject(key, { submitKey: workKey, lastSubmit: sending });
   const r = await withPassphrase((passphrase) =>

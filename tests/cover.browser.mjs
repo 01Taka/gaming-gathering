@@ -168,7 +168,11 @@ const submitWork = async (count) => {
   assert.doesNotMatch(await page.innerText("#choice-message"), /サムネイル(が|は)/);
   await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
   await until(() => sent.length === count, "提出");
-  await until(async () => !(await page.isDisabled("#oneclick-submit")), "提出の終わり");
+  // 受け付けられると、結果を待つ表示になる（同じ内容は、もう押せない）
+  await page
+    .locator("#submit-status", { hasText: /をチェックしています|が提出済みです/ })
+    .waitFor();
+  assert.ok(await page.isDisabled("#oneclick-submit"));
 };
 
 try {

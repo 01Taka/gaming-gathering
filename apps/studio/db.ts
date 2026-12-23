@@ -22,6 +22,8 @@ export type LastSubmit = {
   timeout?: boolean;
   memberId?: string;
   codeHash?: string;
+  /** 提出した版 */
+  ver?: number | null;
   from?: string;
   to?: string;
 };

@@ -8,10 +8,10 @@ import { hasMemberId, identityLabel } from "./identity.ts";
 import { Button, cx } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import { NeedStudentId } from "./StudentId.tsx";
-import { oneClickEnabled } from "./submit.ts";
+import { oneClickEnabled, type SubmitState } from "./submit.ts";
 import { submitChecks } from "./submit-checks.ts";
 import { submitWork } from "./submit-flow.ts";
-import { SubmitResult } from "./SubmitResult.tsx";
+import { SubmitStatus, useSubmitState } from "./SubmitStatus.tsx";
 import { Tip } from "./Tip.tsx";
 import { useCommit } from "./use-commit.ts";
 import { editNames } from "./versions.ts";
@@ -28,19 +28,23 @@ export function SubmitTab() {
           ライセンスとして公開されます（だれでも遊んだり、直したりできます）。
         </Tip>
       </div>
-      {ready ? (
-        <div id="submit-ready">
-          <WorkNames />
-          <Checks />
-          {oneClickEnabled() && <OneClick />}
-          <ManualSubmit />
-        </div>
-      ) : (
-        <NeedStudentId />
-      )}
+      {ready ? <SubmitReady /> : <NeedStudentId />}
       <BackupArea />
       <DevArea />
     </>
+  );
+}
+
+function SubmitReady() {
+  const state = useSubmitState();
+  return (
+    <div id="submit-ready">
+      {oneClickEnabled() && state && <SubmitStatus state={state} />}
+      <WorkNames />
+      <Checks />
+      {oneClickEnabled() && <OneClick state={state} />}
+      <ManualSubmit />
+    </div>
   );
 }
 
@@ -117,29 +121,47 @@ function Checks() {
 }
 
 /** ワンクリック提出（中継の URL があるときだけ出す） */
-function OneClick() {
+function OneClick({ state }: { state: SubmitState | null }) {
   const [busy, setBusy] = useState(false);
+  const last = useStudio((s) => s.draft.lastSubmit);
+  const ver = useStudio((s) => readMeta(s.draft.code).ver);
+  // 今の内容がもう届いていれば押せない。結果が届かないままのときは、送り直せる
+  const done = state === "latest" ? "提出済み" : state === "sending" ? "チェック中…" : "";
+  const locked = done && !last?.timeout;
+  const label =
+    state !== "changed"
+      ? "🚀 提出する"
+      : ver && last?.ver && ver !== last.ver
+        ? `🚀 ver ${ver} を提出する`
+        : "🚀 変更を提出する";
   async function submit() {
     setBusy(true);
     try {
       await submitWork();
     } finally {
       setBusy(false);
+      // 結果は、いちばん上に出る
+      document.getElementById("submit-status")?.scrollIntoView({ block: "nearest" });
     }
   }
   return (
     <div className="my-3" id="oneclick">
       <div className="row">
-        <Button look="primary" size="big" id="oneclick-submit" disabled={busy} onClick={submit}>
-          🚀 提出する
+        <Button
+          look="primary"
+          size="big"
+          id="oneclick-submit"
+          disabled={busy || Boolean(locked)}
+          onClick={submit}
+        >
+          {locked ? done : label}
         </Button>
         <Tip>
-          押すと、作品がサークルに届きます。自動のチェックに通ると、先輩が遊んで確かめてからギャラリーに載ります。
+          押すと、作品がサークルに届きます。自動のチェックに通ると、数分でギャラリーに載ります（文化祭のセットに入っている作品などは、先輩が確かめてから載ります）。
           <br />
           はじめて提出すると、この作品の「鍵」がこのブラウザに保存されます。出し直しは、このブラウザから押してください（別のPCでは、「ZIPで保存」したバックアップを読み込んでから）。
         </Tip>
       </div>
-      <SubmitResult />
     </div>
   );
 }

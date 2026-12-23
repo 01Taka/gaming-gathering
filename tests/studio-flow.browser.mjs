@@ -5,6 +5,7 @@
 //   ・エラーの行を見る
 //   ・作品の削除（Enter や Esc では消えない）
 //   ・提出の結果: 問い合わせだけの失敗は開き直すと直る。断られた出し直しは、前の結果を消さない
+//   ・提出のあとに変更すると、最新は提出済みでないと分かる
 //   ・学籍番号を直したときの、提出した作品の移動と、合言葉
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -23,6 +24,12 @@ const game = (title, id, n) => `GG.defineGame({
     this.n = ${n};
   },
 });`;
+/** 1秒で終わる作品にする */
+const short = (code) =>
+  code.replace(
+    "setup()",
+    "update(g) {\n    if (g.time >= 1) g.end({ cleared: false, stars: 0 });\n  },\n  setup()",
+  );
 const settings = { memberId: OLD_ID, studentId: "A26123", lastProject: "p1" };
 const works = () => [
   { key: "p1", updatedAt: 2, gameId: A, code: game("作品いち", A, 1) },
@@ -34,6 +41,8 @@ const moves = [];
 const browser = await openBrowser({
   onRelay(body) {
     if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
+    if (body.action === "submit" && body.title === "届く")
+      return { ok: true, ticket: body.ticket, cover: true };
     if (body.action === "submit")
       return { ok: false, code: "passphrase", message: "提出には、サークルの合言葉が必要です" };
     if (body.title === "合言葉がいる") {
@@ -230,10 +239,7 @@ const scenes = [
         {
           ...works()[0],
           // すぐ終わるので、提出の前のサムネイルも早く撮れる
-          code: game("作品いち", A, 1).replace(
-            "setup()",
-            "update(g) {\n    if (g.time >= 1) g.end({ cleared: false, stars: 0 });\n  },\n  setup()",
-          ),
+          code: short(game("作品いち", A, 1)),
           submitKey: "a".repeat(64),
           submittedAs: { memberId: OLD_ID, gameId: A },
           // 前の版で、中身のない返事を結果として残したもの
@@ -254,8 +260,8 @@ const scenes = [
       const { page } = s;
       await s.playing();
       await page.click('[data-tab="submit"]');
-      const result = page.locator("#oneclick-result");
-      await result.getByText("提出できました").waitFor();
+      const result = page.locator("#submit-status");
+      await result.getByText("前に提出した作品です").waitFor();
       // 合言葉を入れずにやめても、「提出失敗」にしない
       await page.click("#oneclick-submit");
       await page
@@ -264,8 +270,57 @@ const scenes = [
       assert.match(await choose(page, "決定"), /合言葉が必要です/);
       assert.match(await choose(page, "やめる"), /合言葉が必要です/);
       assert.match(await choose(page), /受け付けられませんでした/);
-      await result.getByText("提出できました").waitFor();
+      await result.getByText("前に提出した作品です").waitFor();
       assert.equal((await s.saved())[0].lastSubmit.ticket, "t000009");
+    },
+  ),
+
+  scene(
+    "最新が提出済みか",
+    { projects: [{ ...works()[0], code: short(game("届く", A, 1)) }], settings },
+    async (s) => {
+      const { page } = s;
+      const status = page.locator("#submit-status");
+      const button = page.locator("#oneclick-submit");
+      const shot = async (name) =>
+        process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      await status.getByText("まだ提出していません").waitFor();
+      await shot("submit-never");
+      await button.click();
+      await page
+        .locator("#choice-buttons button", { hasText: "提出する" })
+        .click({ timeout: 30000 });
+      await status.getByText("ver 1 をチェックしています").waitFor();
+      assert.equal(await button.innerText(), "チェック中…");
+      assert.ok(await button.isDisabled());
+      await shot("submit-sending");
+      await status.getByText("最新の内容（ver 1）が提出済みです").waitFor({ timeout: 15000 });
+      assert.equal(await button.innerText(), "提出済み");
+      assert.ok(await button.isDisabled());
+      await shot("submit-latest");
+
+      // 名前だけを変えても（ver は同じ）、変更として出る。戻せば提出済みに戻る
+      const slug = page.locator("#game-slug");
+      for (const [name, text, label] of [
+        ["cat", "まだ提出していない変更があります", "🚀 変更を提出する"],
+        ["test", "が提出済みです", "提出済み"],
+      ]) {
+        await slug.fill(name);
+        await slug.press("Tab");
+        await status.getByText(text).waitFor();
+        await until(async () => (await button.innerText()) === label, label);
+      }
+
+      await s.paste(short(game("届く", A, 2)));
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      await status.getByText("まだ提出していない変更があります").waitFor();
+      assert.match(await status.innerText(), /に提出した ver 1 は、.*今の作品は ver 2 です/);
+      await until(async () => (await button.innerText()) === "🚀 ver 2 を提出する", "ボタン");
+      assert.ok(await button.isEnabled());
+      await shot("submit-changed");
     },
   ),
 
@@ -306,7 +361,7 @@ const scenes = [
       const kept = (await s.saved()).find((p) => p.key === "p2");
       assert.equal(kept.submittedAs.memberId, OLD_ID);
       await page.click('[data-tab="submit"]');
-      assert.match(await page.innerText("#oneclick-result"), /に移しました/);
+      assert.match(await page.innerText("#submit-status"), /に移しました/);
     },
   ),
 
