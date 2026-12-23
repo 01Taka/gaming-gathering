@@ -8,6 +8,8 @@
 // （生徒を待たせないよう、PR はテストを待たずに作る）。そのジョブはこのスクリプトを GG_STAGE=extract で呼び、
 // game.js を取り出すだけにする。テストの結果（GG_LAUNCH_RESULT）は、両方が終わってから GG_STAGE=launch-report で
 // PR・Issue・中継に知らせる。
+// 起動テストに通った「🚀 提出する」の提出は、そこで自動でマージして公開する（GG_AUTO_MERGE が on のときだけ）。
+// Issue からの提出・作品の移動・文化祭のセットに入っている作品は、人が確かめてマージする（scripts/auto-merge.mjs）。
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,6 +29,7 @@ import {
   setMetaFields,
   workFolderName,
 } from "../packages/shared/src/index.ts";
+import { festivalRefs, manualReason } from "./auto-merge.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const token = process.env.GITHUB_TOKEN;
@@ -41,6 +44,10 @@ const TICKET_RE = /^t[0-9a-z]{6,20}$/;
 const PR_URL_RE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/;
 // 起動テストの結果（別のジョブから。なければ空）
 const launchResult = (process.env.GG_LAUNCH_RESULT || "").trim();
+// 自動マージ（リポジトリの変数）。中継に合言葉を設定してから on にする（合言葉がないと、だれの提出でも公開されるため）
+const autoMerge = (process.env.GG_AUTO_MERGE || "").trim() === "on";
+// 自動でマージするときの公開（main への push では、Actions がしたマージだと動かないので、手で呼ぶ）
+const PAGES_WORKFLOW = "pages.yml";
 // 起動テストで止まった PR に付けるラベル（マージしない印）
 const LAUNCH_NG_LABEL = "起動テストで止まった";
 
@@ -199,7 +206,7 @@ function checkWork(files, memberId, formGameId) {
 
 /**
  * 起動テスト（ブラウザで実際に動かした結果）を読む。
- * 固まった（無限ループ）・起動できない → failed。遊んでいる途中のエラーとテストできなかったときは注意
+ * 固まった（無限ループ）・起動できない・始まってすぐ止まる → failed。遊んでいる途中のエラーとテストできなかったときは注意
  * @returns {{ state: "ok" | "hang" | "boot-error" | "skipped", failed: boolean, lines: string[] }}
  */
 function readLaunchTest() {
@@ -215,12 +222,60 @@ function readLaunchTest() {
   }
   const lines = [];
   if (r.state === "hang") lines.push(text(r.message));
-  else if (r.state === "boot-error") lines.push(`ゲームを起動できませんでした: ${text(r.message)}`);
+  else if (r.state === "boot-error") lines.push(`ゲームを始められませんでした: ${text(r.message)}`);
   else if (r.state === "skipped") lines.push(`起動テストをとばしました（${text(r.message)}）`);
   else if (r.message) lines.push(text(r.message));
   const played = Array.isArray(r.errors) ? r.errors.slice(0, 3) : [];
   for (const e of played) lines.push(`遊んでいる途中でエラーが出ました: ${text(e)}`);
   return { state: r.state, failed: r.state === "hang" || r.state === "boot-error", lines };
+}
+
+/**
+ * 起動テストに通った提出を自動でマージし、サイトを公開する。できなければ PR を残す（人がマージする）
+ * @returns {Promise<{ merged: boolean, reason: string }>} reason はマージしなかったわけ（生徒の画面にも出る）
+ */
+async function mergeSubmission(prNumber) {
+  const { member, game } = event.inputs;
+  const sha = process.env.GG_SUBMIT_SHA || "";
+  try {
+    if (!MEMBER_ID_RE.test(member) || !GAME_ID_RE.test(game) || !/^[0-9a-f]{40}$/.test(sha))
+      throw new Error("提出の情報がそろっていません");
+    const files = await api("GET", `/repos/${repo}/pulls/${prNumber}/files?per_page=100`);
+    const reason = manualReason({
+      files,
+      memberId: member,
+      gameId: game,
+      refs: festivalRefs(root),
+    });
+    if (reason) return { merged: false, reason };
+    // PR ができた直後は、GitHub がまだマージできるか調べていて断ることがあるので、少し待ってやり直す
+    for (let left = 4; ; left--) {
+      try {
+        // sha: 起動テストをしたものと違う中身になっていたら、マージしない
+        await api("PUT", `/repos/${repo}/pulls/${prNumber}/merge`, { sha, merge_method: "merge" });
+        break;
+      } catch (err) {
+        if (!left) throw err;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  } catch (err) {
+    console.error("自動でマージできませんでした", err);
+    return {
+      merged: false,
+      reason: "自動で載せられなかったので、先輩が確かめてから載ります。",
+    };
+  }
+  try {
+    await api("POST", `/repos/${repo}/actions/workflows/${PAGES_WORKFLOW}/dispatches`, {
+      ref: defaultBranch,
+    });
+  } catch (err) {
+    // マージはできている。次に main が変わったときに一緒に公開される
+    console.error("サイトの公開を始められませんでした", err);
+    process.exitCode = 1;
+  }
+  return { merged: true, reason: "" };
 }
 
 /** 起動テストの結果を、PR・Issue・中継に知らせる（PR を作ったあと。GG_STAGE=launch-report） */
@@ -240,12 +295,20 @@ async function launchReport() {
   const t = readLaunchTest();
   const prUrl = (process.env.GG_PR_URL || "").trim();
   const prNumber = PR_URL_RE.exec(prUrl)?.[1];
+  // 起動テストができなかったとき（skipped）は、動くか分からないので人が確かめる
+  const auto =
+    autoMerge && ticket && prNumber && t.state === "ok" ? await mergeSubmission(prNumber) : null;
+  const heading = t.failed
+    ? "❌ **起動テストで止まりました。マージしないでください。**"
+    : t.state === "skipped"
+      ? "⚠️ **起動テストができませんでした。テストプレイで確かめてからマージしてください。**"
+      : "✅ **起動テスト: 始めて、固まらずに動きました。**";
   const body = [
-    t.failed
-      ? "❌ **起動テストで止まりました。マージしないでください。**"
-      : "✅ **起動テスト: 固まらずに動きました。**",
+    heading,
     "",
-    "ゲームをヘッドレスの Chrome で文化祭と同じ形で動かし、ボタンを押しながら最後まで遊ばせたチェックです（倍速）。",
+    "ゲームをヘッドレスの Chrome で文化祭と同じ形で動かし、ボタンを押しながら最初の10秒ほどを遊ばせたチェックです（倍速）。",
+    ...(auto?.merged ? ["", "自動でマージしました。数分でギャラリーに載ります。"] : []),
+    ...(auto?.reason ? ["", `自動ではマージしません: ${auto.reason}`] : []),
     ...(t.lines.length ? ["", ...t.lines.map((l) => `- ${l}`)] : []),
   ].join("\n");
   if (prNumber) {
@@ -271,7 +334,9 @@ async function launchReport() {
             "",
             "直したら、このIssueを編集して新しいZIPを貼り直してください。",
           ].join("\n")
-        : "✅ 起動テスト（ゲームを実際に動かすチェック）も通りました。",
+        : t.state === "skipped"
+          ? "⚠️ 起動テスト（ゲームを実際に動かすチェック）ができなかったので、先輩が遊んで確かめます。"
+          : "✅ 起動テスト（ゲームを実際に動かすチェック）も通りました。",
     );
   }
   if (ticket) {
@@ -280,7 +345,9 @@ async function launchReport() {
       ticket,
       state: t.state,
       // 生徒の画面にも出るので、止めた理由と注意だけ
-      message: t.lines.length ? ["起動テスト:", ...t.lines].join("\n") : "",
+      message: [...(t.lines.length ? ["起動テスト:", ...t.lines] : []), auto?.reason]
+        .filter(Boolean)
+        .join("\n"),
     });
   }
 }
@@ -291,7 +358,9 @@ function setOutput(result) {
   if (!file || !result) return;
   const state = ["ok", "same", "ng", "error"].includes(result.state) ? result.state : "error";
   const pr = PR_URL_RE.test(result.prUrl ?? "") ? result.prUrl : "";
-  writeFileSync(file, `state=${state}\npr=${pr}\n`, { flag: "a" });
+  // sha: PR の中身（自動でマージするとき、これと同じかを確かめる）
+  const sha = pr ? git("rev-parse", "HEAD") : "";
+  writeFileSync(file, `state=${state}\npr=${pr}\nsha=${sha}\n`, { flag: "a" });
 }
 
 // ---------------- 提出 ----------------
@@ -369,7 +438,9 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
       ...notes.map((n) => `- ${n}`),
       ...(warnings.length ? ["", "注意:", ...warnings.map((w) => `- ${w}`)] : []),
       "",
-      "管理者はテストプレイで確かめてからマージしてください。マージするとギャラリーに載ります。",
+      autoMerge && origin.kind === "studio"
+        ? "起動テストに通ると、自動でマージされてギャラリーに載ります。載せないほうがよい作品は、マージのあとでこの PR を Revert してください。"
+        : "管理者はテストプレイで確かめてからマージしてください。マージするとギャラリーに載ります。",
       ...(origin.kind === "issue" ? ["", `Closes #${origin.number}`] : []),
     ].join("\n"),
   });
@@ -639,7 +710,7 @@ async function fromIssue(mainSha) {
       "✅ **チェックを通りました。**",
       "",
       `提出の PR: ${result.prUrl}`,
-      "これから、ゲームを実際に動かす起動テストをします（1〜2分。結果はここに書きます）。",
+      "これから、ゲームを実際に動かす起動テストをします（1分くらい。結果はここに書きます）。",
       "先輩が遊んで確かめてからマージします。マージされるとギャラリーに載ります。",
       ...(result.warnings.length ? ["", "注意:", ...result.warnings.map((w) => `- ${w}`)] : []),
       "",

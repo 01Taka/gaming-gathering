@@ -1,9 +1,10 @@
 // 提出された game.js を、本物のブラウザ（ヘッドレスの Chrome）で文化祭と同じ形で動かして確かめる。
-//   node scripts/launch-test.mjs <game.js のファイル>
+//   node scripts/launch-test.mjs <game.js のファイル> [--full]
+// ふだんは最初の PLAY_SEC 秒だけ遊ぶ（提出を待たせないため。続きは人が遊んで確かめる）。--full は終わりまで遊ぶ
 // 結果を1行の JSON で標準出力に出す:
 //   { state: "ok" | "hang" | "boot-error" | "skipped", message, errors: string[] }
 //   hang       … 無限ループなどで画面が固まった（提出を止める）
-//   boot-error … 起動できなかった（エンジンの「読み込めませんでした」）
+//   boot-error … 起動できなかった（エンジンの「読み込めませんでした」）か、始まってすぐエラーで止まった
 //   skipped    … ブラウザが見つからないなどで、テストできなかった
 // 作品のコードは生徒が書いたものなので、提出のスクリプトは GitHub のトークンを渡さずにこれを別のプロセスで動かす。
 // 作品は data URL の素材だけを使い、ネットにはつながない。
@@ -20,6 +21,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HANG_MS = 8000;
 // 起動（タイトル画面）まで待つ時間
 const READY_MS = 20000;
+// 遊ぶ時間（ゲームの時間で）。--full でなければ、ここまで動けば終わりにする
+const PLAY_SEC = 10;
+// 始まってからこの時間（ゲームの時間で）のうちにエラーで止まったら、遊べない作品とみなす
+const EARLY_SEC = 3;
+// 機械が遅くてゲームが進まないときに、あきらめるまでの時間
+const SLOW_MS = 90000;
 // 遊ぶ時間の上限（timeLimit が長くても、ここで打ち切る）
 const MAX_PLAY_SEC = 100;
 // ゲームの時間を何倍の速さで進めるか（テストを短くするため）
@@ -58,6 +65,20 @@ function makePages(dir, code) {
 <script src="gg-engine.js"></script>
 <script>GG.config({ mode: "festival", player: 1, speed: ${SPEED} });</script>
 <script src="assets.js"></script>
+<script>
+  // 遊んだ時間（ゲームの時間）を数える。機械が遅いとゲームも遅くなるので、時計では測れない
+  window.__ggPlayed = 0;
+  const define = GG.defineGame;
+  GG.defineGame = (def) => {
+    const update = def?.update;
+    if (def && (update === undefined || typeof update === "function"))
+      def.update = function (g, dt) {
+        update?.call(this, g, dt);
+        window.__ggPlayed += dt;
+      };
+    return define(def);
+  };
+</script>
 <script src="game.js"></script>
 <script>GG.boot();</script>`,
   );
@@ -87,6 +108,7 @@ function within(ms, promise) {
 
 async function main() {
   const file = process.argv[2];
+  const full = process.argv.includes("--full");
   if (!file) {
     out({ state: "skipped", message: "game.js の場所がありません", errors: [] });
     return;
@@ -134,7 +156,7 @@ async function main() {
   });
   let result;
   try {
-    result = await run(browser, dir, timeLimit);
+    result = await run(browser, dir, full ? timeLimit : 0);
   } finally {
     // 固まったページがあっても、ブラウザごと止める
     await within(5000, browser.close());
@@ -145,7 +167,8 @@ async function main() {
   process.exit(0);
 }
 
-async function run(browser, dir, timeLimit) {
+/** fullSec は終わりまで遊ぶときの制限時間。0 なら最初の PLAY_SEC 秒だけ遊ぶ */
+async function run(browser, dir, fullSec) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -194,16 +217,27 @@ async function run(browser, dir, timeLimit) {
     if (failed) return failed;
     if (Date.now() - start > READY_MS) {
       return {
-        state: "ok",
-        message: "起動の合図が来ませんでした（テストを打ち切りました）",
+        state: "boot-error",
+        message: `${READY_MS / 1000}秒待っても、タイトル画面が出ませんでした。`,
         errors,
       };
     }
     await new Promise((r) => setTimeout(r, 300));
   }
 
-  // 2) 遊ぶ: ボタンを適当に押しながら、終わる（結果が出る）まで
-  const playUntil = Date.now() + ((Math.min(timeLimit, MAX_PLAY_SEC) + EXTRA_SEC) * 1000) / SPEED;
+  // 遊んだ時間（ゲームの時間で、秒）
+  const played = async () => {
+    const r = await within(
+      HANG_MS,
+      frame()?.evaluate(() => window.__ggPlayed) ?? Promise.resolve(0),
+    );
+    return r !== "timeout" && r.ok ? Number(r.v) || 0 : 0;
+  };
+
+  // 2) 遊ぶ: ボタンを適当に押しながら、決めた時間か、終わる（結果が出る）まで
+  const playUntil =
+    Date.now() +
+    (fullSec ? ((Math.min(fullSec, MAX_PLAY_SEC) + EXTRA_SEC) * 1000) / SPEED : SLOW_MS);
   let i = 0;
   while (Date.now() < playUntil) {
     const f = frame();
@@ -227,11 +261,22 @@ async function run(browser, dir, timeLimit) {
     if (seen.some((m) => m.type === "result")) break;
     const runtimeError = seen.find((m) => m.type === "error");
     if (runtimeError) {
-      errors.push(String(runtimeError.message || "エラー"));
+      const message = String(runtimeError.message || "エラー");
+      if ((await played()) < EARLY_SEC)
+        return {
+          state: "boot-error",
+          message: `始まってすぐ、エラーで止まりました: ${message}`,
+          errors,
+        };
+      errors.push(message);
       break;
     }
+    if (!fullSec && (await played()) >= PLAY_SEC) break;
     await new Promise((r) => setTimeout(r, 400));
   }
+  // 1度もゲームが進まなかった（機械が遅すぎる）ときは、動くか分からない
+  if (!fullSec && !seen.some((m) => m.type === "result") && !(await played()))
+    return { state: "skipped", message: "ゲームが進まず、確かめられませんでした", errors };
   return { state: "ok", message: "", errors };
 }
 

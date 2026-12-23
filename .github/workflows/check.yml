@@ -1,4 +1,4 @@
-# PR の自動チェック。main に入る前に、テスト・lint・書式・ビルドと、文化祭プレイヤーの動きを確かめる
+# PR の自動チェック。main に入る前に、テスト・lint・書式・ビルドと、画面の動きを確かめる
 # （生徒の提出で Actions が作る PR では、GitHub の決まりで動かない。そちらは submission.yml がチェックする）
 name: PR のチェック
 
@@ -29,19 +29,42 @@ jobs:
       - run: npx prettier --check .
       - run: npm run build
 
-  festival:
-    name: 文化祭プレイヤー（ブラウザ）
+  # 2つに分けて、同時に動かす（順番に動かすと倍の時間がかかる）
+  browser:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 制作ページ（ブラウザ）
+            script: test:browser:studio
+          - name: 文化祭・サイト（ブラウザ）
+            script: test:browser:site
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # PR を main に合わせたコミットと、その1つ前（main）を比べる
+      - id: changed
+        name: 生徒の作品（games/<年>/）のほかに変更があるか
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)games/2*'; then
+            echo "作品だけの変更なので、画面のテストはしません"
+          else
+            echo "pages=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.changed.outputs.pages
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run test:browser
+      - if: steps.changed.outputs.pages
+        run: npm ci
+      - if: steps.changed.outputs.pages
+        run: npm run build
+      - if: steps.changed.outputs.pages
+        run: npm run ${{ matrix.script }}
 
   games:
     name: 全作品の起動テスト（エンジンを変えたとき）
@@ -54,7 +77,7 @@ jobs:
       - id: changed
         name: 作品の動きに関わる変更があるか
         run: |
-          if git diff --quiet HEAD^1 HEAD -- packages/engine packages/shared library package-lock.json scripts/launch-all.mjs scripts/launch-test.mjs scripts/library-assets.mjs; then
+          if git diff --quiet HEAD^1 HEAD -- packages/engine packages/shared library package-lock.json scripts/launch-all.mjs scripts/launch-test.mjs scripts/library-assets.mjs tests/launch-test.browser.mjs; then
             echo "変更がないので、起動テストはしません"
           else
             echo "engine=true" >> "$GITHUB_OUTPUT"
@@ -68,5 +91,7 @@ jobs:
         run: npm ci
       - if: steps.changed.outputs.engine
         run: npm run gg:engine
+      - if: steps.changed.outputs.engine
+        run: npm run test:launch
       - if: steps.changed.outputs.engine
         run: npm run test:games

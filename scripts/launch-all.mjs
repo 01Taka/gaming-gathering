@@ -15,9 +15,14 @@ const total = queue.length;
 let failed = 0;
 
 async function launch(ref) {
-  const file = join(root, "games", ref, "game.js");
+  // エンジンの変更は後半にも効くので、終わりまで遊ぶ
+  const args = [
+    join(root, "scripts/launch-test.mjs"),
+    join(root, "games", ref, "game.js"),
+    "--full",
+  ];
   try {
-    const { stdout } = await run(process.execPath, [join(root, "scripts/launch-test.mjs"), file], {
+    const { stdout } = await run(process.execPath, args, {
       timeout: 3 * 60 * 1000,
     });
     return JSON.parse(stdout.trim().split("\n").at(-1));
