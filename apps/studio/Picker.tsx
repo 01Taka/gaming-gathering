@@ -22,6 +22,7 @@ import {
 import { isImported } from "./asset-work.ts";
 import { AssetLine, copyOnClick } from "./AssetLine.tsx";
 import { Group } from "./Group.tsx";
+import { Button, cx, Segments } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { OwnList } from "./OwnList.tsx";
 import {
@@ -43,7 +44,7 @@ import { importAsset, setStandIn, swapAsset } from "./wishes.ts";
 export function Picker() {
   const target = usePicker((s) => s.target);
   return (
-    <Modal id="picker-dialog" open={Boolean(target)} onClose={closePicker}>
+    <Modal wide id="picker-dialog" open={Boolean(target)} onClose={closePicker}>
       {target && <PickerBody target={target} />}
     </Modal>
   );
@@ -70,39 +71,44 @@ function PickerBody({ target }: { target: PickTarget }) {
   const all = source === "library" ? lib.assets : ownAssets;
   return (
     <>
-      <div className="head">
+      <div className="row">
         <h2 id="picker-title">{TITLES[mode](id)}</h2>
-        <span className="spacer" />
-        <button type="button" id="picker-close" onClick={closePicker}>
+        <span className="flex-1" />
+        <Button id="picker-close" onClick={closePicker}>
           閉じる
-        </button>
+        </Button>
       </div>
-      <div id="picker-body">
+      <div
+        className={cx("mt-2.5 overflow-auto", mode === "standin" ? "max-h-[68vh]" : "h-[68vh]")}
+        id="picker-body"
+      >
         {mode === "standin" ? (
           GENRES[genre].kind === "image" && <CustomStandIn target={target} genre={genre} />
         ) : (
-          <div className="seg" id="lib-mode" role="radiogroup" aria-label="素材の種類">
-            {SOURCES.map(([name, label]) => (
-              <button
-                key={name}
-                type="button"
-                role="radio"
-                data-libmode={name}
-                aria-checked={name === source}
-                onClick={() => showSource(name)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segments
+            id="lib-mode"
+            label="素材の種類"
+            items={SOURCES}
+            value={source}
+            onSelect={showSource}
+          />
         )}
         {mode === "import" && (
-          <div className="genre-tabs" id="lib-genre" role="tablist" aria-label="ジャンル">
+          <div
+            className="my-2.5 flex flex-wrap gap-1"
+            id="lib-genre"
+            role="tablist"
+            aria-label="ジャンル"
+          >
             {(Object.keys(GENRES) as Genre[]).map((g) => (
               <button
                 key={g}
                 type="button"
                 role="tab"
+                className={cx(
+                  "cursor-pointer rounded-lg border px-3 py-1.5",
+                  g === genre ? "border-accent font-bold text-accent" : "border-line",
+                )}
                 data-genre={g}
                 aria-selected={g === genre}
                 onClick={() => showGenre(g)}
@@ -124,15 +130,11 @@ function PickerBody({ target }: { target: PickTarget }) {
 
 /** 行の右のボタンを作る関数 */
 function actionFor(target: PickTarget): (id: string) => ReactNode {
-  const off = (text: string) => (
-    <button type="button" disabled>
-      {text}
-    </button>
-  );
+  const off = (text: string) => <Button disabled>{text}</Button>;
   const on = (text: string, onClick: () => void) => (
-    <button type="button" className="primary" onClick={onClick}>
+    <Button look="primary" onClick={onClick}>
       {text}
-    </button>
+    </Button>
   );
   const { mode } = target;
   if (mode === "import") {
@@ -183,11 +185,14 @@ function CustomStandIn({ target, genre }: { target: PickTarget; genre: Genre }) 
   }
 
   return (
-    <div id="stand-in-view">
+    <div className="mb-3 flex flex-col gap-2" id="stand-in-view">
       <div className="row" id="stand-in-color-row">
-        <label htmlFor="stand-in-code">色</label>
+        <label className="w-14" htmlFor="stand-in-code">
+          色
+        </label>
         <input
           type="color"
+          className="h-9 w-12"
           id="stand-in-color"
           aria-label="色を選ぶ"
           value={color}
@@ -198,6 +203,7 @@ function CustomStandIn({ target, genre }: { target: PickTarget; genre: Genre }) 
         />
         <input
           id="stand-in-code"
+          className="w-32"
           maxLength={7}
           aria-label="カラーコード"
           value={code}
@@ -206,33 +212,30 @@ function CustomStandIn({ target, genre }: { target: PickTarget; genre: Genre }) 
             if (isColor(e.target.value)) setColor(e.target.value);
           }}
         />
-        <button
-          type="button"
-          className="primary"
-          id="stand-in-color-ok"
-          onClick={() => choose("color", code.trim())}
-        >
+        <Button look="primary" id="stand-in-color-ok" onClick={() => choose("color", code.trim())}>
           この色にする
-        </button>
+        </Button>
       </div>
       {genre === "icon" && (
         <div className="row" id="stand-in-emoji-row">
-          <label htmlFor="stand-in-emoji">絵文字</label>
+          <label className="w-14" htmlFor="stand-in-emoji">
+            絵文字
+          </label>
           <input
             id="stand-in-emoji"
+            className="w-32"
             maxLength={16}
             placeholder="例: ⭐"
             value={emoji}
             onChange={(e) => setEmoji(e.target.value)}
           />
-          <button
-            type="button"
-            className="primary"
+          <Button
+            look="primary"
             id="stand-in-emoji-ok"
             onClick={() => choose("emoji", emoji.trim())}
           >
             この絵文字にする
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -281,13 +284,14 @@ function LibraryList({ target, genre }: { target: PickTarget; genre: Genre }) {
         <input
           type="search"
           id="lib-search"
+          className="mb-2 w-full"
           placeholder="名前やタグでさがす"
           aria-label="素材をさがす"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       )}
-      <div className="lib-groups" id="lib-list">
+      <div className="flex flex-col gap-2" id="lib-list">
         {hits ? (
           hits.length > 0 && (
             <LibrarySection {...section} group="search" title="さがした結果" rows={hits} atFirst />
@@ -363,9 +367,8 @@ function LibrarySection(props: {
         (canPlay || group === "random") && (
           <div className="row">
             {canPlay && (
-              <button
-                type="button"
-                className="autoplay"
+              <Button
+                data-ui="autoplay"
                 onClick={() =>
                   playing
                     ? stopPlaying()
@@ -376,13 +379,9 @@ function LibrarySection(props: {
                 }
               >
                 {playing ? "■ 止める" : "▶ 順番に再生"}
-              </button>
+              </Button>
             )}
-            {group === "random" && (
-              <button type="button" onClick={() => repick(genre)}>
-                🎲 ピックしなおす
-              </button>
-            )}
+            {group === "random" && <Button onClick={() => repick(genre)}>🎲 ピックしなおす</Button>}
           </div>
         )
       }
@@ -407,7 +406,17 @@ function LibraryCard(props: { row: LibraryRow; playing: boolean; children: React
   const item = describeAsset(row.id);
   const meta = row.tags?.length ? [row.id, ...row.tags].join("・") : undefined;
   return (
-    <li ref={li} {...copyOnClick(item, playing ? "asset playing" : "asset")} data-id={row.id}>
+    <li
+      ref={li}
+      {...copyOnClick(
+        item,
+        cx(
+          "rounded-lg border px-2 py-1.5",
+          playing ? "border-accent bg-accent-soft" : "border-line bg-panel",
+        ),
+      )}
+      data-id={row.id}
+    >
       <AssetLine item={item} meta={meta}>
         {children}
       </AssetLine>

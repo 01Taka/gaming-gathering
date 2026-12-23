@@ -128,6 +128,8 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 - 作品を動かすのは `game.ts`。枠（iframe）は `GameView.tsx` が出し、`runGame` のたびに新しくする。枠の中（`play.html`）とのやり取りはすべて `game.ts` にある。
 - 「📋 貼り付けて実行」は `paste-run.ts`（何を貼ったかを見分ける）→ `place-code.ts`（作品に入れる）→ `game.ts`（動かす）の順。
 - 部員に選んでもらう確認は `await ask(…)`（`ask.ts`）。
+- **見た目は Tailwind** の名前で、部品のそばに書く。ボタン・タブ・見出し・囲みは `kit.tsx` の部品を使い、同じ形を2か所に書かない。`studio.css` には全体の決まり（色の名前・入力欄の形・書体）だけを置く。色の値は `apps/site/tokens.css` で、公開サイトと共通。
+- テストは id と `data-…` で場所を探す。見た目のクラスでは探さない（`data-ui` はテストのための名前）。
 - ブラウザへの保存は `db.ts`（IndexedDB）。保存する形の型もここにある。
 
 ### 6.1 画面

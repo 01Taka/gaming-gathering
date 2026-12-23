@@ -12,12 +12,12 @@ const metaOf = ({ id, meta }: AssetItem) => (meta === id ? "" : meta);
 function Card({ item, standIn }: { item: AssetItem; standIn?: AssetItem }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="asset" data-id={item.id}>
+    <li className="rounded-lg border border-line px-1.5 py-0.5" data-id={item.id}>
       <AssetLine item={item} meta={metaOf(item)}>
         {standIn && (
           <button
             type="button"
-            className="toggle"
+            className="flex-none cursor-pointer px-1.5 py-1 text-[13px] text-accent"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
@@ -46,20 +46,22 @@ export function ImportedAssets() {
   const { genres, standIns } = importedAssets();
   const count = genres.reduce((n, { items }) => n + items.length, 0);
   return (
-    <details className="imported" id="imported">
-      <summary id="imported-title">取り込んだ素材（{count} 個）</summary>
+    <details className="mt-2 rounded-lg border border-line [--pic:28px]" id="imported">
+      <summary className="px-2.5 py-2" id="imported-title">
+        取り込んだ素材（{count} 個）
+      </summary>
       {count === 0 && (
-        <p className="note" id="imported-empty">
+        <p className="note px-2.5 pb-2" id="imported-empty">
           取り込んだ素材は、まだありません。
         </p>
       )}
-      <div id="imported-list">
+      <div className="max-h-75 overflow-y-auto px-2.5 pb-2 empty:hidden" id="imported-list">
         {genres.map(({ genre, label, items }) => (
           <Fragment key={genre}>
-            <h3>
+            <h3 className="mt-2 mb-1 text-sm">
               {label}（{items.length}）
             </h3>
-            <ul className="asset-list">
+            <ul className="flex flex-col gap-1">
               {items.map((item) => (
                 <Card
                   key={item.id}

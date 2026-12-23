@@ -111,7 +111,7 @@ const cover = () =>
 /** 前のサムネイル（新しい順） */
 const past = () =>
   page.locator("#cover-past-list img").evaluateAll((all) => all.map((img) => img.src));
-const shooting = () => page.locator("iframe.cover-frame").count();
+const shooting = () => page.locator("iframe[name=cover]").count();
 /** 画像の中の色 [r, g, b]。x, y は 0〜1 */
 const colorAt = (url, x, y) =>
   page.evaluate(
@@ -241,7 +241,7 @@ try {
   await paste(4);
   await page.click('[data-view="thumb"]');
   await page.click("#cover-auto");
-  await page.locator(".toast", { hasText: "今のサムネイルはそのまま" }).waitFor();
+  await page.locator("[data-ui=toast]", { hasText: "今のサムネイルはそのまま" }).waitFor();
   await page.waitForTimeout(500);
   assert.equal(await shooting(), 0);
   assert.equal(await cover(), auto2);
@@ -260,7 +260,7 @@ try {
   assert.equal(await shooting(), 0);
   assert.equal(await cover(), auto2, "固定");
   await page.click("#cover-shot");
-  await page.locator(".toast", { hasText: "始まってから" }).waitFor();
+  await page.locator("[data-ui=toast]", { hasText: "始まってから" }).waitFor();
   await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
   await until(async () => {
     await page.keyboard.press("x");
@@ -325,7 +325,7 @@ try {
   oldRelay = true;
   await submitWork(2);
   assert.equal(sent[1].cover, fixed);
-  await page.locator(".toast", { hasText: "サムネイルは届きませんでした" }).waitFor();
+  await page.locator("[data-ui=toast-warn]", { hasText: "サムネイルは届きませんでした" }).waitFor();
 
   // オフのあいだに絵を替えていたら、オンに戻すと撮り直す。前の絵は列に残り、5枚を超えると古いものから消える
   await paste(6);

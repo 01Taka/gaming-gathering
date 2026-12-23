@@ -1,5 +1,6 @@
 import { formatSize } from "../../packages/shared/src/index.ts";
 import { backupAll, remindLater } from "./backup-all.ts";
+import { Box, Button, buttonClass } from "./kit.tsx";
 import { type BackupInfo, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 import { exportWork, importZip } from "./work-zip.ts";
@@ -11,7 +12,7 @@ export function BackupArea() {
   const hasCode = useStudio((s) => Boolean(s.draft.code.trim()));
   return (
     <>
-      <div className="head">
+      <div className="row">
         <h2>バックアップ</h2>
         <Tip>
           作品はこのPCのこのブラウザにだけ保存されています。別のPCで続けるときや、念のための保存に使います。
@@ -22,19 +23,18 @@ export function BackupArea() {
         </Tip>
       </div>
       <div className="row">
-        <button
-          type="button"
-          className="primary"
+        <Button
+          look="primary"
           id="backup-all"
           disabled={busy || !backup?.works}
           onClick={backupAll}
         >
           全作品をまとめて保存
-        </button>
-        <button type="button" id="export-work" disabled={!hasCode} onClick={exportWork}>
+        </Button>
+        <Button id="export-work" disabled={!hasCode} onClick={exportWork}>
           この作品だけ書き出す
-        </button>
-        <label className="button">
+        </Button>
+        <label className={buttonClass()}>
           ZIPから読み込む
           <input
             type="file"
@@ -49,7 +49,7 @@ export function BackupArea() {
           />
         </label>
       </div>
-      <p className="meta" id="backup-info">
+      <p className="note" id="backup-info">
         {backup && summary(backup)}
       </p>
     </>
@@ -70,17 +70,17 @@ export function BackupRemind() {
   const busy = useStudio((s) => s.backingUp);
   if (!due) return null;
   return (
-    <div className="backup-remind" id="backup-remind">
-      <span id="backup-remind-text">
+    <Box tone="warn" className="row text-[13px]" id="backup-remind">
+      <span className="flex-1" id="backup-remind-text">
         まだバックアップしていない更新が {due}{" "}
         回分あります。ブラウザのデータが消えると、作品も消えます。
       </span>
-      <button type="button" id="remind-backup" disabled={busy} onClick={backupAll}>
+      <Button id="remind-backup" disabled={busy} onClick={backupAll}>
         まとめて保存
-      </button>
-      <button type="button" className="quiet" id="remind-later" onClick={remindLater}>
+      </Button>
+      <Button look="link" id="remind-later" onClick={remindLater}>
         あとで
-      </button>
-    </div>
+      </Button>
+    </Box>
   );
 }

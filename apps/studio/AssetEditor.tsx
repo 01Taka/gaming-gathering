@@ -7,6 +7,7 @@ import { type AssetItem, describeAsset, standInOf } from "./asset-store.ts";
 import { importsOf } from "./asset-work.ts";
 import { AssetLine, copyOnClick, IconButton, type Pick, StandInLine } from "./AssetLine.tsx";
 import { AssetWarning } from "./AssetWarning.tsx";
+import { Button, cx } from "./kit.tsx";
 import { openPicker } from "./picker-state.ts";
 import { useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
@@ -29,7 +30,7 @@ export function AssetEditor() {
   const count = genres.reduce((n, { items }) => n + items.length, 0);
   return (
     <>
-      <div className="head">
+      <div className="row">
         <h2>
           この作品の素材
           <span id="work-assets-total">{count > 0 && `（${count} 個）`}</span>
@@ -52,15 +53,10 @@ export function AssetEditor() {
           を押すと、やめて今のコードに合わせます。変更をまとめてからコピーすると、AI
           とのやり取りが1回で済みます。
         </Tip>
-        <span className="spacer" />
-        <button
-          type="button"
-          className="primary"
-          id="open-picker"
-          onClick={() => openPicker("import")}
-        >
+        <span className="flex-1" />
+        <Button look="primary" id="open-picker" onClick={() => openPicker("import")}>
           ＋ 素材を取り込む
-        </button>
+        </Button>
       </div>
       {count === 0 && (
         <p className="note" id="work-assets-empty">
@@ -72,10 +68,10 @@ export function AssetEditor() {
       <div id="work-assets">
         {genres.map(({ genre, label, items }) => (
           <Fragment key={genre}>
-            <h3>
+            <h3 className="mt-3 mb-1.5">
               {label}（{items.length}）
             </h3>
-            <ul className="asset-list">
+            <ul className="flex flex-col gap-1">
               {items.map((item) => (
                 <WorkCard key={item.id} item={item} state={state} />
               ))}
@@ -98,10 +94,14 @@ function WorkCard({ item, state }: { item: AssetItem; state: AssetsNow }) {
   const staged = to || Object.hasOwn(wishes.imports, id);
   const undo = to ? "swaps" : removed ? "imports" : null;
   return (
-    <li className={staged ? "asset staged" : "asset"} data-id={id}>
+    <li
+      className={cx("overflow-hidden rounded-lg border", staged ? "border-accent" : "border-line")}
+      data-id={id}
+      data-staged={staged || undefined}
+    >
       <AssetPart
         item={item}
-        className={undo ? "asset-part off" : "asset-part"}
+        off={Boolean(undo)}
         pick={
           inUse && !undo
             ? { title: "入れ替える", onClick: () => openPicker("swap", { id }) }
@@ -128,7 +128,7 @@ function WorkCard({ item, state }: { item: AssetItem; state: AssetsNow }) {
       {to && (
         <AssetPart
           item={describeAsset(to)}
-          className="asset-part swapped"
+          swapped
           note="↓ 入れ替え"
           pick={{ title: "選び直す", onClick: () => openPicker("swap", { id, value: to }) }}
         >
@@ -142,17 +142,23 @@ function WorkCard({ item, state }: { item: AssetItem; state: AssetsNow }) {
 /** カードの中の、素材1つ分。ここを押すと、その素材の名前をコピーする */
 function AssetPart(props: {
   item: AssetItem;
-  className: string;
+  /** 入れ替える前の素材・取り込みをやめる素材（薄くする） */
+  off?: boolean;
+  /** 入れ替えたあとの素材 */
+  swapped?: boolean;
   note?: string;
   pick?: Pick;
   button?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const { item, className, note, pick, button, children } = props;
+  const { item, off, swapped, note, pick, button, children } = props;
   return (
-    <div {...copyOnClick(item, className)} data-part={item.id}>
-      {note && <div className="swap-note">{note}</div>}
-      <AssetLine item={item} pick={pick}>
+    <div
+      {...copyOnClick(item, cx("px-2 py-1.5", swapped && "border-t border-dashed border-quiet"))}
+      data-part={item.id}
+    >
+      {note && <div className="mb-1.5 text-[13px] text-accent">{note}</div>}
+      <AssetLine item={item} pick={pick} off={off}>
         {button}
       </AssetLine>
       {children}

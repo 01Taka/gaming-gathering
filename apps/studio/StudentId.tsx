@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { type MemberIdResult, toMemberId } from "../../packages/shared/src/index.ts";
 import { hasMemberId, identityLabel, setIdentity } from "./identity.ts";
+import { Box, Button, cx } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { getStudio, setStudio, useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
@@ -15,7 +16,10 @@ export function StudentBadge() {
     <button
       type="button"
       id="student-badge"
-      className={ok ? "student-badge" : "student-badge missing"}
+      className={cx(
+        "cursor-pointer rounded-lg border px-2.5 py-1 text-[13px] text-white",
+        ok ? "border-white/35 hover:border-white" : "border-warn bg-warn font-bold",
+      )}
       onClick={() => setStudio({ askingId: true })}
     >
       {ok ? `メンバーID: ${identityLabel(draft)}` : "⚠ 学籍番号が未入力"}
@@ -92,29 +96,29 @@ function StudentForm({ close }: { close: () => void }) {
   );
   return (
     <form id="student-form" onSubmit={submit}>
-      <h2>学籍番号を入れてください</h2>
-      <p>
+      <h2 className="mb-2">学籍番号を入れてください</h2>
+      <p className="mb-3">
         学籍番号から、作者として公開される「メンバーID」（例:
         2026-maple-otter）が自動で決まります。学籍番号そのものは公開されません。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
       </p>
-      <input id="student-dialog-input" {...inputProps} />
-      <p className="member-preview" id="student-dialog-preview" aria-live="polite">
+      <input className="w-full text-lg" id="student-dialog-input" {...inputProps} />
+      <p className="my-1.5 min-h-[1.5em] font-bold" id="student-dialog-preview" aria-live="polite">
         {preview}
       </p>
       {error && (
-        <p className="error" id="student-dialog-error">
+        <p className="text-sm text-danger" id="student-dialog-error">
           {error}
         </p>
       )}
       <div className="row">
-        <button type="submit" className="primary" id="student-dialog-ok">
+        <Button type="submit" look="primary" id="student-dialog-ok">
           はじめる
-        </button>
-        <button type="button" id="student-dialog-later" onClick={close}>
+        </Button>
+        <Button id="student-dialog-later" onClick={close}>
           あとで入力する
-        </button>
+        </Button>
       </div>
-      <small>
+      <small className="note mt-2 block">
         右上の表示からいつでも変えられます。部員からメンバーIDを受け取った人は、学籍番号の代わりにそのメンバーIDを入れてください。
       </small>
     </form>
@@ -133,24 +137,26 @@ function NeedStudentIdForm() {
     "学籍番号を入れてください。",
   );
   return (
-    <form className="need-id" id="submit-need-id" onSubmit={submit}>
-      <p>
-        提出するには学籍番号が必要です。学籍番号から、作者として公開される「メンバーID」が自動で決まります（学籍番号そのものは公開されません）。
-      </p>
-      <div className="row">
-        <input id="submit-id-input" {...inputProps} />
-        <button type="submit" className="primary">
-          決定
-        </button>
-      </div>
-      <p className="member-preview" id="submit-id-preview" aria-live="polite">
-        {preview}
-      </p>
-      {error && (
-        <p className="error" id="submit-id-error">
-          {error}
+    <form id="submit-need-id" onSubmit={submit}>
+      <Box tone="danger">
+        <p className="mb-2">
+          提出するには学籍番号が必要です。学籍番号から、作者として公開される「メンバーID」が自動で決まります（学籍番号そのものは公開されません）。
         </p>
-      )}
+        <div className="row">
+          <input id="submit-id-input" {...inputProps} />
+          <Button type="submit" look="primary">
+            決定
+          </Button>
+        </div>
+        <p className="my-1.5 min-h-[1.5em] font-bold" id="submit-id-preview" aria-live="polite">
+          {preview}
+        </p>
+        {error && (
+          <p className="text-sm text-danger" id="submit-id-error">
+            {error}
+          </p>
+        )}
+      </Box>
     </form>
   );
 }

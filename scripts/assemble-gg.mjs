@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import tailwindcss from "@tailwindcss/vite";
 import { build } from "vite";
 
 import {
@@ -204,13 +205,14 @@ const bust = (html) =>
   html.replace(/((?:src|href)=")([^":?]+\.(?:js|css))"/g, `$1$2?v=${buildId}"`);
 
 /** ページ1つ分の HTML・JavaScript・CSS を、<名前>.js と <名前>.css にまとめる */
-async function bundlePage(dir, html, name, outDir) {
+async function bundlePage(dir, html, name, outDir, plugins = []) {
   await build({
     root: join(root, "apps", dir),
     base: "./",
     configFile: false,
     publicDir: false,
     logLevel: "warn",
+    plugins,
     build: {
       outDir,
       emptyOutDir: false,
@@ -227,7 +229,7 @@ async function bundlePage(dir, html, name, outDir) {
 await bundlePage("site", "index.html", "top", site);
 await bundlePage("site", "gallery.html", "gallery", site);
 await bundlePage("site", "playtest.html", "playtest", site);
-await bundlePage("studio", "index.html", "studio", studio);
+await bundlePage("studio", "index.html", "studio", studio, [tailwindcss()]);
 // 作品を動かす枠は、部員のコードを閉じ込める場所なので、まとめずにそのまま置く
 writeFileSync(
   join(studio, "play.html"),

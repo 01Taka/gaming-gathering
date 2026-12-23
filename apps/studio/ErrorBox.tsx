@@ -1,4 +1,5 @@
 import { currentErrorText } from "./game.ts";
+import { Box, Button } from "./kit.tsx";
 import { type GameError, setStudio } from "./state.ts";
 import { copyText } from "./ui.ts";
 
@@ -13,39 +14,36 @@ export function ErrorBox({ error }: { error: GameError }) {
   const { line } = error;
   const code = error.code === 400 ? 400 : 500;
   return (
-    <div id="error-box" className="error-box">
-      <p className="error-code" id="error-code">
+    <Box tone="danger" id="error-box" className="border-2 text-center">
+      <p className="text-6xl/none font-extrabold text-danger" id="error-code">
         {code}
       </p>
-      <p className="error-lead" id="error-lead">
+      <p className="my-2.5" id="error-lead">
         {error.lead ?? LEADS[code]}
       </p>
-      <div className="row">
-        <button
-          type="button"
-          className="error-copy"
+      <div className="row justify-center">
+        <Button
+          look="primary"
           id="copy-error"
           onClick={() => copyText(currentErrorText(), "error")}
         >
           修正依頼をコピー
-        </button>
+        </Button>
       </div>
-      <details>
+      <details className="mt-2 text-left">
         <summary>くわしく</summary>
-        <p className="error-title" id="error-title">
+        <p className="my-1.5 font-bold text-danger" id="error-title">
           {error.title}
         </p>
-        <pre id="error-message">{error.message}</pre>
+        <pre className="mb-2.5 font-mono text-[13px] whitespace-pre-wrap" id="error-message">
+          {error.message}
+        </pre>
         {line && (
-          <button
-            type="button"
-            id="goto-line"
-            onClick={() => setStudio({ view: "code", codeLine: line })}
-          >
+          <Button id="goto-line" onClick={() => setStudio({ view: "code", codeLine: line })}>
             その行を見る
-          </button>
+          </Button>
         )}
       </details>
-    </div>
+    </Box>
   );
 }

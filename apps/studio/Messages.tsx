@@ -1,3 +1,4 @@
+import { Box, Button, cx } from "./kit.tsx";
 import { copyRequest, openRequestForm } from "./requests.ts";
 import { type AiRequest, setStudio, type StudioState, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
@@ -13,14 +14,20 @@ export function Messages() {
     <>
       {request && <RequestBox request={request} />}
       {log.length > 0 && (
-        <ol id="message-log" className="message-log">
+        <ol id="message-log" className="flex flex-col gap-2.5">
           {log.map((m, i) => (
-            <li key={i} className={m.kind}>
-              <p className="meta">{m.heading}</p>
+            <li
+              key={i}
+              className={cx(
+                "rounded-lg border border-line px-3 py-2.5",
+                m.kind === "request" && "bg-accent-soft",
+              )}
+            >
+              <p className="mb-1 text-xs text-quiet">{m.heading}</p>
               {m.kind === "request" ? (
-                <pre>{m.text}</pre>
+                <pre className="font-sans text-sm/relaxed whitespace-pre-wrap">{m.text}</pre>
               ) : (
-                <ul>
+                <ul className="list-disc pl-5">
                   {m.items.map((text, n) => (
                     <li key={n}>{text}</li>
                   ))}
@@ -72,34 +79,34 @@ function messageLog({ draft, versions }: Pick<StudioState, "draft" | "versions">
 
 function RequestBox({ request }: { request: AiRequest }) {
   return (
-    <div id="request-box" className="request-box">
-      <p className="request-title">AIの答え: 今のエンジンではできないことがあります</p>
-      <pre id="request-student">{request.student || request.raw}</pre>
+    <Box tone="info" id="request-box" className="flex flex-col gap-2">
+      <p className="font-bold text-accent">AIの答え: 今のエンジンではできないことがあります</p>
+      <pre
+        className="rounded-lg bg-panel p-2.5 font-sans text-sm/relaxed whitespace-pre-wrap"
+        id="request-student"
+      >
+        {request.student || request.raw}
+      </pre>
       <p className="note">
         「かわりにできること」の番号を ChatGPT
         に伝えると、そのまま作り続けられます。どうしても今の形で作りたいときは、部員に相談してください（エンジンに機能を足すか、別のやり方を一緒に考えます）。
       </p>
       <div className="row">
-        <button
-          type="button"
-          className="primary"
-          id="request-open"
-          onClick={() => openRequestForm(request)}
-        >
+        <Button look="primary" id="request-open" onClick={() => openRequestForm(request)}>
           部員に修正を依頼する
-        </button>
-        <button type="button" id="request-copy" onClick={() => copyRequest(request)}>
+        </Button>
+        <Button id="request-copy" onClick={() => copyRequest(request)}>
           相談の文章をコピー
-        </button>
+        </Button>
         <Tip>
           この内容は部員に自動で届きます（自動で送る設定のとき）。急ぎのときや詳しく相談したいときは「部員に修正を依頼する」から。GitHub
           アカウントがない人は「相談の文章をコピー」して部員に送ってください。
         </Tip>
-        <span className="spacer" />
-        <button type="button" id="request-close" onClick={() => setStudio({ request: null })}>
+        <span className="flex-1" />
+        <Button id="request-close" onClick={() => setStudio({ request: null })}>
           閉じる
-        </button>
+        </Button>
       </div>
-    </div>
+    </Box>
   );
 }

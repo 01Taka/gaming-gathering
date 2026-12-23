@@ -9,6 +9,7 @@ import {
   type Grid,
   gridSize,
 } from "../../packages/shared/src/index.ts";
+import { Button, InlineLabel } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { addOwnFiles, type Cell, guessGrid, useOwnAdd } from "./own-add.ts";
 import { LABEL_MAX } from "./own-assets.ts";
@@ -25,7 +26,7 @@ export function OwnAdd() {
       >
         {adding && <AddForm genre={adding} />}
       </Modal>
-      <Modal id="sheet-dialog" open={Boolean(sheet)} onClose={() => sheet?.answer("none")}>
+      <Modal wide id="sheet-dialog" open={Boolean(sheet)} onClose={() => sheet?.answer("none")}>
         {sheet && <SheetForm {...sheet} />}
       </Modal>
     </>
@@ -53,7 +54,7 @@ function AddForm({ genre }: { genre: Genre }) {
   return (
     <form id="own-form" onSubmit={submit}>
       <h2 id="own-dialog-title">{label}を追加する</h2>
-      <label className="field">
+      <label className="my-3 flex flex-col gap-1 text-sm">
         ファイル（まとめて選べます）
         <input
           type="file"
@@ -63,7 +64,7 @@ function AddForm({ genre }: { genre: Genre }) {
           onChange={(e) => setFiles([...(e.target.files ?? [])])}
         />
       </label>
-      <label className="field">
+      <label className="my-3 flex flex-col gap-1 text-sm">
         フォルダ（なくてもかまいません。新しい名前を書くとフォルダができます）
         <input
           id="own-folder"
@@ -75,7 +76,7 @@ function AddForm({ genre }: { genre: Genre }) {
         />
       </label>
       {kind === "image" && (
-        <label className="inline" id="own-sheet-row">
+        <InlineLabel id="own-sheet-row">
           <input
             type="checkbox"
             id="own-sheet"
@@ -83,15 +84,15 @@ function AddForm({ genre }: { genre: Genre }) {
             onChange={(e) => setPickCell(e.target.checked)}
           />{" "}
           スプライトシートから1コマだけ使う
-        </label>
+        </InlineLabel>
       )}
-      <div className="row">
-        <button type="submit" className="primary" id="own-dialog-ok" disabled={!files.length}>
+      <div className="row mt-3">
+        <Button type="submit" look="primary" id="own-dialog-ok" disabled={!files.length}>
           追加する
-        </button>
-        <button type="button" id="own-dialog-cancel" onClick={close}>
+        </Button>
+        <Button id="own-dialog-cancel" onClick={close}>
           やめる
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -165,20 +166,21 @@ function SheetForm(props: NonNullable<ReturnType<typeof useOwnAdd.getState>["she
 
   return (
     <>
-      <div className="head">
+      <div className="row">
         <h2>スプライトシートを分ける</h2>
         <Tip>
           1コマの大きさと、すき間を合わせてください。使いたいコマを押して「このコマを使う」を押します。
         </Tip>
       </div>
-      <p className="meta" id="sheet-name">
+      <p className="note" id="sheet-name">
         {name}
       </p>
-      <div className="sheet-fields">
+      <div className="row my-2">
         {SHEET_FIELDS.map(({ key, label, min }) => (
-          <label key={key}>
+          <label key={key} className="text-[13px]">
             {label}{" "}
             <input
+              className="w-18"
               type="number"
               id={`sheet-${key}`}
               min={min}
@@ -187,34 +189,38 @@ function SheetForm(props: NonNullable<ReturnType<typeof useOwnAdd.getState>["she
             />
           </label>
         ))}
-        <button type="button" id="sheet-auto" onClick={() => setFields(fieldsOf(guessGrid(img)))}>
+        <Button id="sheet-auto" onClick={() => setFields(fieldsOf(guessGrid(img)))}>
           自動で合わせる
-        </button>
+        </Button>
       </div>
-      <div className="sheet-canvas-wrap">
-        <canvas id="sheet-canvas" ref={canvas} onClick={pick} />
+      <div className="max-h-[60vh] overflow-auto rounded-lg border border-line bg-[repeating-conic-gradient(#e5e7eb_0_25%,#fff_0_50%)] bg-size-[16px_16px]">
+        <canvas
+          className="max-w-full cursor-pointer [image-rendering:pixelated]"
+          id="sheet-canvas"
+          ref={canvas}
+          onClick={pick}
+        />
       </div>
-      <p className="meta" id="sheet-info">
+      <p className="note my-2" id="sheet-info">
         {count
           ? `${cols} × ${rows} コマ。選んでいるのは ${index + 1} 番目（左上から右へ数えて）`
           : "コマが1つもありません。幅と高さを見直してください。"}
       </p>
       <div className="row">
-        <button
-          type="button"
-          className="primary"
+        <Button
+          look="primary"
           id="sheet-ok"
           disabled={!count}
           onClick={() => answer({ grid, index })}
         >
           このコマを使う
-        </button>
-        <button type="button" id="sheet-whole" onClick={() => answer("whole")}>
+        </Button>
+        <Button id="sheet-whole" onClick={() => answer("whole")}>
           分けずに、画像全体を使う
-        </button>
-        <button type="button" id="sheet-cancel" onClick={() => answer("none")}>
+        </Button>
+        <Button id="sheet-cancel" onClick={() => answer("none")}>
           追加しない
-        </button>
+        </Button>
       </div>
     </>
   );

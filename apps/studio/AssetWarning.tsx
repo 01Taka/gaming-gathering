@@ -1,4 +1,5 @@
 import { changeLines, hasCode } from "./asset-state.ts";
+import { Box, Button } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import { showTab } from "./views.ts";
 import { copyWishes, discardWishes, extraWish, setExtraWish } from "./wishes.ts";
@@ -18,22 +19,26 @@ export function AssetWarning({ canOpen = false }) {
   // 閉じていても、書いたお願いが文章に入ることが分かるようにする
   const more = extra.trim() ? "くわしく（お願いあり） ▾" : "くわしく ▾";
   return (
-    <div className="asset-pending" id="asset-pending">
+    <Box
+      tone="warn"
+      id="asset-pending"
+      className="sticky bottom-0 z-2 flex flex-col gap-2 text-[13px] shadow-lg"
+    >
       <details
         id="asset-pending-more"
         open={open}
         onToggle={(e) => useStudio.setState({ warningOpen: e.currentTarget.open })}
       >
-        <summary>
+        <summary className="flex items-baseline justify-between gap-2">
           <b>⚠ 素材の変更が、まだゲームに入っていません</b>
-          <span className="toggle" id="asset-pending-toggle">
+          <span className="flex-none text-accent" id="asset-pending-toggle">
             {open ? "とじる ▴" : more}
           </span>
         </summary>
-        <div className="more">
+        <div className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto pt-2">
           <div>
             <span id="asset-pending-count">まだ入っていない変更（{lines.length} 件）</span>
-            <ul id="asset-pending-list">
+            <ul className="mt-1 list-disc pl-5" id="asset-pending-list">
               {lines.map((text) => (
                 <li key={text}>{text}</li>
               ))}
@@ -43,7 +48,7 @@ export function AssetWarning({ canOpen = false }) {
             下のボタンで文章をコピーして AI
             に送り、返ってきたコードを「貼り付けて実行」してください。全部入ると、この警告は消えます。
           </p>
-          <label className="field">
+          <label className="flex flex-col gap-1">
             ついでに頼みたいこと（なくてもよい）
             <textarea
               id="asset-extra"
@@ -56,20 +61,20 @@ export function AssetWarning({ canOpen = false }) {
         </div>
       </details>
       <div className="row">
-        <button type="button" className="primary" id="asset-copy" onClick={copyWishes}>
+        <Button look="primary" id="asset-copy" onClick={copyWishes}>
           📋 素材の変更をAIに頼む文章をコピー
-        </button>
+        </Button>
         {/* 全部やめるのは、変更を目で見られる素材エディタだけにする */}
         {canOpen ? (
-          <button type="button" id="asset-open" onClick={() => showTab("library")}>
+          <Button id="asset-open" onClick={() => showTab("library")}>
             素材エディタを開く
-          </button>
+          </Button>
         ) : (
-          <button type="button" id="asset-discard" onClick={discardWishes}>
+          <Button id="asset-discard" onClick={discardWishes}>
             変更をすべてやめる
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Box>
   );
 }

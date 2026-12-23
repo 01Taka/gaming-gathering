@@ -1,6 +1,7 @@
 import { parseNotes, readMeta } from "../../packages/shared/src/index.ts";
 import { setSetting } from "./db.ts";
 import { feedbackEnabledBySite, flush, sameText } from "./feedback.ts";
+import { InlineLabel } from "./kit.tsx";
 import { setStudio, type StudioState, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 
@@ -20,7 +21,7 @@ export function DevArea() {
   if (!ideas.length && !canSend) return null;
   return (
     <div id="dev-section">
-      <div className="head">
+      <div className="row">
         <h2>開発者向け</h2>
         <Tip>
           AIが今のAPIだけで作るために妥協したところ・作れなかったことと、あれば楽になる機能の案です（エンジンを作っている部員向け）。
@@ -30,7 +31,7 @@ export function DevArea() {
       </div>
       {canSend && (
         <p id="send-feedback-row">
-          <label className="inline">
+          <InlineLabel>
             <input
               type="checkbox"
               id="send-feedback"
@@ -38,16 +39,18 @@ export function DevArea() {
               onChange={(e) => setSendFeedback(e.target.checked)}
             />{" "}
             AIの改善案と「できない」答えを、エンジンを作っている部員に自動で送る
-          </label>
+          </InlineLabel>
         </p>
       )}
       {ideas.length > 0 && (
-        <details className="ideas" id="ideas-box">
-          <summary id="ideas-summary">AIからの改善案・相談（開発者向け）{ideas.length} 件</summary>
-          <ul id="ideas-list">
+        <details className="mt-2 text-sm" id="ideas-box">
+          <summary className="text-quiet" id="ideas-summary">
+            AIからの改善案・相談（開発者向け）{ideas.length} 件
+          </summary>
+          <ul className="mt-1 list-disc pl-5" id="ideas-list">
             {ideas.map((idea) => (
               <li key={`${idea.request}:${idea.text}`}>
-                <span className="meta">
+                <span className="note">
                   {[
                     idea.request && "できなかったこと（#GG-REQUEST）",
                     idea.vers.length > 0 && `ver ${idea.vers.join(", ")}`,
@@ -55,7 +58,7 @@ export function DevArea() {
                     .filter(Boolean)
                     .join("・")}
                 </span>
-                <pre>{idea.text}</pre>
+                <pre className="mb-1.5 font-sans whitespace-pre-wrap">{idea.text}</pre>
               </li>
             ))}
           </ul>

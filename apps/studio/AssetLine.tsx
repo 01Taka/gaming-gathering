@@ -2,6 +2,7 @@
 import type { MouseEvent, ReactNode } from "react";
 
 import type { AssetItem } from "./asset-store.ts";
+import { Button, cx } from "./kit.tsx";
 import { playItem } from "./play-item.ts";
 import { copyText } from "./ui.ts";
 
@@ -21,8 +22,9 @@ const ICONS = {
 
 function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <span className="line-icon" aria-hidden="true">
+    <span className="flex" aria-hidden="true">
       <svg
+        className="size-4.5"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -45,16 +47,16 @@ export function IconButton(props: {
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className="icon"
+    <Button
+      className="inline-flex size-9 flex-none items-center justify-center p-0!"
+      data-ui="icon"
       title={props.title}
       aria-label={props.label}
       disabled={props.disabled}
       onClick={props.onClick}
     >
       <Icon name={props.name} />
-    </button>
+    </Button>
   );
 }
 
@@ -73,7 +75,7 @@ export function CopyName({ item }: { item: AssetItem }) {
 /** 箱のうち、ボタンや入力欄のほかの場所を押すと、素材の名前をコピーする（箱に渡す属性） */
 export function copyOnClick(item: AssetItem, className: string) {
   return {
-    className: `${className} copyable`,
+    className: cx("cursor-copy hover:not-has-[button:hover]:bg-accent-soft", className),
     title: "クリックで名前をコピー",
     onClick: (e: MouseEvent) => {
       if ((e.target as Element).closest("button, input, label")) return;
@@ -86,32 +88,42 @@ export function copyOnClick(item: AssetItem, className: string) {
 /** 絵を押して、別の素材を選ぶ */
 export type Pick = { title: string; onClick: () => void };
 
+/** 絵の大きさは、置く場所が --pic で決める */
+const PICTURE =
+  "relative flex size-(--pic,40px) flex-none items-center justify-center overflow-hidden rounded-md border border-transparent bg-bg text-xl";
+
 /** 素材の絵（音なら🔊、画像ならその画像、色なら四角、絵文字ならその絵文字）。pick があれば押せる */
 function Picture({ item, pick }: { item: AssetItem; pick?: Pick }) {
   let look: ReactNode;
-  if (item.source === "emoji") look = <span className="pic-emoji">{item.id}</span>;
+  if (item.source === "emoji") look = <span className="text-[1.25em] leading-none">{item.id}</span>;
   else if (item.source === "color") look = null;
   else if (item.kind === "sound") look = "🔊";
-  else if (item.src) look = <img src={item.src} alt="" loading="lazy" />;
+  else if (item.src)
+    look = (
+      <img className="max-h-full max-w-full object-contain" src={item.src} alt="" loading="lazy" />
+    );
   else look = "?";
   const style = item.source === "color" ? { background: item.name } : undefined;
   if (!pick)
     return (
-      <span className="pic" style={style}>
+      <span className={PICTURE} data-ui="pic" style={style}>
         {look}
       </span>
     );
   return (
     <button
       type="button"
-      className="pic"
+      className={cx(PICTURE, "group cursor-pointer border-accent/50 shadow-sm")}
+      data-ui="pic"
       style={style}
       title={pick.title}
       aria-label={`${item.name}: ${pick.title}`}
       onClick={pick.onClick}
     >
       {look}
-      <Icon name="swap" />
+      <span className="absolute inset-0 flex items-center justify-center bg-accent text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+        <Icon name="swap" />
+      </span>
     </button>
   );
 }
@@ -122,28 +134,42 @@ export function AssetLine(props: {
   meta?: string;
   pick?: Pick;
   lead?: ReactNode;
-  className?: string;
+  /** 絵と名前を薄くする */
+  off?: boolean;
+  /** 提出した作品での代わり */
+  standIn?: boolean;
+  changed?: boolean;
   children?: ReactNode;
 }) {
-  const { item, meta = item.meta, pick, lead, className = "", children } = props;
+  const { item, meta = item.meta, pick, lead, off, standIn, changed, children } = props;
   const missing = item.source === "missing";
   return (
-    <div className={`asset-line ${className}`.trim()}>
+    <div
+      className={cx("flex items-center gap-2", standIn && "mt-1.5 pl-5 [--pic:32px]")}
+      data-ui={standIn ? "stand-in" : "asset-line"}
+      data-changed={changed || undefined}
+    >
       {lead}
-      <Picture item={item} pick={pick} />
-      {item.kind === "sound" && !missing && (
-        <IconButton
-          name="play"
-          title="聞いてみる"
-          label={`${item.name} を聞いてみる`}
-          onClick={() => playItem(item)}
-        />
-      )}
-      <div className="asset-info">
-        <span className="asset-name">
-          {missing ? `${item.id}（ファイルがありません）` : item.name}
-        </span>
-        {meta && <span className="meta">{meta}</span>}
+      <div className={cx("flex min-w-0 flex-1 items-center gap-2", off && "opacity-40 grayscale")}>
+        <Picture item={item} pick={pick} />
+        {item.kind === "sound" && !missing && (
+          <IconButton
+            name="play"
+            title="聞いてみる"
+            label={`${item.name} を聞いてみる`}
+            onClick={() => playItem(item)}
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="wrap-anywhere" data-ui="asset-name">
+            {missing ? `${item.id}（ファイルがありません）` : item.name}
+          </span>
+          {meta && (
+            <span className="text-xs text-quiet" data-ui="asset-meta">
+              {meta}
+            </span>
+          )}
+        </div>
       </div>
       {children}
     </div>
@@ -158,12 +184,18 @@ export function StandInLine(props: {
   changed?: boolean;
   children?: ReactNode;
 }) {
-  const { changed, ...line } = props;
+  const { changed } = props;
   return (
     <AssetLine
-      {...line}
-      className={changed ? "stand-in changed" : "stand-in"}
-      lead={<span className="stand-in-label">代わり:</span>}
+      {...props}
+      standIn
+      lead={
+        <span
+          className={cx("flex-none text-[13px]", changed ? "font-bold text-accent" : "text-quiet")}
+        >
+          代わり:
+        </span>
+      }
     />
   );
 }

@@ -97,7 +97,8 @@ async function shoot(base: string) {
   if (shooting !== job) return done;
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
-  frame.className = "cover-frame";
+  // 画面の外に置く（display: none だと描かれない）
+  frame.className = "pointer-events-none fixed top-0 -left-500 h-90 w-160";
   frame.name = "cover";
   frame.tabIndex = -1;
   frame.setAttribute("aria-hidden", "true");
