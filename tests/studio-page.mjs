@@ -1,0 +1,151 @@
+// 制作ページを本物のブラウザで開く、テスト共通の準備（studio-*.browser.mjs が使う）
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+
+import { chromium } from "playwright-core";
+
+import { findChrome } from "../scripts/find-chrome.mjs";
+
+const dist = resolve(import.meta.dirname, "..", "dist", "site");
+export const RELAY = "https://script.google.com/macros/s/test/exec";
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+
+export async function until(check, what, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail(`時間切れ: ${what}`);
+}
+
+/** 開いてある制作ページの保存場所（IndexedDB）に、1つ書き込む */
+export const putStored = (page, store, value, key) =>
+  page.evaluate(
+    async ({ store, value, key }) => {
+      const db = await new Promise((ok) => {
+        const r = indexedDB.open("gg-studio");
+        r.onsuccess = () => ok(r.result);
+      });
+      const tx = db.transaction(store, "readwrite");
+      tx.objectStore(store).put(value, key);
+      await new Promise((ok) => (tx.oncomplete = ok));
+      db.close();
+    },
+    { store, value, key },
+  );
+
+/** dist/site を配るサーバーとブラウザを用意する。ワンクリック提出は、にせの中継（onRelay）につなぐ */
+export async function openBrowser({ onRelay } = {}) {
+  const executablePath = findChrome();
+  if (!existsSync(join(dist, "studio", "index.html")) || !executablePath) {
+    console.error("先に npm run build を実行してください（Chrome もいります）。");
+    process.exit(1);
+  }
+  const server = createServer((req, res) => {
+    const path = join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    const file = path.endsWith("/") ? join(path, "index.html") : path;
+    if (!file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+    if (onRelay && path.endsWith("config.js"))
+      return res.end(readFileSync(file) + `;GG_SITE.submitUrl = "${RELAY}";`);
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
+
+  /** 作品と設定を入れてから、制作ページを開く。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
+  async function openStudio({ projects = [], settings = {} } = {}) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    if (onRelay)
+      await context.route(`${RELAY}**`, (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify(onRelay(JSON.parse(route.request().postData()))),
+        }),
+      );
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    const dialogs = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      d.accept();
+    });
+    await page.goto(`${base}/config.js`);
+    await page.evaluate(
+      async ({ projects, settings }) => {
+        const db = await new Promise((ok, ng) => {
+          const r = indexedDB.open("gg-studio", 5);
+          r.onupgradeneeded = () => {
+            r.result.createObjectStore("drafts");
+            r.result.createObjectStore("history", { keyPath: "seq", autoIncrement: true });
+            r.result.createObjectStore("projects", { keyPath: "key" });
+            r.result.createObjectStore("outbox", { keyPath: "fp" });
+            r.result.createObjectStore("ownAssets", { keyPath: "id" });
+          };
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => ng(r.error);
+        });
+        const tx = db.transaction(["projects", "drafts"], "readwrite");
+        for (const p of projects) tx.objectStore("projects").put(p);
+        for (const [k, v] of Object.entries(settings))
+          tx.objectStore("drafts").put(v, `setting:${k}`);
+        await new Promise((ok) => (tx.oncomplete = ok));
+        db.close();
+      },
+      { projects, settings },
+    );
+    await page.goto(`${base}/studio/`);
+
+    return {
+      page,
+      errors,
+      dialogs,
+      /** ブラウザに保存されている作品 */
+      saved: () =>
+        page.evaluate(async () => {
+          const db = await new Promise((ok) => {
+            const r = indexedDB.open("gg-studio");
+            r.onsuccess = () => ok(r.result);
+          });
+          const all = await new Promise((ok) => {
+            const r = db.transaction("projects").objectStore("projects").getAll();
+            r.onsuccess = () => ok(r.result);
+          });
+          db.close();
+          return all;
+        }),
+      code: () => page.inputValue("#code"),
+      playing: () => page.locator("#play-status").getByText("を実行中").waitFor(),
+      /** 「貼り付けて実行」で貼る */
+      async paste(text) {
+        await page.click("#paste-run");
+        await page.locator("#paste-box").waitFor();
+        await page.evaluate((text) => {
+          const data = new DataTransfer();
+          data.setData("text", text);
+          document
+            .getElementById("paste-box")
+            .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+        }, text);
+      },
+      close: () => context.close(),
+      fail: () => page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {}),
+    };
+  }
+
+  return {
+    openStudio,
+    async close() {
+      await browser.close();
+      server.close();
+    },
+  };
+}

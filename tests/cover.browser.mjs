@@ -17,6 +17,7 @@ import { chromium } from "playwright-core";
 import { coverBytes } from "../apps/studio/rules.js";
 import { readZip } from "../apps/studio/zip.js";
 import { findChrome } from "../scripts/find-chrome.mjs";
+import { putStored } from "./studio-page.mjs";
 
 const dist = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "dist", "site");
 const executablePath = findChrome();
@@ -177,30 +178,27 @@ try {
   if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
   await page.goto(`${base}/studio/`);
   await page.locator("#student-dialog input").first().waitFor();
-  await page.evaluate(async () => {
-    const { setSetting } = await import("./store.js" + "");
-    await setSetting("memberId", "2026-maple-otter");
-    await setSetting("studentId", "A26123");
-  });
+  await putStored(page, "drafts", "2026-maple-otter", "setting:memberId");
+  await putStored(page, "drafts", "A26123", "setting:studentId");
   // 赤い画像を、オリジナル素材として入れておく
-  await page.evaluate(async (id) => {
+  const red = await page.evaluate(() => {
     const c = document.createElement("canvas");
     c.width = c.height = 32;
     const g = c.getContext("2d");
     g.fillStyle = "#ff0000";
     g.fillRect(0, 0, 32, 32);
-    const { saveOwnAsset } = await import("./store.js" + "");
-    await saveOwnAsset({
-      id,
-      label: "赤",
-      ext: "png",
-      size: 100,
-      dataUrl: c.toDataURL("image/png"),
-      genre: "icon",
-      folder: "",
-      addedAt: 1,
-    });
-  }, OWN);
+    return c.toDataURL("image/png");
+  });
+  await putStored(page, "ownAssets", {
+    id: OWN,
+    label: "赤",
+    ext: "png",
+    size: 100,
+    dataUrl: red,
+    genre: "icon",
+    folder: "",
+    addedAt: 1,
+  });
   await page.reload();
   assert.ok(await page.isHidden("#covers"));
 

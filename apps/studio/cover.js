@@ -7,12 +7,12 @@
 //   coverInput               裏で撮るときの動き。"random"（適当に押す）か "none"（何も押さない）
 //   coverKept                自動更新をオフにしてから、絵が一度も変わっていないか。そのままオンに戻したら、撮り直さない
 //   coverPast = [image, …]   前の絵。新しい順に PAST_MAX 枚まで
-import { parse } from "./acorn.js";
+import { parse } from "acorn";
 import { playAssets } from "./asset-state.js";
 import { guardLoops } from "./loop-guard.js";
 import { coverBytes, hideMeta, setMetaFields } from "./rules.js";
 import { codeHash } from "./submit.js";
-import { $, toast } from "./ui.js";
+import { $, fresh, toast } from "./ui.js";
 
 /** 撮り終わらないときに、あきらめるまでの時間 */
 const GIVE_UP_MS = 60 * 1000;
@@ -72,7 +72,7 @@ async function shoot(base) {
   frame.name = "cover";
   frame.tabIndex = -1;
   frame.setAttribute("aria-hidden", "true");
-  frame.src = "play.html" + new URL(import.meta.url).search;
+  frame.src = fresh("play.html");
   job.frame = frame;
   job.timer = setTimeout(end, GIVE_UP_MS);
   document.body.append(frame);

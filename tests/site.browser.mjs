@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { fromToday } from "../apps/site/works.js";
 import { findChrome } from "../scripts/find-chrome.mjs";
 
 const dist = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "dist", "site");
@@ -105,22 +106,16 @@ try {
   console.log("ギャラリーで遊ぶ・閉じる: OK");
 
   // 今日の1本は、日本時間で日が変わると次へ進み、全部の作品に回る
-  const picks = await page.evaluate(async () => {
-    const { fromToday } = await import("./works.js" + "");
-    const at = (iso) => fromToday(["a", "b", "c"], Date.parse(iso))[0];
-    return ["2026-12-23T00:00", "2026-12-23T23:59", "2026-12-24T00:00", "2026-12-25T12:00"].map(
-      (t) => at(`${t}:00+09:00`),
-    );
-  });
+  const at = (iso) => fromToday(["a", "b", "c"], Date.parse(iso))[0];
+  const picks = [
+    "2026-12-23T00:00",
+    "2026-12-23T23:59",
+    "2026-12-24T00:00",
+    "2026-12-25T12:00",
+  ].map((t) => at(`${t}:00+09:00`));
   assert.equal(picks[0], picks[1]);
   assert.equal(new Set(picks).size, 3);
-  assert.deepEqual(
-    await page.evaluate(async () => {
-      const { fromToday } = await import("./works.js" + "");
-      return fromToday([]);
-    }),
-    [],
-  );
+  assert.deepEqual(fromToday([]), []);
   console.log("今日の1本: OK");
 
   // 絞り込み
