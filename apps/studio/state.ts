@@ -2,6 +2,7 @@
 // 画面（React）は useStudio で読む。変えるときは、中身を直接書きかえず、下の関数か useStudio.setState で新しい値に替える。
 import { create } from "zustand";
 
+import type { parseRequest } from "../../packages/shared/src/index.ts";
 import { readWishes } from "./asset-work.js";
 import {
   type FormValues,
@@ -42,7 +43,12 @@ export type CopiedForm = {
   values: FormValues;
 };
 
-type StudioState = {
+export type ViewName = "game" | "code" | "message" | "thumb";
+
+/** AI の「できない」答え（#GG-REQUEST）を読み取ったもの */
+export type AiRequest = NonNullable<ReturnType<typeof parseRequest>>;
+
+export type StudioState = {
   /** key が "" なら、まだ作品ではない（はじめてコードを貼ったときに作品になる） */
   draft: Draft;
   /** このブラウザに保存されている作品 */
@@ -53,6 +59,14 @@ type StudioState = {
   playSeq: number | null;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
+  /** 右側に出しているもの */
+  view: ViewName;
+  /** まだ見ていないメッセージがある */
+  unread: boolean;
+  /** 今出している、AI の「できない」答え */
+  request: AiRequest | null;
+  /** 学籍番号を聞いている */
+  askingId: boolean;
   /** 「新しく作る」の入力。作品はコードを貼ったときにできるので、作品には入れない */
   newForm: FormValues;
   /** AI の答えを待つあいだに再読み込みしても消せるように、ブラウザにも保存する */
@@ -94,6 +108,10 @@ export const useStudio = create<StudioState>()(() => ({
   versions: [],
   playSeq: null,
   error: null,
+  view: "game",
+  unread: false,
+  request: null,
+  askingId: false,
   newForm: {},
   copiedForm: null,
   autoClear: true,

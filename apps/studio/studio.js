@@ -13,7 +13,6 @@ import {
   GAME_ID_RE,
   GENRES,
   guardLoops,
-  hideMeta,
   keyLabels,
   LIMITS,
   linesAround,
@@ -28,17 +27,14 @@ import {
   readZip,
   sanitizeSlug,
   setMetaFields,
-  toMemberId,
   workFolderName,
 } from "../../packages/shared/src/index.ts";
-import { enqueue, feedbackEnabledBySite, flush, makeItem } from "./feedback.js";
+import { feedbackEnabledBySite, flush } from "./feedback.ts";
 import {
-  addHistory,
+  askPersist,
   deleteProject,
   getSetting,
   giveOwnIds,
-  listHistory,
-  putHistory,
   listProjects,
   readEverything,
   writeRestored,
@@ -56,6 +52,8 @@ import {
   readBackup,
 } from "./backup.js";
 import { parse } from "acorn";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { buildThumbPrompt, THUMB_MARK } from "./prompts.ts";
 import {
   codeHash,
@@ -126,9 +124,29 @@ import {
   SYNC_FORM,
   THUMB_FORM,
 } from "./prompt-form.ts";
-import { brokenVersion, nextVer, playingVersion, versionLabel } from "./versions.ts";
+import {
+  brokenVersion,
+  editNames,
+  nextVer,
+  playingVersion,
+  reloadVersions,
+  rememberVersion,
+  sameExceptNames,
+  versionLabel,
+} from "./versions.ts";
 import { preparePendingId, takePendingId, uniqueGameId } from "./work-ids.ts";
-import { mountDevEditor } from "./DevEditor.tsx";
+import { recordRequest } from "./requests.ts";
+import {
+  fillAuthor,
+  hasMemberId,
+  identityLabel,
+  setIdentity,
+  whenIdentityChanges,
+} from "./identity.ts";
+import { DevEditor } from "./DevEditor.tsx";
+import { ProjectList } from "./ProjectList.tsx";
+import { Messages } from "./Messages.tsx";
+import { NeedStudentId, StudentBadge, StudentDialog } from "./StudentId.tsx";
 
 const site = window.GG_SITE || { repo: "", samples: [], games: [] };
 
@@ -137,7 +155,14 @@ let { draft, projects, versions } = getStudio();
 useStudio.subscribe((now, before) => {
   ({ draft, projects, versions } = now);
   if (projects !== before.projects) preparePendingId();
-  if (projects !== before.projects || draft.key !== before.draft.key) renderProjects();
+  if (now.unread !== before.unread) $("message-dot").hidden = !now.unread;
+  const newCode = draft.code !== before.draft.code;
+  if (newCode) showCode();
+  if (newCode || draft.memberId !== before.draft.memberId) renderIdentity();
+  if (newCode || versions !== before.versions || now.playSeq !== before.playSeq)
+    renderPlayVersion();
+  if (versions !== before.versions) refreshBackupInfo();
+  if (versions !== before.versions || draft.requests !== before.draft.requests) renderIdeas();
 });
 
 /** 最後の実行の様子 */
@@ -188,7 +213,7 @@ function showView(name) {
   for (const view of document.querySelectorAll(".view")) {
     view.hidden = view.id !== `view-${name}`;
   }
-  if (name === "message") $("message-dot").hidden = true;
+  setStudio(name === "message" ? { view: name, unread: false } : { view: name });
   if (name === "thumb") {
     ensureCover();
     renderCover();
@@ -200,15 +225,17 @@ function showView(name) {
 const codeEl = $("code");
 const gutterEl = $("gutter");
 
-function updateGutter() {
-  const lines = codeEl.value.split("\n").length;
-  let text = "";
-  for (let i = 1; i <= lines; i++) text += i + "\n";
-  gutterEl.textContent = text;
+/** コード欄を、今のコードに合わせる */
+function showCode() {
+  const { code } = draft;
+  codeEl.value = code;
+  const lines = code.split("\n").length;
+  gutterEl.textContent = Array.from({ length: lines }, (_, i) => `${i + 1}\n`).join("");
   gutterEl.scrollTop = codeEl.scrollTop;
-  const meta = readMeta(codeEl.value);
+  const meta = readMeta(code);
   const ver = meta.ver !== null ? ` ver ${meta.ver}` : "";
   $("code-meta").textContent = meta.title ? `「${meta.title}」${ver} ${lines}行` : `${lines}行`;
+  $("run").disabled = !code.trim();
 }
 
 function setCode(code) {
@@ -217,12 +244,9 @@ function setCode(code) {
     setDraft({ key: newProjectKey() });
     remember("lastProject", draft.key);
   }
-  codeEl.value = code;
   editDraft({ code });
   runState.changedSinceRun = true;
-  updateGutter();
-  $("run").disabled = !code.trim();
-  refreshHistory();
+  reloadVersions();
 }
 
 /** 「開発者向け」は、中に出すものがあるときだけ見せる */
@@ -265,161 +289,15 @@ function gotoLine(line) {
 
 // ---------------- AIが「できない」と答えたとき ----------------
 
-let lastRequest = null;
-
-function showRequest(req) {
-  lastRequest = req;
+function showRequest(request) {
+  setStudio({ request });
   stopGame();
   hideError();
-  $("request-student").textContent = req.student || req.raw;
-  $("request-box").hidden = false;
-  updateMessageEmpty();
   showView("message");
-  recordRequest(req);
+  recordRequest(request);
 }
 
-/** 「できない」答えを作品に残し、開発者に送る */
-async function recordRequest(req) {
-  const text = (req.developer || req.raw).trim();
-  if (!text) return;
-  const key = text.replace(/\s+/g, " ");
-  if (!draft.requests.some((r) => r.text.replace(/\s+/g, " ") === key)) {
-    const entry = {
-      text,
-      student: req.student || "", // メッセージ欄のログに出す（生徒向けの説明）
-      summary: req.summary,
-      ver: readMeta(draft.code).ver,
-      engine: site.engineVersion || "", // このときのエンジンのバージョン
-      at: Date.now(),
-    };
-    editDraft({ requests: [...draft.requests, entry] });
-    renderIdeas();
-    renderMessageLog();
-  }
-  await sendFeedback([{ kind: "request", text, ver: readMeta(draft.code).ver }]);
-}
-
-// ---------------- 開発者への自動送信 ----------------
-
-/** 改善案・できないことを送信待ちに入れて送る（同じものは二度送らない） */
-async function sendFeedback(list) {
-  if (!feedbackEnabledBySite()) return;
-  try {
-    const meta = readMeta(draft.code);
-    const items = [];
-    for (const o of list) {
-      items.push(
-        await makeItem({
-          kind: o.kind,
-          gameId: draft.gameId,
-          title: meta.title,
-          // 送り先は部員みんなで見るシートなので、学籍番号は送らずメンバーIDだけにする
-          // （連絡が要るときは、管理者が提出の中継のシートで学籍番号を引ける）
-          memberId: draft.memberId,
-          ver: o.ver,
-          text: o.text,
-        }),
-      );
-    }
-    await enqueue(items);
-    await flush();
-  } catch (err) {
-    console.warn(err);
-  }
-}
-
-function hideRequest() {
-  $("request-box").hidden = true;
-  updateMessageEmpty();
-}
-
-function updateMessageEmpty() {
-  $("message-empty").hidden = !$("request-box").hidden || !$("message-log").hidden;
-}
-
-/**
- * メッセージ欄のログ: AI のメッセージ（#GG-NOTES の「メッセージ」）と「できない」答えを、
- * 今の作品の全部の版から新しい順に出す
- */
-function renderMessageLog() {
-  const list = $("message-log");
-  list.textContent = "";
-  const entries = [];
-  for (const h of versions) {
-    const items = h.notes?.messages ?? [];
-    if (items.length) entries.push({ kind: "message", at: h.savedAt ?? 0, ver: h.ver, items });
-  }
-  for (const r of draft.requests) {
-    const text = r.student || (r.summary ? `できないこと: ${r.summary}` : r.text);
-    entries.push({ kind: "request", at: r.at ?? 0, ver: r.ver, text });
-  }
-  entries.sort((a, b) => b.at - a.at);
-  for (const e of entries) {
-    const li = document.createElement("li");
-    li.className = e.kind;
-    const meta = document.createElement("p");
-    meta.className = "meta";
-    const hasVer = e.ver !== null && e.ver !== undefined;
-    meta.textContent = [
-      e.kind === "request" ? "🚫 AIの答え: 今のエンジンではできない" : "💬 AIからのメッセージ",
-      hasVer ? (e.kind === "request" ? `ver ${e.ver} のあと` : `ver ${e.ver}`) : "",
-      e.at
-        ? new Date(e.at).toLocaleString("ja-JP", {
-            month: "numeric",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : "",
-    ]
-      .filter(Boolean)
-      .join("・");
-    li.append(meta);
-    if (e.items) {
-      const ul = document.createElement("ul");
-      for (const t of e.items) {
-        const item = document.createElement("li");
-        item.textContent = t;
-        ul.append(item);
-      }
-      li.append(ul);
-    } else {
-      const pre = document.createElement("pre");
-      pre.textContent = e.text;
-      li.append(pre);
-    }
-    list.append(li);
-  }
-  list.hidden = !entries.length;
-  updateMessageEmpty();
-}
-
-function requestText(req) {
-  const meta = readMeta(draft.code);
-  return [
-    "【機能の相談】",
-    `メンバーID: ${draft.memberId || "(未入力)"}`,
-    `作品: ${meta.title || "(なし)"}（${draft.gameId || "作品IDなし"}）`,
-    "",
-    req.raw,
-  ].join("\n");
-}
-
-function openRequestForm(req) {
-  if (!site.repo) {
-    copyText(requestText(req), "request");
-    return;
-  }
-  const params = new URLSearchParams({
-    template: "request-feature.yml",
-    title: `[相談] ${req.summary || "できないこと"}`,
-    "member-id": draft.memberId,
-    "game-id": draft.gameId,
-    student: req.student.slice(0, 2000),
-    developer: req.developer.slice(0, 4000),
-  });
-  window.open(`https://github.com/${site.repo}/issues/new?${params}`, "_blank", "noopener");
-}
+const hideRequest = () => setStudio({ request: null });
 
 /** 貼り付け欄に貼った文章を渡す先 */
 let onPasteBox = null;
@@ -547,13 +425,8 @@ async function handlePasted(text) {
 
 // ---------------- バージョン ----------------
 
-async function refreshHistory() {
-  const { key } = draft;
-  const list = await listHistory(key).catch(() => []);
-  if (draft.key !== key) return; // 待っているあいだに、ほかの作品を開いた
-  const { playSeq } = getStudio();
-  const playing = list.find((h) => h.seq === playSeq && h.code !== draft.code);
-  setStudio({ versions: list, playSeq: playing?.seq ?? null });
+/** 「遊ぶ版」の選択肢と、古い版を試しに遊んでいるときの帯 */
+function renderPlayVersion() {
   const select = $("play-version");
   select.textContent = "";
   const latest = document.createElement("option");
@@ -569,10 +442,8 @@ async function refreshHistory() {
     if (brokenVersion(h)) opt.className = "broken";
     select.append(opt);
   }
-  select.value = String(playing?.seq ?? "");
+  select.value = String(playingVersion()?.seq ?? "");
   renderPlayBanner();
-  renderIdeas();
-  renderMessageLog();
 }
 
 /** 古い版を試しに遊んでいるときの帯 */
@@ -680,114 +551,7 @@ function renderIdeas() {
   }
 }
 
-async function rememberVersion() {
-  const meta = readMeta(draft.code);
-  if (!draft.code.trim() || parseRequest(draft.code)) return;
-  try {
-    // どの版をもとにしたかは制作ページが覚えている（AI には書かせない）
-    const basePrev = draft.basedOn?.ver === meta.ver ? draft.basedOn.prev : null;
-    const notes = parseNotes(draft.code, basePrev);
-    // 名前・説明などを作品の欄で直しただけなら、同じ版の記録を書き換える（版は増やさない）
-    const same = versions.find(
-      (h) => h.ver !== null && h.ver === meta.ver && sameExceptNames(h.code, draft.code),
-    );
-    let added;
-    if (same) {
-      if (same.code !== draft.code) {
-        await putHistory({ ...same, title: meta.title, code: draft.code });
-        added = true;
-      }
-    } else {
-      added = await addHistory({
-        gameId: draft.key,
-        ver: meta.ver,
-        title: meta.title,
-        code: draft.code,
-        notes,
-        engine: site.engineVersion || "", // このときのエンジンのバージョン
-      });
-    }
-    if (added) {
-      await refreshHistory();
-      refreshBackupInfo();
-      askPersist();
-      // 新しいメッセージが来たら、メッセージのタブに印を付ける（画面は切り替えない）
-      const tab = document.querySelector('[data-view="message"]');
-      const onMessage = tab?.getAttribute("aria-selected") === "true";
-      if (notes?.messages?.length && !onMessage) $("message-dot").hidden = false;
-    }
-    const ideas = notes?.ideas ?? [];
-    sendFeedback(ideas.map((text) => ({ kind: "idea", text, ver: meta.ver })));
-  } catch (err) {
-    console.error(err);
-  }
-}
-
-/** 作品ID・名前・説明など、画面で変えられる項目だけが違う（中身は同じ版） */
-function sameExceptNames(a, b) {
-  const blank = (code) => hideMeta(setMetaFields(code, { gameId: "" }));
-  return blank(a) === blank(b);
-}
-
 // ---------------- 作品一覧 ----------------
-
-function renderProjects() {
-  const list = $("project-list");
-  list.textContent = "";
-  for (const p of projects) {
-    const meta = readMeta(p.code);
-    const current = p.key === draft.key;
-    const li = document.createElement("li");
-    li.className = current ? "project current" : "project";
-    const info = document.createElement("div");
-    info.className = "info";
-    const name = document.createElement("strong");
-    name.textContent =
-      meta.title || (p.code.trim() ? "（タイトルなし）" : "（まだコードがありません）");
-    const sub = document.createElement("span");
-    sub.className = "meta";
-    const when = new Date(p.updatedAt ?? Date.now()).toLocaleString("ja-JP", {
-      month: "numeric",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const parts = [];
-    if (meta.ver !== null) parts.push(`ver ${meta.ver}`);
-    parts.push(`オリジナル素材 ${ownIdsOf(p).length} 個`, `更新 ${when}`);
-    if (p.copyOf) parts.push("バックアップから足した別の版");
-    sub.textContent = parts.join("・");
-    info.append(name, sub);
-
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const openBtn = document.createElement("button");
-    openBtn.type = "button";
-    openBtn.textContent = current ? "編集中" : "開く";
-    if (!current) openBtn.classList.add("primary");
-    const open = async () => {
-      if (!current) await openProject(p);
-      showTab("prompt");
-    };
-    openBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      open();
-    });
-    // カードのどこを押しても開く（編集中の作品なら開発エディタに移動する）
-    li.addEventListener("click", open);
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "danger-quiet";
-    del.textContent = "削除";
-    del.addEventListener("click", (e) => {
-      e.stopPropagation();
-      removeProject(p);
-    });
-    actions.append(openBtn, del);
-    li.append(info, actions);
-    list.append(li);
-  }
-}
 
 async function openProject(p) {
   await savePendingEdits();
@@ -817,16 +581,13 @@ async function openProject(p) {
   }
   setStudio({ draft: next, versions: [], playSeq: null });
   if (next.code !== (p.code ?? "")) scheduleSave();
-  codeEl.value = draft.code;
   runState.changedSinceRun = true;
   runState.ok = null;
   runState.titleChanged = false;
   thumbUndo = null;
   syncGameIdField();
-  updateGutter();
-  $("run").disabled = !draft.code.trim();
   renderAssets();
-  refreshHistory();
+  reloadVersions();
   if (p.key) remember("lastProject", p.key);
   renderSubmitResult();
   resumeWaiting(draft);
@@ -1284,113 +1045,12 @@ function errorTextForAi() {
 
 // ---------------- 学籍番号とメンバーID ----------------
 
-/**
- * 学籍番号（またはメンバーID）を入れる。メンバーIDを計算してブラウザに保存し、
- * 提出欄・右上の表示・説明書の author に反映する。
- * @returns {Promise<boolean>} 使えるメンバーIDになったら true
- */
-async function setIdentity(value) {
-  const r = await toMemberId(value);
-  if (!r.memberId) return false;
-  const old = draft.memberId;
-  setDraft({ studentId: r.studentId, memberId: r.memberId });
-  await setSetting("studentId", draft.studentId).catch(() => {});
-  await setSetting("memberId", draft.memberId).catch(() => {});
-  renderIdentity();
-  // 学籍番号を入れる前に作った作品には、ここで作者が入る
-  if (!MEMBER_ID_RE.test(readMeta(draft.code).author)) fillAuthor();
-  // メンバーIDが変わったら、前のIDで提出した作品を移すか聞く（入力の画面を閉じてから）
-  if (MEMBER_ID_RE.test(old) && old !== draft.memberId) setTimeout(() => offerMove(old), 0);
-  return true;
-}
-
-/** 入れ間違いに気づけるように、制作ページの中では学籍番号もいっしょに見せる */
-function identityLabel() {
-  return draft.studentId ? `${draft.memberId}（${draft.studentId}）` : draft.memberId;
-}
-
 function renderIdentity() {
   const ok = MEMBER_ID_RE.test(draft.memberId);
-  const badge = $("student-badge");
-  badge.textContent = ok ? `メンバーID: ${identityLabel()}` : "⚠ 学籍番号が未入力";
-  badge.classList.toggle("missing", !ok);
   $("member-id").textContent = ok ? identityLabel() : "";
   // 学籍番号がないあいだは、提出の欄を学籍番号の入力に変える（バックアップはできる）
   $("submit-ready").hidden = !ok;
-  $("submit-need-id").hidden = ok;
   renderChecks();
-}
-
-/** 学籍番号を聞く画面を出す */
-function askStudentId() {
-  const dialog = $("student-dialog");
-  const input = $("student-dialog-input");
-  input.value = draft.studentId || draft.memberId; // メンバーIDを直接入れた人はそれを出す
-  $("student-dialog-error").hidden = true;
-  previewMemberId();
-  dialog.showModal();
-  input.focus();
-}
-
-/** 入力中の学籍番号から、メンバーIDがどうなるかを見せる */
-async function previewMemberId(inputId = "student-dialog-input", outId = "student-dialog-preview") {
-  const input = $(inputId);
-  const v = input.value;
-  const r = await toMemberId(v);
-  if (input.value !== v) return; // 入力が進んでいたら古い結果は出さない
-  const out = $(outId);
-  if (!v.trim()) out.textContent = "";
-  else if (!r.memberId) out.textContent = "";
-  else if (r.kind === "fallback")
-    out.textContent = `メンバーID: ${r.memberId}（いつもと違う形の学籍番号なので、別の作り方で決めました）`;
-  else out.textContent = `メンバーID: ${r.memberId}`;
-}
-
-function initStudentDialog() {
-  const dialog = $("student-dialog");
-  const input = $("student-dialog-input");
-  const error = $("student-dialog-error");
-  $("student-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const v = input.value.trim();
-    if (!v || !(await setIdentity(v))) {
-      error.textContent = v
-        ? "使えない文字が入っています。学籍番号を半角の英字と数字で入れてください（例: A26123）"
-        : "学籍番号を入れてください。今入れないときは「あとで入力する」を押します。";
-      error.hidden = false;
-      input.focus();
-      return;
-    }
-    dialog.close();
-    toast(`メンバーIDは ${draft.memberId} です`);
-  });
-  input.addEventListener("input", () => {
-    error.hidden = true;
-    previewMemberId();
-  });
-  $("student-dialog-later").addEventListener("click", () => dialog.close());
-
-  // 「📦 保存・提出」の中の入力欄（学籍番号がまだないとき）
-  const subInput = $("submit-id-input");
-  const subError = $("submit-id-error");
-  $("submit-need-id").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const v = subInput.value.trim();
-    if (!v || !(await setIdentity(v))) {
-      subError.textContent = v
-        ? "使えない文字が入っています。学籍番号を半角の英字と数字で入れてください（例: A26123）"
-        : "学籍番号を入れてください。";
-      subError.hidden = false;
-      subInput.focus();
-      return;
-    }
-    subError.hidden = true;
-    toast(`メンバーIDは ${draft.memberId} です`);
-  });
-  subInput.addEventListener("input", () => {
-    subError.hidden = true;
-    previewMemberId("submit-id-input", "submit-id-preview");
-  });
 }
 
 async function loadGuide() {
@@ -1419,12 +1079,6 @@ function syncGameIdField() {
   $("game-id").textContent = id || "まだありません";
   $("game-id-note").textContent = noCode ? "コードを貼ると入ります。" : "";
   renderThumb();
-}
-
-/** コードの作者を、本人のメンバーIDにする */
-function fillAuthor() {
-  if (!draft.code.trim() || !MEMBER_ID_RE.test(draft.memberId)) return;
-  applyNames({ author: draft.memberId });
 }
 
 // ---------------- サムネイル（絵と、タイトル画面の名前・説明） ----------------
@@ -1481,7 +1135,7 @@ function renderThumbPreview() {
 
 /** サムネイルの項目を変えて、コードに書き戻す */
 function applyThumb(fields) {
-  applyNames(fields);
+  editNames(fields);
   runState.titleChanged = true;
   syncGameIdField();
 }
@@ -1548,22 +1202,6 @@ function initThumb() {
     applyThumb(back);
     toast("貼り付ける前に戻しました");
   });
-}
-
-/** 作品の欄で直した名前・説明などをコードに書き戻す（版は増やさない） */
-function applyNames(fields) {
-  if (!draft.code.trim()) return;
-  applyCode(setMetaFields(draft.code, fields));
-}
-
-/** 画面で変えた項目をコードに書き戻す（版は増やさない） */
-function applyCode(code) {
-  if (code === draft.code) return;
-  editDraft({ code });
-  codeEl.value = code;
-  updateGutter();
-  rememberVersion();
-  renderChecks();
 }
 
 /**
@@ -1773,16 +1411,6 @@ async function refreshBackupInfo() {
   }
 }
 
-/** 空き容量が足りないときなどに、ブラウザが作品を自動で消さないように頼む（断られても今までどおり動く） */
-async function askPersist() {
-  try {
-    if (!projects.length || !navigator.storage?.persist) return;
-    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
-  } catch {
-    // 頼めないブラウザでは何もしない
-  }
-}
-
 /** 全作品のバックアップを読み込む。今ある作品は消さずに合流させる */
 async function restoreAll(files) {
   const incoming = readBackup(files);
@@ -1795,7 +1423,7 @@ async function restoreAll(files) {
   const reopen = plan.projects.find((p) => p.key === draft.key);
   if (reopen) await openProject(reopen);
   else if (!draft.key && projects[0]) await openProject(projects[0]);
-  refreshHistory();
+  reloadVersions();
   renderAssets();
   refreshBackupInfo();
   showTab("projects");
@@ -2294,6 +1922,9 @@ async function importZip(file) {
 
 // ---------------- 起動 ----------------
 
+/** index.html の中の箱に、React の部品を入れる */
+const mount = (id, part, props) => createRoot($(id)).render(createElement(part, props));
+
 async function init() {
   initAssets({
     work: () => draft,
@@ -2305,7 +1936,8 @@ async function init() {
       copied: (wish) => setCopiedForm({ id: SYNC_FORM, key: draft.key, values: { wish } }),
     },
   });
-  mountDevEditor($("dev-editor"), {
+  whenIdentityChanges(offerMove);
+  mount("dev-editor", DevEditor, {
     takeSnapshot: () => {
       if (!runState.frame) return toast("先にゲームを動かして、おかしな場面で押してください");
       runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "snapshot" }, "*");
@@ -2314,8 +1946,25 @@ async function init() {
     gotoLine,
     errorText: errorTextForAi,
   });
+  mount("projects", ProjectList, {
+    start: async () => {
+      if (draft.key) await startNewDraft();
+      showTab("prompt");
+      toast(
+        "作りたいゲームを書いて文章をコピーし、AI のコードを「📋 貼り付けて実行」すると作品ができます",
+      );
+    },
+    open: async (p) => {
+      if (p.key !== draft.key) await openProject(p);
+      showTab("prompt");
+    },
+    remove: removeProject,
+  });
+  mount("messages", Messages);
+  mount("badge", StudentBadge);
+  mount("student", StudentDialog);
+  mount("need-id", NeedStudentId);
   loadLibrary().then(renderAssets);
-  initStudentDialog();
   for (const btn of document.querySelectorAll("[data-tab]")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
   }
@@ -2361,6 +2010,7 @@ async function init() {
     if (e.target.checked) flush().catch(() => {});
   });
   flush().catch(() => {}); // 前に送れなかったものを送る
+  showCode();
   renderIdentity();
   const last = await setting("lastProject");
   const start = projects.find((p) => p.key === last) ?? projects[0];
@@ -2368,7 +2018,7 @@ async function init() {
   else await startNewDraft();
   showTab(projects.length > 1 ? "projects" : "prompt");
   loadGuide();
-  if (!MEMBER_ID_RE.test(draft.memberId)) askStudentId();
+  if (!hasMemberId()) setStudio({ askingId: true });
 
   codeEl.addEventListener("scroll", () => {
     gutterEl.scrollTop = codeEl.scrollTop;
@@ -2393,8 +2043,6 @@ async function init() {
 
   const pasteAndRun = async (text) => {
     setStudio({ playSeq: null }); // 貼り付けたら最新の版を遊ぶ
-    $("play-version").value = "";
-    renderPlayBanner();
     if (await handlePasted(text)) {
       stopShooting();
       runGame();
@@ -2442,13 +2090,10 @@ async function init() {
   $("run").addEventListener("click", runGame);
   $("play-version").addEventListener("change", (e) => {
     setStudio({ playSeq: e.target.value === "" ? null : Number(e.target.value) });
-    renderPlayBanner();
     runGame();
   });
   $("play-latest").addEventListener("click", () => {
     setStudio({ playSeq: null });
-    $("play-version").value = "";
-    renderPlayBanner();
     runGame();
   });
   $("export-work").addEventListener("click", () => exportWork(draft));
@@ -2465,12 +2110,6 @@ async function init() {
       .requestFullscreen?.()
       .then(() => runState.frame?.focus());
   });
-  $("request-open").addEventListener("click", () => lastRequest && openRequestForm(lastRequest));
-  $("request-copy").addEventListener(
-    "click",
-    () => lastRequest && copyText(requestText(lastRequest), "request"),
-  );
-  $("request-close").addEventListener("click", hideRequest);
   $("both-copy").addEventListener("click", () => {
     copyText(BOTH_TEXT_FOR_AI, "error");
     $("both-box").hidden = true;
@@ -2482,7 +2121,6 @@ async function init() {
     await copyText(inputTextForAi(), "error");
     $("input-dialog").close();
   });
-  $("student-badge").addEventListener("click", () => askStudentId());
   initThumb();
   initCover({
     work: () => draft,
@@ -2507,7 +2145,7 @@ async function init() {
   $("game-slug").addEventListener("change", (e) => {
     const slug = sanitizeSlug(e.target.value);
     e.target.value = slug;
-    applyNames({ slug });
+    editNames({ slug });
     syncGameIdField();
   });
   // ワンクリック提出があるときは、ZIP と GitHub の手順は「別の方法」としてたたむ
@@ -2532,13 +2170,6 @@ async function init() {
     const file = e.target.files[0];
     e.target.value = "";
     if (file) importZip(file);
-  });
-  $("new-project").addEventListener("click", async () => {
-    if (draft.key) await startNewDraft();
-    showTab("prompt");
-    toast(
-      "作りたいゲームを書いて文章をコピーし、AI のコードを「📋 貼り付けて実行」すると作品ができます",
-    );
   });
 }
 

@@ -1,7 +1,70 @@
-// 作品の版（これまでに貼ったコード）を読むところ
-import { readMeta } from "../../packages/shared/src/index.ts";
-import type { HistoryItem } from "./db.ts";
-import { getStudio } from "./state.ts";
+// 作品の版（これまでに貼ったコード）を記録して、読むところ
+import {
+  hideMeta,
+  parseNotes,
+  parseRequest,
+  readMeta,
+  setMetaFields,
+} from "../../packages/shared/src/index.ts";
+import { addHistory, askPersist, type HistoryItem, listHistory, putHistory } from "./db.ts";
+import { sendFeedback } from "./feedback.ts";
+import { editDraft, getStudio, setStudio } from "./state.ts";
+
+/** 開いている作品の版を読み直す */
+export async function reloadVersions() {
+  const { key } = getStudio().draft;
+  const versions = await listHistory(key).catch(() => []);
+  const { draft, playSeq } = getStudio();
+  if (draft.key !== key) return; // 待っているあいだに、ほかの作品を開いた
+  const playing = versions.find((h) => h.seq === playSeq && h.code !== draft.code);
+  setStudio({ versions, playSeq: playing?.seq ?? null });
+}
+
+/** 今のコードを版として残す。名前・説明などだけを直したときは、同じ版の記録を書き換える（版は増やさない） */
+export async function rememberVersion() {
+  const { draft, versions } = getStudio();
+  const { code } = draft;
+  const { ver, title } = readMeta(code);
+  if (!code.trim() || parseRequest(code)) return;
+  // どの版をもとにしたかは制作ページが覚えている（AI には書かせない）
+  const notes = parseNotes(code, draft.basedOn?.ver === ver ? draft.basedOn.prev : null);
+  try {
+    const same = versions.find(
+      (h) => h.ver !== null && h.ver === ver && sameExceptNames(h.code, code),
+    );
+    let changed = same?.code !== code;
+    if (same && changed) await putHistory({ ...same, title, code });
+    else if (!same) {
+      const engine = window.GG_SITE?.engineVersion ?? "";
+      changed = await addHistory({ gameId: draft.key, ver, title, code, notes, engine });
+    }
+    if (changed) {
+      await reloadVersions();
+      askPersist();
+      // 新しいメッセージが来たら、タブに印を付ける（画面は切り替えない）
+      if (notes?.messages.length && getStudio().view !== "message") setStudio({ unread: true });
+    }
+    sendFeedback((notes?.ideas ?? []).map((text) => ({ kind: "idea", text, ver })));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+/** 作品ID・名前・説明など、画面で変えられる項目だけが違う（中身は同じ版） */
+export function sameExceptNames(a: string, b: string): boolean {
+  const blank = (code: string) => hideMeta(setMetaFields(code, { gameId: "" }));
+  return blank(a) === blank(b);
+}
+
+/** 画面で直した名前・説明などを、コードに書き戻す（版は増やさない） */
+export function editNames(fields: Parameters<typeof setMetaFields>[1]) {
+  const { code } = getStudio().draft;
+  if (!code.trim()) return;
+  const next = setMetaFields(code, fields);
+  if (next === code) return;
+  editDraft({ code: next });
+  rememberVersion();
+}
 
 /** 日時の短い書き方（例 12/23 14:05） */
 export const shortTime = (at: number) =>

@@ -1,6 +1,5 @@
 // 開発エディタ: 今の状況を選び、書くところだけを書いて、AI に送る文章をコピーする画面
 import { useRef } from "react";
-import { createRoot } from "react-dom/client";
 
 import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
@@ -34,11 +33,7 @@ type Actions = {
 /** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */
 const PROMPT_WARN_CHARS = 30000;
 
-export function mountDevEditor(box: HTMLElement, actions: Actions) {
-  createRoot(box).render(<DevEditor {...actions} />);
-}
-
-function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }: Actions) {
+export function DevEditor({ takeSnapshot, openAssetEditor, gotoLine, errorText }: Actions) {
   const state = useStudio();
   const form = useRef<HTMLDivElement>(null);
   const hasCode = Boolean(state.draft.code.trim());

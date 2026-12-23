@@ -2,6 +2,7 @@
 // 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.js）。
 
 import type { Genre, Notes } from "../../packages/shared/src/index.ts";
+import type { FeedbackItem } from "./feedback.ts";
 import { commonId } from "./own-assets.js";
 
 /** 作品の鍵で提出したときの ID */
@@ -112,7 +113,7 @@ export type OwnAsset = {
 };
 
 /** 開発者へ送るもの（feedback.js） */
-type OutboxEntry = { fp: string; state: "pending" | "sent"; item: object; at: number };
+type OutboxEntry = { fp: string; state: "pending" | "sent"; item: FeedbackItem; at: number };
 
 const DB_NAME = "gg-studio";
 const SETTINGS = "drafts"; // 設定（setting:<名前>）を入れる場所
@@ -166,6 +167,15 @@ async function run<T>(
 
 export function newProjectKey(): string {
   return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** 空き容量が足りないときなどに、ブラウザが作品を自動で消さないように頼む（断られても、今までどおり動く） */
+export async function askPersist() {
+  try {
+    if (!(await navigator.storage?.persisted())) await navigator.storage?.persist();
+  } catch {
+    // 頼めないブラウザでは何もしない
+  }
 }
 
 // ---------------- 設定（学籍番号・最後に開いた作品） ----------------
