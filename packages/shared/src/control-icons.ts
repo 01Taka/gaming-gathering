@@ -79,10 +79,9 @@ const toUrl = (width: number, height: number, body: string) =>
 export const controlIconUrl = (icon: ControlIcon) =>
   toUrl(ICONS[icon].width, HEIGHT, ICONS[icon].body);
 
-const TEXT = 32;
-const TEXT_GAP = 14;
-const ITEM_GAP = 46;
-/** 文字のふちと、書体による幅の違いで切れないように、左右にあける幅 */
+const TEXT = 40;
+const TEXT_GAP = 24;
+/** 文字のふちと、書体による幅の違いで切れないように、右にあける幅 */
 const PAD = 12;
 /** 文字のおおよその幅。size は文字の大きさ。日本語は1文字分、半角は 0.62 文字分、絵文字は少し広い。つなぎの文字は数えない */
 export const textWidth = (text: string, size: number) =>
@@ -98,18 +97,26 @@ const escapeXml = (text: string) =>
     .replace(/[\u0000-\u001f\ufffe\uffff\p{Surrogate}]/gu, " ")
     .replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** アイコンと説明を横1列に並べた画像。width と height は、1280×720 の画面に出す大きさ。多いときは縮める */
-export function controlsImage(items: ControlItem[], maxWidth = 1120) {
-  let x = PAD;
-  let body = "";
-  for (const { icon, text } of items) {
-    if (body) x += ITEM_GAP;
-    body += `<g transform="translate(${x})">${ICONS[icon].body}</g>`;
-    x += ICONS[icon].width + TEXT_GAP;
-    body += `<text x="${x}" y="${HEIGHT / 2 + 11}" font-family="${FONT}" font-size="${TEXT}" font-weight="700" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${escapeXml(text)}</text>`;
-    x += textWidth(text, TEXT);
-  }
-  const width = x + PAD;
-  const scale = Math.min(1, maxWidth / width);
-  return { url: toUrl(width, HEIGHT, body), width: width * scale, height: HEIGHT * scale };
+/**
+ * 操作を1つずつ縦に並べた画像（左にアイコン、右に説明）。
+ * width と height は 1280×720 の画面に出す大きさで、maxWidth と maxHeight に収まるように縮める
+ */
+export function controlsImage(items: ControlItem[], maxWidth: number, maxHeight: number) {
+  const iconWidth = Math.max(0, ...items.map(({ icon }) => ICONS[icon].width));
+  const textX = iconWidth + TEXT_GAP;
+  const rows = items.map(({ icon, text }, i) => {
+    const iconX = (iconWidth - ICONS[icon].width) / 2;
+    return (
+      `<g transform="translate(0 ${i * HEIGHT})"><g transform="translate(${iconX})">${ICONS[icon].body}</g>` +
+      `<text x="${textX}" y="${HEIGHT / 2 + 14}" font-family="${FONT}" font-size="${TEXT}" font-weight="700" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${escapeXml(text)}</text></g>`
+    );
+  });
+  const width = textX + Math.max(0, ...items.map(({ text }) => textWidth(text, TEXT))) + PAD;
+  const height = HEIGHT * Math.max(1, items.length);
+  const scale = Math.min(1, maxWidth / width, maxHeight / height);
+  return {
+    url: toUrl(width, height, rows.join("")),
+    width: width * scale,
+    height: height * scale,
+  };
 }

@@ -8,8 +8,8 @@ import {
   controlItems,
   controlKinds,
   controlsImage,
-  descriptionLayout,
-  titleSize,
+  titleLayout,
+  wrapText,
   controlsProblem,
   controlsText,
   readMeta,
@@ -73,28 +73,38 @@ for (const text of ["", "controls: x,", "controls: { move: x },", "controls: { s
 assert.equal(read('// controls: { space: "x" }\n'), null);
 
 // アイコンと説明の絵: 記号で壊れず、多くても画面に収まる
-const image = controlsImage([{ icon: "space", text: '<b>&"\ud800\u0001' }]);
+const image = controlsImage([{ icon: "space", text: '<b>&"\ud800\u0001' }], 490, 84);
 assert.ok(!decodeURIComponent(image.url).includes("<b>"));
 assert.ok(decodeURIComponent(image.url).includes("&#60;b&#62;&#38;&#34;"));
-const widthOf = (text) => controlsImage([{ icon: "click", text }]).width;
+const widthOf = (text) => controlsImage([{ icon: "click", text }], 9999, 9999).width;
 assert.ok(widthOf("💎") > widthOf("あ")); // 絵文字は広いので、右はしが切れないように
-const many = controlsImage(
-  ["horizontal", "vertical", "space", "shift", "drag", "click"].map((icon) => ({
-    icon,
-    text: "長い説明を書いたとき",
-  })),
-);
-assert.ok(many.width <= 1120 && many.height < image.height);
+const icons = ["horizontal", "vertical", "space", "shift", "drag", "click"];
+const longItems = icons.map((icon) => ({ icon, text: "長い説明を書いたとき" }));
+const many = controlsImage(longItems, 490, 216);
+assert.ok(many.width <= 490 && many.height <= 216);
 assert.match(controlIconUrl("move"), /^data:image\/svg\+xml,/);
 
-// タイトル画面の文字の大きさ: 長い名前は縮み、長い説明は帯に収まる行数になる
-assert.equal(titleSize("りんごキャッチ"), 100);
-assert.ok(titleSize("とてもとても長い名前のゲーム") < 100);
-assert.equal(titleSize("あ".repeat(60)), 56);
-assert.deepEqual(descriptionLayout("ばくだんに注意！"), { size: 34, lines: 1 });
-assert.deepEqual(descriptionLayout("あ".repeat(60)), { size: 34, lines: 2 });
-assert.deepEqual(descriptionLayout("あ\nい"), { size: 34, lines: 2 });
-assert.deepEqual(descriptionLayout("あ".repeat(80)), { size: 28, lines: 2 });
+// 折り返し: 言葉の途中で切らず、助詞や記号を行の頭に置かない。長すぎる言葉だけは途中で切る
+assert.deepEqual(wrapText("落ちてくるりんごを集めよう。", 10, 100), [
+  "落ちてくるりんごを",
+  "集めよう。",
+]);
+assert.deepEqual(wrapText("あ\nい", 10, 100), ["あ", "い"]);
+for (const line of wrapText("あ".repeat(60), 10, 100)) assert.ok(line.length <= 10);
+
+// タイトル画面: 長い名前は縮み、説明と操作は、多くてもゲーム画面の高さに収まる
+const layout = (title, description, controls) =>
+  titleLayout({ title, description, controls, hasShot: true });
+const one = [{ icon: "space", text: "ジャンプ" }];
+assert.equal(layout("りんごキャッチ", "", one).name.size, 88);
+assert.ok(layout("とてもとても長い名前のゲーム", "", one).name.size < 88);
+assert.equal(layout("あ".repeat(60), "", one).name.size, 56);
+assert.equal(layout("a", "ばくだんに注意！", one).description.size, 34);
+const full = layout("a", "いろいろな長い説明".repeat(9), longItems);
+const half = (full.description.text.split("\n").length * full.description.size * 1.4) / 2;
+assert.ok(full.description.y - half >= 185);
+assert.ok(full.description.y + half <= full.controls.y);
+assert.ok(full.controls.y + full.controls.height <= 547);
 
 // 提出のチェック
 const check = (line) => {
