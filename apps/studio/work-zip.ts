@@ -13,6 +13,7 @@ import {
   readZip,
   type ZipFile,
 } from "../../packages/shared/src/index.ts";
+import { askOk, notify } from "./ask.ts";
 import { ownIdsOf } from "./asset-state.ts";
 import { ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import { readWishes } from "./asset-work.ts";
@@ -82,7 +83,8 @@ export function exportWork() {
 /** 「提出用ZIPをダウンロード」 */
 export async function downloadSubmission() {
   if (!readyToSubmit()) return;
-  if (!readMeta(getStudio().draft.code).howToPlay.trim() && !confirm(NO_HOW_TEXT)) return;
+  const { howToPlay } = readMeta(getStudio().draft.code);
+  if (!howToPlay.trim() && !(await askOk(NO_HOW_TEXT, "このままダウンロードする"))) return;
   if (!(await readyCover())) return;
   fillAuthor();
   const { draft } = getStudio();
@@ -95,7 +97,7 @@ export function openSubmitForm() {
   const { code, gameId, memberId } = getStudio().draft;
   const repo = window.GG_SITE?.repo;
   if (!repo) {
-    alert("提出フォームの場所が設定されていません（管理者向け: config.js の repo）");
+    notify("提出フォームの場所が設定されていません（管理者向け: config.js の repo）");
     return;
   }
   const params = new URLSearchParams({
@@ -178,11 +180,11 @@ export async function importZip(file: File) {
     result = checkPackage(files);
   } catch (err) {
     console.error(err);
-    alert(`ZIPを読み込めませんでした: ${(err as Error).message}`);
+    notify(`ZIPを読み込めませんでした: ${(err as Error).message}`);
     return;
   }
   if (result.code === null) {
-    alert("このZIPには game.js が入っていません");
+    notify("このZIPには game.js が入っていません");
     return;
   }
   const info = readInfo(files);
@@ -199,6 +201,6 @@ export async function importZip(file: File) {
   });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
-    alert(`読み込みましたが、直すところがあります:\n${result.errors.join("\n")}`);
+    notify(`読み込みましたが、直すところがあります:\n${result.errors.join("\n")}`);
   showTab("prompt");
 }

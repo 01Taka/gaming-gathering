@@ -1,6 +1,7 @@
 // 素材の「こうしたい」という変更（wishes）を足したり、やめたりする。
 // 変更はコードに直接入れず、AI に頼む。貼り付けたコードが合うまで、違うところを目立たせる
 import { LIMITS, OWN_ID_RE } from "../../packages/shared/src/index.ts";
+import { askOk, notify } from "./ask.ts";
 import { changeLines, current, hasCode, wishedAssets } from "./asset-state.ts";
 import {
   dropWish,
@@ -32,7 +33,7 @@ function hasRoom(id: string): boolean {
   const { now } = current();
   if (!OWN_ID_RE.test(id) || isImported(now, id)) return true;
   if (Object.keys(now.standIns).length < LIMITS.assetCount) return true;
-  alert(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
+  notify(`1つの作品に取り込めるオリジナル素材は ${LIMITS.assetCount} 個までです`);
   return false;
 }
 
@@ -53,13 +54,13 @@ export const setStandIn = (id: string, value: string | null) =>
 export const undoWish = (kind: keyof Wishes, id: string) => change((w) => dropWish(w, kind, id));
 
 /** 変更を全部やめる。元に戻せないので、中身を見せて確かめる */
-export function discardWishes() {
+export async function discardWishes() {
   const lines = changeLines();
   const message = `まだゲームに入っていない変更（${lines.length} 件）を、すべてやめますか？ 元に戻せません。\n\n${lines
     .slice(0, 10)
     .map((text) => `・${text}`)
     .join("\n")}${lines.length > 10 ? `\nほか ${lines.length - 10} 件` : ""}`;
-  if (confirm(message)) change(() => readWishes());
+  if (await askOk(message, "変更をすべてやめる", { danger: true })) change(() => readWishes());
 }
 
 // ---------------- AI に頼む文章 ----------------

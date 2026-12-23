@@ -5,6 +5,7 @@ import {
   readMeta,
   setMetaFields,
 } from "../../packages/shared/src/index.ts";
+import { askOk } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import { readCover, readCoverInput, readCoverPast, stopShooting } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
@@ -87,12 +88,12 @@ export async function createProject(fields: Partial<Project>) {
 
 export async function removeProject(p: Project) {
   const title = readMeta(p.code).title || "この作品";
-  if (
-    !confirm(
-      `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先にその作品を開いて、「保存・提出」の「この作品だけ書き出す」でファイルに残してください。`,
-    )
-  )
-    return;
+  const ok = await askOk(
+    `「${title}」をこのブラウザから削除しますか？\nこれまでのバージョンも消えます。元に戻せないので、必要なら先にその作品を開いて、「保存・提出」の「この作品だけ書き出す」でファイルに残してください。`,
+    "削除する",
+    { danger: true },
+  );
+  if (!ok) return;
   await deleteProject(p.key);
   await reloadProjects();
   const { draft, projects } = getStudio();

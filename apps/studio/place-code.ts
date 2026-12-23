@@ -97,8 +97,12 @@ function askIdMismatch({
   const otherTitle = existing ? readMeta(existing.code).title || newId : "";
   const curTitle = readMeta(getStudio().draft.code).title || "今の作品";
   const choices: Choice[] = [];
-  if (existing) choices.push({ value: "open", label: `「${otherTitle}」を開く`, primary: true });
-  choices.push({ value: "new", label: "新しい作品として始める", primary: !existing });
+  if (existing) choices.push({ value: "open", label: `「${otherTitle}」を開く`, look: "primary" });
+  choices.push({
+    value: "new",
+    label: "新しい作品として始める",
+    look: existing ? undefined : "primary",
+  });
   if (hasWork) choices.push({ value: "import", label: `「${curTitle}」に取り込む` });
   choices.push({ value: "cancel", label: "キャンセル" });
   const whose = existing

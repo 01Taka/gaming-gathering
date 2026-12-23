@@ -1,5 +1,6 @@
 // 全作品・これまでのバージョン・オリジナル素材を、1つの ZIP で保存する・読み込む。中身の作り方は backup.ts
 import { formatSize, makeSmallZip, type ZipFile } from "../../packages/shared/src/index.ts";
+import { notify } from "./ask.ts";
 import { refreshOwnAssets } from "./asset-store.ts";
 import { backupDue, backupFiles, planRestore, readBackup } from "./backup.ts";
 import { getSetting, readEverything, setSetting, writeRestored } from "./db.ts";
@@ -25,7 +26,7 @@ export async function backupAll() {
     );
   } catch (err) {
     console.error(err);
-    alert(`バックアップを作れませんでした: ${(err as Error).message}`);
+    notify(`バックアップを作れませんでした: ${(err as Error).message}`);
   } finally {
     setStudio({ backingUp: false });
     refreshBackupInfo();
@@ -85,5 +86,5 @@ export async function restoreAll(files: ZipFile[]) {
     both && `両方で別々に変わっていたので、両方残した作品: ${both}`,
     own && `足したオリジナル素材: ${own}`,
   ].filter(Boolean);
-  alert(`バックアップを読み込みました。\n${lines.map((l) => `・${l}`).join("\n")}`);
+  notify(`バックアップを読み込みました。\n${lines.map((l) => `・${l}`).join("\n")}`);
 }

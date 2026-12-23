@@ -22,6 +22,22 @@ export async function until(check, what, ms = 15000) {
   assert.fail(`時間切れ: ${what}`);
 }
 
+/** 確認や警告の画面で、ボタンを押す（label がなければ、1つだけのボタン）。出ていた文章を返す */
+export async function choose(page, label) {
+  const dialog = page.locator("#choice-dialog");
+  await dialog.waitFor();
+  const text = await dialog.locator("#choice-message").innerText();
+  await dialog.getByRole("button", label && { name: label, exact: true }).click();
+  return text;
+}
+
+/** ブラウザの alert・confirm・prompt は使わない。出たら errors に入れて、テストを失敗にする */
+export const noNativeDialogs = (page, errors) =>
+  page.on("dialog", (d) => {
+    errors.push(`ブラウザの画面が出ました: ${d.message()}`);
+    d.dismiss().catch(() => {});
+  });
+
 /** 開いてある制作ページの保存場所（IndexedDB）に、1つ書き込む */
 export const putStored = (page, store, value, key) =>
   page.evaluate(
@@ -72,12 +88,8 @@ export async function openBrowser({ onRelay } = {}) {
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
-    const dialogs = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("dialog", (d) => {
-      dialogs.push(d.message());
-      d.accept();
-    });
+    noNativeDialogs(page, errors);
     await page.goto(`${base}/config.js`);
     await page.evaluate(
       async ({ projects, settings }) => {
@@ -107,7 +119,6 @@ export async function openBrowser({ onRelay } = {}) {
     return {
       page,
       errors,
-      dialogs,
       /** ブラウザに保存されている作品 */
       saved: () =>
         page.evaluate(async () => {

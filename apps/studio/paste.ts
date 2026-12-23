@@ -29,4 +29,4 @@ export function madeByStudio(text: string): string | null {
 
 /** 貼り付けをやめたことを知らせる */
 export const warnPasteMistake = (message: string) =>
-  ask(message, [{ label: "わかった（貼り付けをやめる）", value: "ok", primary: true }]);
+  ask(message, [{ label: "わかった（貼り付けをやめる）", value: "ok", look: "primary" }]);

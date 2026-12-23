@@ -18,6 +18,7 @@ import { chromium } from "playwright-core";
 
 import { makeZip, readZip } from "../packages/shared/src/index.ts";
 import { findChrome } from "../scripts/find-chrome.mjs";
+import { choose, noNativeDialogs } from "./studio-page.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist", "site");
@@ -95,13 +96,7 @@ const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
-const dialogs = [];
-let refuse = false; // true なら、確認の質問に「いいえ」と答える
-page.on("dialog", (d) => {
-  dialogs.push(d.message());
-  if (refuse) return d.dismiss();
-  d.accept();
-});
+noNativeDialogs(page, pageErrors);
 
 /** ブラウザに保存されている中身 */
 const readAll = (target) =>
@@ -303,12 +298,12 @@ try {
   await mine(second.id).waitFor();
   assert.ok(await staged(second.id));
   // 全部やめるときは、中身を見せて確かめる
-  refuse = true;
   await page.click("#asset-discard");
-  refuse = false;
-  assert.ok(dialogs.at(-1).includes(`「${second.name}」を取り込む`), dialogs.at(-1));
+  const listed = await choose(page, "やめる");
+  assert.ok(listed.includes(`「${second.name}」を取り込む`), listed);
   assert.ok(await staged(second.id), "いいえなら、そのまま");
   await page.click("#asset-discard");
+  await choose(page, "変更をすべてやめる");
   assert.ok((await bar.isHidden()) && !(await mine(second.id).count()));
 
   // 文章には、差分ではなく理想の状態を全部書く。何度コピーしても同じ
@@ -572,6 +567,7 @@ try {
   assert.match(await mine(jump).innerText(), /新しい名前/);
   await page.locator('[data-group="folder:敵の音"] summary').click();
   await page.locator('[data-group="folder:敵の音"]').getByText("このフォルダを削除").click();
+  assert.match(await choose(page, "フォルダを削除する"), /素材は消えません/);
   await until(async () => (await stored()).own.every((a) => !a.folder), "フォルダの削除");
   await close();
 
@@ -598,14 +594,18 @@ try {
   // 削除: 使っている作品の名前を出す。コードはそのままで、代わりの素材が鳴る
   await openLibrary();
   await openOwn();
-  dialogs.length = 0;
   const target = row("新しい名前");
   if (!(await target.locator("[data-ui=asset-opts]").count()))
     await target.getByRole("button", { name: /名前やフォルダ/ }).click();
   await target.getByText("削除", { exact: false }).last().click();
+  if (process.env.SHOTS) {
+    await page.locator("#choice-dialog").waitFor();
+    await page.screenshot({ path: join(process.env.SHOTS, "delete-own.png") });
+  }
+  const warned = await choose(page, "削除する");
   await until(async () => (await stored()).own.length === 3, "削除");
-  assert.match(dialogs[0], /作品いち/);
-  assert.ok(!dialogs[0].includes("作品に\n"), "使っていない作品は出さない");
+  assert.match(warned, /作品いち/);
+  assert.ok(!warned.includes("作品に\n"), "使っていない作品は出さない");
   assert.ok((await codeNow()).includes(jump));
   assert.match(await mine(jump).innerText(), /ファイルがありません/);
 
@@ -795,17 +795,11 @@ try {
     await browser.newContext({ viewport: { width: 1280, height: 800 } })
   ).newPage();
   other.on("pageerror", (e) => pageErrors.push(e.message));
-  const messages = [];
-  other.on("dialog", async (d) => {
-    const text = d.message();
-    await d.accept().catch(() => {}); // たまに「もう閉じている」と返る。閉じていなければ、次の手順で止まる
-    messages.push(text); // 閉じてから次に進む
-  });
+  noNativeDialogs(other, pageErrors);
   await other.goto(`${base}/studio/`);
   await other.click("#student-dialog-later");
   await other.setInputFiles("#import-zip", zip);
-  await until(() => messages.length === 1, "全作品の読み込み");
-  assert.match(messages[0], /足した作品: 3/);
+  assert.match(await choose(other), /足した作品: 3/);
   const after = await readAll(other);
   const byKey = (list) => Object.fromEntries(list.map((p) => [p.key, p]));
   for (const [key, p] of Object.entries(byKey(before.projects))) {
@@ -820,8 +814,7 @@ try {
 
   // もう一度読み込んでも増えない
   await other.setInputFiles("#import-zip", zip);
-  await until(() => messages.length === 2, "2回目の読み込み");
-  assert.match(messages[1], /そのままの作品: 3/);
+  assert.match(await choose(other), /そのままの作品: 3/);
   assert.equal((await readAll(other)).projects.length, 3);
 
   // しばらく保存していないと、お知らせが出る。「あとで」で消え、開き直しても出ない
@@ -869,7 +862,7 @@ try {
   );
   const fresh = await (await browser.newContext()).newPage();
   fresh.on("pageerror", (e) => pageErrors.push(e.message));
-  fresh.on("dialog", (d) => d.accept());
+  noNativeDialogs(fresh, pageErrors);
   await fresh.goto(`${base}/studio/`);
   await fresh.click("#student-dialog-later");
   await fresh.setInputFiles("#import-zip", {
@@ -1069,6 +1062,7 @@ try {
   assert.equal(await page.inputValue("#pf-newai-wish"), "ボスを足す");
   // ボタン: 今のフォームの文章を全部消す。チェックボックスの設定は残す
   await page.click("#clear-form");
+  await choose(page, "すべて消す");
   assert.equal(await page.inputValue("#pf-newai-wish"), "");
   assert.ok(await page.isDisabled("#clear-form"));
   await purpose("assets");
@@ -1083,6 +1077,7 @@ try {
   if (process.env.SHOTS)
     await page.screenshot({ path: join(process.env.SHOTS, "assets-form.png") });
   await page.click("#clear-form");
+  await choose(page, "すべて消す");
   assert.equal(await page.inputValue("#pf-assets-usage"), "");
   assert.ok(!(await page.isChecked("#pf-assets-auto")));
   await purpose("bug");
@@ -1206,7 +1201,7 @@ try {
   console.log("サムネイル: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-studio-fail.png") }).catch(() => {});
-  console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors, dialogs);
+  console.error(`画面: ${join(tmpdir(), "gg-studio-fail.png")}`, pageErrors);
   throw err;
 } finally {
   await browser.close();

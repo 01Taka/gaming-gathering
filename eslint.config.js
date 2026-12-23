@@ -22,6 +22,9 @@ export default defineConfig([
       // 1. 等価演算子の強制
       eqeqeq: ["error", "always"],
 
+      // 画面の確認・警告は、制作ページの ask.ts の関数で出す（ブラウザの alert・confirm・prompt は使わない）
+      "no-alert": "error",
+
       // 2. デバッグコード防止
       "no-console": ["warn", { allow: ["warn", "error"] }],
       "no-debugger": "error",
@@ -59,6 +62,7 @@ export default defineConfig([
       globals: { ...globals.browser, ...globals.node },
     },
     rules: {
+      "no-alert": "error",
       "no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "no-irregular-whitespace": ["error", { skipTemplates: true }], // 画面の文では全角の空白を使う
       "no-useless-assignment": "off", // try の前に初期値を書く形を使う

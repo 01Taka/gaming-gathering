@@ -1,6 +1,7 @@
 // 開発エディタ: 今の状況を選び、書くところだけを書いて、AI に送る文章をコピーする画面
 import { useRef } from "react";
 
+import { askOk } from "./ask.ts";
 import { AssetWarning } from "./AssetWarning.tsx";
 import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
@@ -127,9 +128,9 @@ export function DevEditor() {
           size="small"
           id="clear-form"
           disabled={!clearableKeys(purpose.id).some((key) => values[key])}
-          onClick={() => {
-            if (confirm("このフォームに書いた文章をすべて消しますか？元に戻せません。"))
-              clearForm(purpose.id);
+          onClick={async () => {
+            const message = "このフォームに書いた文章をすべて消しますか？元に戻せません。";
+            if (await askOk(message, "すべて消す", { danger: true })) clearForm(purpose.id);
           }}
         >
           フォームをすべてクリア
