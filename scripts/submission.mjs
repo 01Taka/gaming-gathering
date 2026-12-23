@@ -18,6 +18,8 @@ import { MEMBER_ID_RE } from "../apps/studio/member-id.js";
 import {
   checkPackage,
   controlsText,
+  COVER_FILE,
+  coverBytes,
   GAME_ID_RE,
   LIMITS,
   readMeta,
@@ -192,7 +194,7 @@ function checkWork(files, memberId, formGameId) {
       `フォームの作品ID（${formGameId}）ではなく、game.js の gameId（${gameId}）を使いました`,
     );
   }
-  return { errors, warnings, code: result.code, gameId, meta };
+  return { errors, warnings, code: result.code, cover: result.cover, gameId, meta };
 }
 
 /**
@@ -338,9 +340,13 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
     }
   }
   const dir = join(root, folder);
+  // サムネイルが送られてこなければ（中継が前の版のときなど）、前のものを残す
+  const coverFile = join(dir, COVER_FILE);
+  const cover = work.cover ?? (existsSync(coverFile) ? readFileSync(coverFile) : null);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "game.js"), work.code);
+  if (cover) writeFileSync(coverFile, cover);
 
   const label = work.meta.title || gameId;
   const from =
@@ -388,6 +394,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   // まだマージされていない、前のIDでの提出
   const fromPr = await openPr(fromBranch);
   let pending = null;
+  let pendingCover = null;
   let pendingName = ""; // まだマージされていない提出のフォルダの名前
   // 前のIDの PR が、さらに前のIDのフォルダを消すものだったとき（マージされないうちに2回移した）、その場所
   const earlier = [];
@@ -410,6 +417,9 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     if (path) {
       pending = execFileSync("git", ["show", `FETCH_HEAD:${path}`], { cwd: root });
       pendingName = re.exec(path)[1];
+      const cover = `${dirname(path)}/${COVER_FILE}`;
+      if (git("ls-tree", "--name-only", "FETCH_HEAD", "--", cover))
+        pendingCover = execFileSync("git", ["show", `FETCH_HEAD:${cover}`], { cwd: root });
     }
   }
 
@@ -444,6 +454,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
       target ??= `games/${jstYear()}/${to}/${pendingName}`;
       mkdirSync(join(root, target), { recursive: true });
       writeFileSync(join(root, target, "game.js"), pending);
+      if (pendingCover) writeFileSync(join(root, target, COVER_FILE), pendingCover);
       notes.push("まだマージされていなかった提出の中身も入れました");
     }
   }
@@ -653,14 +664,14 @@ async function fromRelay(inputs, mainSha) {
   return submitWork({
     memberId: member,
     formGameId: game,
-    files: [{ name: "game.js", data: new TextEncoder().encode(readInbox(inputs)) }],
+    files: inboxFiles(readInbox(inputs)),
     origin: { kind: "studio", ticket },
     mainSha,
   });
 }
 
 /**
- * 中継が inbox/<受付番号> ブランチに置いた submission.json の game.js を読む
+ * 中継が inbox/<受付番号> ブランチに置いた submission.json を読む
  * （起動テストのジョブも同じものを読むので、ブランチは最後の report ジョブで消す）
  */
 function readInbox({ ticket, member, game }) {
@@ -669,7 +680,16 @@ function readInbox({ ticket, member, game }) {
   if (payload.memberId !== member || payload.gameId !== game || typeof payload.code !== "string") {
     throw new Error("受け付けた中身と入力が合いません");
   }
-  return payload.code;
+  return payload;
+}
+
+/** 受け付けた中身を、ZIP のときと同じファイルの並びにする。サムネイルに使えないものは入れない */
+function inboxFiles({ code, cover }) {
+  const image = coverBytes(cover);
+  return [
+    { name: "game.js", data: new TextEncoder().encode(code) },
+    ...(image ? [{ name: COVER_FILE, data: image }] : []),
+  ];
 }
 
 /**
@@ -681,7 +701,7 @@ async function extract(outFile) {
   if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") {
     const inputs = event.inputs ?? {};
     if (inputs.mode !== "submit" || !TICKET_RE.test(inputs.ticket ?? "")) return;
-    code = readInbox(inputs);
+    code = readInbox(inputs).code;
   } else {
     const fields = parseForm(event.issue?.body ?? "");
     const dl = await downloadZip(fields["ZIPファイル"] ?? "");

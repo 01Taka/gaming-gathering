@@ -19,6 +19,7 @@ export const ASSET_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 // 大きさの上限（仮の値。文化祭PCでの読み込み時間を見て調整する）
 export const LIMITS = {
   code: 200 * 1024,
+  cover: 300 * 1024,
   image: 2 * 1024 * 1024,
   sound: 5 * 1024 * 1024,
   total: 15 * 1024 * 1024,
@@ -87,7 +88,7 @@ const META_RE =
   /(GG\s*\.\s*defineGame\s*\(\s*\{[^{}]*?)([ \t]*\bmeta\s*:\s*\{(?:[^{}"'`]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)*\}[ \t]*,?[ \t]*\n?)/;
 
 /** meta の項目（書く順番）。ver だけが数字で、ほかは文字 */
-const META_KEYS = ["ver", "author", "title", "slug", "howToPlay", "colorTop", "colorBottom"];
+const META_KEYS = ["ver", "author", "title", "slug", "howToPlay"];
 
 /** key: "文字" の値を読む */
 function pickText(code, key) {
@@ -113,8 +114,6 @@ export function readMeta(code) {
     title: pickText(meta, "title"),
     slug: pickText(meta, "slug"),
     howToPlay: pickText(meta, "howToPlay"),
-    colorTop: pickText(meta, "colorTop"),
-    colorBottom: pickText(meta, "colorBottom"),
   };
 }
 
@@ -187,23 +186,54 @@ export function workFolderName(id, slug) {
   return `${id}-${sanitizeSlug(slug)}`;
 }
 
-// ---------------- サムネイル（タイトル画面の名前・説明・色） ----------------
+// ---------------- サムネイル（遊んでいる場面の画像） ----------------
 
-/** 色がない作品のタイトル画面（上・下）。エンジンの color.ts と同じ */
-export const TITLE_COLORS = ["#24476b", "#0d1626"];
-const COLOR_RE = /^#[0-9a-f]{6}$/i;
-
-/** タイトル画面の2色（上・下）。どちらかでも正しくなければ、決まった2色 */
-export function titleColors(top, bottom) {
-  return COLOR_RE.test(top) && COLOR_RE.test(bottom) ? [top, bottom] : [...TITLE_COLORS];
-}
-
-const SETUP_KEYS = ["title", "slug", "howToPlay", "colorTop", "colorBottom"];
+/** 作品のフォルダに入れるサムネイルのファイル名と、大きさ（エンジンの scene.ts と同じ） */
+export const COVER_FILE = "cover.jpg";
+export const COVER_WIDTH = 640;
+export const COVER_HEIGHT = 360;
 
 /**
- * AI が書いた #GG-SETUP（名前・説明・色）を読み取る。目印がなければ null。
- * 書いていない項目と、正しくない色は入れない
+ * サムネイルに使えるファイルか確かめる（JPEG の印・縦横・容量）。使えなければわけを返す
+ * @param {Uint8Array} bytes
+ * @returns {string} 使えるなら ""
  */
+export function coverProblem(bytes) {
+  if (bytes.length > LIMITS.cover)
+    return `大きすぎます（${formatSize(bytes.length)}、上限 ${formatSize(LIMITS.cover)}）`;
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return "JPEG ではありません";
+  // 区切り（FF xx 長さ）を順にたどって、縦横が書いてあるところ（SOF）を探す
+  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff;) {
+    const mark = bytes[at + 1];
+    if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark)) {
+      const height = bytes[at + 5] * 256 + bytes[at + 6];
+      const width = bytes[at + 7] * 256 + bytes[at + 8];
+      return width === COVER_WIDTH && height === COVER_HEIGHT
+        ? ""
+        : `大きさが ${COVER_WIDTH}×${COVER_HEIGHT} ではありません`;
+    }
+    at += 2 + bytes[at + 2] * 256 + bytes[at + 3];
+  }
+  return "JPEG として読めません";
+}
+
+/** サムネイルの data URL を中身（バイト列）にする。サムネイルに使えなければ null */
+export function coverBytes(url) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(url ?? ""));
+  if (!m || m[1].length > LIMITS.cover * 1.4) return null;
+  try {
+    const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+    return coverProblem(bytes) ? null : bytes;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------- タイトル画面の名前・説明 ----------------
+
+const SETUP_KEYS = ["title", "slug", "howToPlay"];
+
+/** AI が書いた #GG-SETUP（名前・説明）を読み取る。目印がなければ null。書いていない項目は入れない */
 export function parseSetup(text) {
   const m = /#GG-SETUP[^\n]*\n([\s\S]*?)(?:\*\/|```|$)/.exec(String(text ?? ""));
   if (!m) return null;
@@ -215,7 +245,7 @@ export function parseSetup(text) {
       .trim()
       .replace(/^(["'「])(.*)(["'」]),?$/, "$2")
       .trim();
-    if (!value || (kv[1].startsWith("color") && !COLOR_RE.test(value))) continue;
+    if (!value) continue;
     out[kv[1]] = value;
   }
   return out;
@@ -377,6 +407,7 @@ export function checkPackage(files) {
   const errors = [];
   const warnings = [];
   let code = null;
+  let cover = null;
   const assets = [];
   let total = 0;
   const seen = new Set();
@@ -400,6 +431,14 @@ export function checkPackage(files) {
       continue;
     }
     if (name === "gg.json") continue;
+    if (name === COVER_FILE) {
+      // 使えないサムネイルは、ないのと同じにする
+      const problem = coverProblem(file.data);
+      if (problem)
+        warnings.push(`サムネイル（${COVER_FILE}）は使えないので無視しました: ${problem}`);
+      else cover = file.data;
+      continue;
+    }
     const m = /^assets\/([^/]+)$/.exec(name);
     if (!m) {
       warnings.push(`使わないファイルなので無視しました: ${name}`);
@@ -450,7 +489,7 @@ export function checkPackage(files) {
   if (total > LIMITS.total) {
     errors.push(`全体が大きすぎます（${formatSize(total)}、上限 ${formatSize(LIMITS.total)}）`);
   }
-  return { errors, warnings, code, assets, prefix };
+  return { errors, warnings, code, cover, assets, prefix };
 }
 
 function commonFolder(names) {

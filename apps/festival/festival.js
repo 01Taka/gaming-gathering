@@ -150,7 +150,7 @@
       }
       run(msg.engine, "gg-engine.js");
       var GG = window.GG;
-      GG.config({ mode: "festival", player: msg.player });
+      GG.config({ mode: "festival", player: msg.player, cover: msg.cover });
       GG.addAssets(msg.assets);
       run(msg.code, "game.js");
       GG.boot();
@@ -229,6 +229,7 @@
           source: "gg-festival",
           engine: engineCode,
           assets: bundle.assets,
+          cover: bundle.cover,
           code: bundle.code,
           player: player,
         },

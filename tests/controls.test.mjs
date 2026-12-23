@@ -9,22 +9,11 @@ import {
   controlsText,
   controlsWith,
   readMeta,
-  TITLE_COLORS,
-  titleColors,
 } from "../apps/studio/rules.js";
-import * as color from "../packages/engine/src/color.ts";
 import * as engine from "../packages/engine/src/controls.ts";
 
 // エンジンと制作ページのテンプレートは同じ
 assert.deepEqual(engine.CONTROLS, CONTROLS);
-// タイトル画面の色も同じ
-assert.deepEqual(color.TITLE_COLORS, TITLE_COLORS);
-for (const [top, bottom] of [
-  ["#112233", "#ABCDEF"],
-  ["#112233", "red"],
-  ["", ""],
-])
-  assert.deepEqual(color.titleColors(top, bottom), titleColors(top, bottom));
 assert.deepEqual(CONTROLS.all, Object.keys(CONTROL_KINDS));
 
 // 書いていない・まちがっているときは全部使える

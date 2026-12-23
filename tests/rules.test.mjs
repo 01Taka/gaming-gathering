@@ -68,8 +68,6 @@ assert.deepEqual(readMeta(filled), {
   controls: "",
   timeLimit: null,
   howToPlay: "",
-  colorTop: "",
-  colorBottom: "",
   ver: 3,
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
@@ -94,8 +92,6 @@ assert.deepEqual(readMeta(again), {
   controls: "",
   timeLimit: null,
   howToPlay: "",
-  colorTop: "",
-  colorBottom: "",
   ver: 4,
 });
 // 書き戻しを2回しても同じ
@@ -226,16 +222,15 @@ console.log("prompts (assets): ok");
 }
 console.log("samples: ok");
 
-// サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す。色は #rrggbb だけ
+// サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す
 {
   const { dropSetup, hideMeta, parseSetup } = await import("../apps/studio/rules.js");
   const { buildThumbPrompt } = await import("../apps/studio/prompts.js");
   const answer =
-    "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\ncolorBottom: blue\nfoo: 1\n*/\n";
+    "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\nfoo: 1\n*/\n";
   assert.deepEqual(parseSetup(answer), {
     title: "ねこと魚: 海",
     slug: "cat-fish",
-    colorTop: "#1e3c72",
   });
   assert.deepEqual(parseSetup('```text\n#GG-SETUP\nhowToPlay: "よける"\n```\nどうぞ\ntitle: x'), {
     howToPlay: "よける",
@@ -253,8 +248,6 @@ console.log("samples: ok");
     title: "t",
     slug: "t-t",
     howToPlay: '1行目\n2行目 "引用"',
-    colorTop: "#1e3c72",
-    colorBottom: "#2a5298",
   };
   const oneLine = 'GG.defineGame({ api: 1, gameId: "k7q2xm4p", setup(g) {} });';
   for (const c of [memo + body, oneLine]) {
@@ -277,15 +270,61 @@ console.log("samples: ok");
       values: { ver: "1", wish: "x" },
     });
     assert.ok(text.includes('gameId: "k7q2xm4p"'), id);
-    assert.ok(!/2026-kind-gull|meta|howToPlay|colorTop|slug/.test(text), id);
+    assert.ok(!/2026-kind-gull|meta|howToPlay|slug/.test(text), id);
   }
   assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
   assert.match(buildPrompt("new", promptCtx).text, /はじめて game\.js を出すときだけ/);
   const ask = buildThumbPrompt(readMeta(full), "");
-  assert.match(ask, /上 #1e3c72、下 #2a5298/);
+  assert.match(ask, /- 名前: t\n- 説明: 1行目 2行目/);
+  assert.ok(!/色/.test(ask));
   assert.ok(!ask.includes("defineGame"));
 }
 console.log("setup: ok");
+
+// サムネイル: 640×360 の JPEG だけを受け取り、使えないものはないのと同じにする
+{
+  const { checkPackage, coverBytes, coverProblem, LIMITS } =
+    await import("../apps/studio/rules.js");
+  // JPEG の印 → 飛ばす区切り（APP0）→ 縦横の書いてある区切り（SOF0）
+  const jpeg = (w, h, extra = 0) =>
+    Uint8Array.from([
+      ...[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8],
+      ...[h >> 8, h & 255, w >> 8, w & 255, 3],
+      ...new Array(20 + extra).fill(0),
+    ]);
+  const url = (bytes, type = "image/jpeg") =>
+    `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+  const good = jpeg(640, 360);
+  assert.equal(coverProblem(good), "");
+  assert.match(coverProblem(jpeg(1280, 720)), /大きさ/);
+  assert.match(coverProblem(jpeg(640, 360, LIMITS.cover)), /大きすぎ/);
+  assert.match(coverProblem(Uint8Array.from([0x89, 0x50, 0x4e, 0x47])), /JPEG/);
+  assert.match(coverProblem(new Uint8Array()), /JPEG/);
+  assert.match(coverProblem(good.slice(0, 9)), /読めません/);
+  assert.deepEqual(coverBytes(url(good)), good);
+  for (const bad of [
+    undefined,
+    "",
+    url(good, "image/png"),
+    `${url(good)}") , url("x`,
+    url(jpeg(1, 1)),
+  ])
+    assert.equal(coverBytes(bad), null);
+
+  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: "move" });');
+  const pack = (data) =>
+    checkPackage([
+      { name: "game.js", data: code },
+      { name: "cover.jpg", data },
+    ]);
+  assert.deepEqual(pack(good).cover, good);
+  assert.deepEqual(pack(good).warnings, []);
+  const broken = pack(jpeg(1, 1));
+  assert.equal(broken.cover, null);
+  assert.deepEqual(broken.errors, []);
+  assert.match(broken.warnings[0], /サムネイル/);
+}
+console.log("cover: ok");
 
 // meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
 {

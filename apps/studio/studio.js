@@ -6,6 +6,8 @@ import {
   CONTROLS,
   controlsText,
   controlsWith,
+  COVER_FILE,
+  coverBytes,
   dropSetup,
   formatSize,
   GAME_ID_RE,
@@ -19,7 +21,6 @@ import {
   readMeta,
   sanitizeSlug,
   setMetaFields,
-  titleColors,
   workFolderName,
 } from "./rules.js";
 import { GENRES } from "./library.js";
@@ -65,6 +66,14 @@ import {
   waitResult,
   WORK_KEY_RE,
 } from "./submit.js";
+import {
+  ensureCover,
+  initCover,
+  readCover,
+  renderCover,
+  setHandShot,
+  stopShooting,
+} from "./cover.js";
 import { absorbAssets } from "./own-assets.js";
 import { readWishes } from "./asset-work.js";
 import { catalogText, loadLibrary, ownAssets, ownById, refreshOwnAssets } from "./asset-store.js";
@@ -98,6 +107,8 @@ let draft = {
   code: "",
   wishes: readWishes(), // 素材エディタの変更のうち、まだコードに入っていないもの（asset-work.js）
   gameId: "", // コードに id がないときだけ使う作品ID
+  coverAuto: true, // コードを貼るたびに、サムネイルを自動で撮り直す
+  cover: null, // サムネイルの絵 { image: data URL, base: 撮ったときのゲームの中身の印 }（cover.js）
   requests: [], // AI の「できない」答え（#GG-REQUEST）{ text: 開発者向け, student: 生徒向け, summary: できないこと, ver, engine, at }
   purpose: "", // 開発エディタで選んでいる状況
   prompts: {}, // 開発エディタの入力欄（状況ごと） { [状況]: { [欄]: 文字 } }
@@ -135,13 +146,15 @@ async function saveNow() {
   clearTimeout(saveTimer);
   savePending = false;
   try {
-    const { key, code, gameId, requests, purpose, prompts } = draft;
+    const { key, code, gameId, cover, coverAuto, requests, purpose, prompts } = draft;
     const { submitKey, submittedAs, lastSubmit, basedOn, copyOf, toldBoth, wishes } = draft;
     if (!key) return;
     await saveProject({
       key,
       code,
       gameId,
+      cover,
+      coverAuto,
       requests,
       purpose,
       prompts,
@@ -212,6 +225,10 @@ function showView(name) {
     view.hidden = view.id !== `view-${name}`;
   }
   if (name === "message") $("message-dot").hidden = true;
+  if (name === "thumb") {
+    ensureCover();
+    renderCover();
+  }
 }
 
 // ---------------- コード欄 ----------------
@@ -515,7 +532,7 @@ async function handlePasted(text) {
   }
   if (parseSetup(text) && !/GG\s*\.\s*defineGame/.test(text)) {
     await warnPasteMistake(
-      "これは、サムネイル（名前・説明・色）の答えです。\n右側の「サムネイル」のタブにある「AIの答えを貼り付ける」に貼ってください。",
+      "これは、サムネイル（名前・説明）の答えです。\n右側の「サムネイル」のタブにある「AIの答えを貼り付ける」に貼ってください。",
     );
     if (draft.code.trim()) showView("thumb");
     return false;
@@ -733,7 +750,7 @@ async function rememberVersion() {
     // どの版をもとにしたかは制作ページが覚えている（AI には書かせない）
     const basePrev = draft.basedOn?.ver === meta.ver ? draft.basedOn.prev : null;
     const notes = parseNotes(draft.code, basePrev);
-    // 名前・説明・色などを作品の欄で直しただけなら、同じ版の記録を書き換える（版は増やさない）
+    // 名前・説明などを作品の欄で直しただけなら、同じ版の記録を書き換える（版は増やさない）
     const same = historyItems.find(
       (h) => h.ver !== null && h.ver === meta.ver && sameExceptNames(h.code, draft.code),
     );
@@ -769,7 +786,7 @@ async function rememberVersion() {
   }
 }
 
-/** 作品ID・名前・説明・色など、画面で変えられる項目だけが違う（中身は同じ版） */
+/** 作品ID・名前・説明など、画面で変えられる項目だけが違う（中身は同じ版） */
 function sameExceptNames(a, b) {
   const blank = (code) => hideMeta(setMetaFields(code, { gameId: "" }));
   return blank(a) === blank(b);
@@ -1196,6 +1213,7 @@ function renderProjects() {
 async function openProject(p) {
   if (savePending) await saveNow();
   stopGame();
+  stopShooting();
   hideError();
   hideRequest();
   draft = {
@@ -1203,6 +1221,8 @@ async function openProject(p) {
     code: p.code ?? "",
     wishes: readWishes(p.wishes),
     gameId: p.gameId ?? "",
+    cover: readCover(p.cover),
+    coverAuto: p.coverAuto !== false,
     requests: p.requests ?? [],
     purpose: p.purpose ?? "",
     prompts: p.prompts ?? {},
@@ -1261,8 +1281,18 @@ async function createProject({
   submitKey = "",
   submittedAs = null,
   wishes,
+  cover = null,
+  coverAuto = true,
 } = {}) {
-  const p = { key: newProjectKey(), code, submitKey, submittedAs, wishes: readWishes(wishes) };
+  const p = {
+    key: newProjectKey(),
+    code,
+    submitKey,
+    submittedAs,
+    wishes: readWishes(wishes),
+    cover,
+    coverAuto,
+  };
   p.gameId = [gameId, readMeta(code).id].find((id) => GAME_ID_RE.test(id)) ?? uniqueGameId();
   await saveProject(p);
   projects = await listProjects();
@@ -1293,8 +1323,8 @@ async function removeProject(p) {
 
 /**
  * 貼り付けたコードを今の作品に入れてよいか確かめて、入れる。
- * 作品の情報（作品ID・名前・説明・色など）は制作ページが管理して、コードに書き戻す。
- * AI が決めた名前と色（#GG-SETUP）を使うのは、新しい作品のときだけ。
+ * 作品の情報（作品ID・名前・説明など）は制作ページが管理して、コードに書き戻す。
+ * AI が決めた名前（#GG-SETUP）を使うのは、新しい作品のときだけ。
  * @returns {Promise<boolean>} コードを入れたら true（そのあと実行する）
  */
 async function placePastedCode(code, setup) {
@@ -1402,7 +1432,6 @@ function fillMeta(code, { id, setup, prev, ver, notices = [] }) {
   if (prev.title === NO_TITLE)
     prev = { ...prev, title: "", slug: prev.slug === "game" ? "" : prev.slug };
   const first = (key) => prev[key] || setup[key] || pasted[key];
-  const colors = [prev, setup, pasted].find((o) => o.colorTop && o.colorBottom) ?? {};
   const title = first("title");
   const author = [prev.author, draft.memberId].find((a) => MEMBER_ID_RE.test(a));
   if (!title) notices.push("名前がまだありません。右側の「サムネイル」のタブで付けてください");
@@ -1418,8 +1447,6 @@ function fillMeta(code, { id, setup, prev, ver, notices = [] }) {
     title: title || NO_TITLE,
     slug: sanitizeSlug(first("slug")),
     howToPlay: first("howToPlay") || undefined,
-    colorTop: colors.colorTop,
-    colorBottom: colors.colorBottom,
   });
 }
 
@@ -1508,6 +1535,10 @@ window.addEventListener("message", (e) => {
     sendRun(frame);
     return;
   }
+  if (msg.source === "gg-play" && msg.type === "shot") {
+    setHandShot(msg.image, runState.code);
+    return;
+  }
   if (msg.source === "gg-play" && msg.type === "loop") {
     runState.looped = true;
     showError({
@@ -1533,6 +1564,7 @@ async function sendRun(frame) {
       code: guardLoops(runState.code, parse),
       assets,
       debug: debugMode(),
+      cover: draft.cover?.image,
     },
     "*",
   );
@@ -1564,6 +1596,9 @@ function handleGameMessage(msg) {
     tellBoth();
     $("play-status").textContent = `「${msg.title}」を実行中`;
     runState.frame?.focus();
+    // 遊び始めの読み込みと重ならないよう、少し待ってからサムネイルを撮る
+    const { frame } = runState;
+    setTimeout(() => runState.frame === frame && ensureCover(), 1000);
   } else if (msg.type === "error") {
     if (runState.looped) return; // くり返しを止めたときのエラー。もう行番号つきで出している
     runState.ok = false;
@@ -1867,30 +1902,22 @@ function fillAuthor() {
   applyNames({ author: draft.memberId });
 }
 
-// ---------------- サムネイル（タイトル画面の名前・説明・色） ----------------
+// ---------------- サムネイル（絵と、タイトル画面の名前・説明） ----------------
 
 /** サムネイルのタブで変えられる項目と、その入力欄 */
 const THUMB_INPUTS = {
   title: "game-title",
   howToPlay: "game-how",
-  colorTop: "game-top",
-  colorBottom: "game-bottom",
 };
-const THUMB_LABELS = {
-  title: "名前",
-  howToPlay: "説明",
-  colorTop: "上の色",
-  colorBottom: "下の色",
-};
+const THUMB_LABELS = { title: "名前", howToPlay: "説明" };
 
 /** AI の答えを貼り付ける前の値（「貼り付ける前に戻す」で使う） */
 let thumbUndo = null;
 
-/** 今のサムネイル。色がなければ、タイトル画面に出る決まった2色 */
+/** 今の名前と説明 */
 function thumbValues() {
-  const { title, howToPlay, colorTop, colorBottom } = readMeta(draft.code);
-  const [top, bottom] = titleColors(colorTop, colorBottom);
-  return { title, howToPlay, colorTop: top, colorBottom: bottom };
+  const { title, howToPlay } = readMeta(draft.code);
+  return { title, howToPlay };
 }
 
 /** サムネイルのタブをコードに合わせる */
@@ -1911,14 +1938,13 @@ function renderThumb() {
   const limit = Math.max(5, Math.min(90, Math.round(timeLimit ?? 30)));
   $("thumb-show-time").textContent = `制限時間 ${limit}秒`;
   renderThumbPreview();
+  renderCover();
 }
 
 /** 入力中の値で、タイトル画面の見本を出す */
 function renderThumbPreview() {
   $("thumb-show-title").textContent = $("game-title").value;
   $("thumb-show-how").textContent = $("game-how").value;
-  $("thumb-preview").style.setProperty("--top", $("game-top").value);
-  $("thumb-preview").style.setProperty("--bottom", $("game-bottom").value);
 }
 
 /** サムネイルの項目を変えて、コードに書き戻す */
@@ -1928,13 +1954,11 @@ function applyThumb(fields) {
   syncGameIdField();
 }
 
-/** 欄の値をコードに書き戻す。色は2つそろわないと使われないので、いつも2つとも書く */
+/** 欄の値をコードに書き戻す */
 function commitThumbInput(key) {
   const value = $(THUMB_INPUTS[key]).value.trim();
   thumbUndo = null; // 手で直した分まで戻さないように
   if (key === "title" && !value) $("game-title").value = readMeta(draft.code).title;
-  else if (key.startsWith("color"))
-    applyThumb({ colorTop: $("game-top").value, colorBottom: $("game-bottom").value });
   else applyThumb({ [key]: value });
   renderThumbPreview();
 }
@@ -1950,7 +1974,7 @@ async function pasteThumb(text) {
   }
   if (/GG\s*\.\s*defineGame/.test(text)) {
     await warnPasteMistake(
-      "これはゲームのコードです。ここでは名前・説明・色だけを変えられます。\nゲームのコードは、上の「📋 貼り付けて実行」で貼ってください。",
+      "これはゲームのコードです。ここでは名前・説明だけを変えられます。\nゲームのコードは、上の「📋 貼り付けて実行」で貼ってください。",
     );
     return;
   }
@@ -1965,14 +1989,9 @@ async function pasteThumb(text) {
     await warnPasteMistake(
       Object.keys(answer).length
         ? "今のサムネイルと同じ内容だったので、何も変えていません。"
-        : "名前・説明・色が見つかりませんでした。\n「修正依頼をコピー」した文章への AI の答えを、コードブロックごとコピーして貼り付けてください。",
+        : "名前・説明が見つかりませんでした。\n「修正依頼をコピー」した文章への AI の答えを、コードブロックごとコピーして貼り付けてください。",
     );
     return;
-  }
-  // 色は2つそろわないと使われないので、片方だけのときも2つとも書く
-  if (fields.colorTop || fields.colorBottom) {
-    fields.colorTop ??= before.colorTop;
-    fields.colorBottom ??= before.colorBottom;
   }
   thumbUndo = before;
   applyThumb(fields);
@@ -2004,7 +2023,7 @@ function initThumb() {
   });
 }
 
-/** 作品の欄で直した名前・説明・色などをコードに書き戻す（版は増やさない） */
+/** 作品の欄で直した名前・説明などをコードに書き戻す（版は増やさない） */
 function applyNames(fields) {
   if (!draft.code.trim()) return;
   applyCode(setMetaFields(draft.code, fields));
@@ -2029,6 +2048,8 @@ function applyCode(code) {
 function packageFiles(work, { forSubmit = false } = {}) {
   const meta = readMeta(work.code);
   const files = [{ name: "game.js", data: work.code }];
+  const cover = coverBytes(work.cover?.image);
+  if (cover) files.push({ name: COVER_FILE, data: cover });
   const own = ownIdsOf(work).map(ownById).filter(Boolean);
   if (!forSubmit) {
     for (const a of own) {
@@ -2047,6 +2068,8 @@ function packageFiles(work, { forSubmit = false } = {}) {
     info.assetMeta = Object.fromEntries(
       own.map((a) => [a.id, { genre: a.genre, folder: a.folder }]),
     );
+    if (cover) info.coverBase = work.cover.base;
+    info.coverAuto = work.coverAuto !== false;
     info.wishes = readWishes(work.wishes); // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用ZIPには入れない
     if (work.submitKey) {
@@ -2116,7 +2139,7 @@ function renderChecks() {
 const NO_HOW_TEXT =
   "⚠ 説明が空です。はじめて遊ぶ人に、遊び方が伝わりません（右側の「サムネイル」のタブで書けます）。このまま提出しますか？";
 
-function downloadSubmission() {
+async function downloadSubmission() {
   const items = renderChecks();
   const blocking = items.filter((i) => i.state === "ng");
   if (blocking.length) {
@@ -2124,6 +2147,7 @@ function downloadSubmission() {
     return;
   }
   if (!readMeta(draft.code).howToPlay.trim() && !confirm(NO_HOW_TEXT)) return;
+  if (!(await readyCover())) return;
   fillAuthor();
   download(
     `${draft.memberId}-${folderNameOf()}.zip`,
@@ -2522,6 +2546,19 @@ async function offerMove(oldMemberId) {
   if (c === "move") await moveProjects(list);
 }
 
+/** 提出の前に、サムネイルが付いた状態にする。撮っている途中なら待つ。付けられなければ false */
+async function readyCover() {
+  const wait = setTimeout(() => toast("サムネイルを撮っています。少し待ってください", 4000), 300);
+  await ensureCover();
+  clearTimeout(wait);
+  if (draft.cover) return true;
+  alert(
+    "サムネイルを撮れませんでした。\n右側の「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
+  );
+  showView("thumb");
+  return false;
+}
+
 async function oneClickSubmit() {
   if (submitBusy) return;
   const items = renderChecks();
@@ -2536,10 +2573,11 @@ async function oneClickSubmit() {
     fillAuthor();
     const meta = readMeta(draft.code);
     const gameId = draft.gameId;
-    const hash = await codeHash(draft.code);
+    if (!(await readyCover())) return;
+    const hash = await codeHash(draft.code + draft.cover.image);
     if (isSameAsLast(draft.lastSubmit, { memberId: draft.memberId, gameId, hash })) {
       alert(
-        "前に提出したものと、コードがまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、コードを変えてから押してください。",
+        "前に提出したものと、コードもサムネイルもまったく同じです。\nもう一度提出する必要はありません。直したいところがあれば、変えてから押してください。",
       );
       return;
     }
@@ -2603,6 +2641,7 @@ async function oneClickSubmit() {
       key: draft.submitKey,
       title: meta.title,
       code: draft.code,
+      cover: draft.cover.image,
     });
     if (!r.ok) {
       await updateProject(draft.key, {
@@ -2610,6 +2649,11 @@ async function oneClickSubmit() {
       });
       return;
     }
+    // 中継がまだ前の版だと、サムネイルは届かない
+    if (!r.cover)
+      toast("提出はできましたが、サムネイルは届きませんでした。部員に知らせてください", 8000, {
+        warn: true,
+      });
     const last = { ...sending, ticket: r.ticket };
     await updateProject(draft.key, {
       submittedAs: { memberId: draft.memberId, gameId },
@@ -2655,12 +2699,16 @@ async function importZip(file) {
   let submitKey = "";
   let submittedAs = null;
   let wishes;
+  let coverBase = "";
+  let coverAuto = true;
   const metaFile = files.find((f) => f.name.endsWith("gg.json"));
   if (metaFile) {
     try {
       const meta = JSON.parse(new TextDecoder().decode(metaFile.data));
       if (typeof meta.id === "string") gameId = meta.id;
       wishes = meta.wishes;
+      if (typeof meta.coverBase === "string") coverBase = meta.coverBase;
+      coverAuto = meta.coverAuto !== false;
       const labels =
         meta.assetLabels && typeof meta.assetLabels === "object" ? meta.assetLabels : {};
       const metas = meta.assetMeta && typeof meta.assetMeta === "object" ? meta.assetMeta : {};
@@ -2689,7 +2737,19 @@ async function importZip(file) {
   await refreshOwnAssets();
   for (const a of absorbAssets(assets, ownAssets)) await saveOwnAsset(a);
   await refreshOwnAssets();
-  await createProject({ code: result.code, gameId, submitKey, submittedAs, wishes });
+  const cover = result.cover && {
+    image: await bytesToDataUrl(result.cover, "image/jpeg"),
+    base: coverBase,
+  };
+  await createProject({
+    code: result.code,
+    gameId,
+    submitKey,
+    submittedAs,
+    wishes,
+    cover,
+    coverAuto,
+  });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)
     alert("読み込みましたが、直すところがあります:\n" + result.errors.join("\n"));
@@ -2783,7 +2843,10 @@ async function init() {
     runState.playSeq = null; // 貼り付けたら最新の版を遊ぶ
     $("play-version").value = "";
     renderPlayBanner();
-    if (await handlePasted(text)) runGame();
+    if (await handlePasted(text)) {
+      stopShooting();
+      runGame();
+    }
   };
   $("paste-run").addEventListener("click", async () => {
     let text = "";
@@ -2911,6 +2974,20 @@ async function init() {
 
   $("student-badge").addEventListener("click", () => askStudentId());
   initThumb();
+  initCover({
+    work: () => draft,
+    changed: scheduleSave,
+    play: () => {
+      if (runState.playSeq === null && runState.titleChanged) runGame();
+      else showView("game");
+      toast("遊びながら、好きな場面で「📷 サムネイルを撮る」を押してください", 5000);
+    },
+    shot: () => {
+      if (!runState.frame) return toast("ゲームが始まってから押してください");
+      runState.frame.contentWindow.postMessage({ source: "gg-studio", type: "shot" }, "*");
+      runState.frame.focus();
+    },
+  });
   $("game-slug").addEventListener("change", (e) => {
     const slug = sanitizeSlug(e.target.value);
     e.target.value = slug;

@@ -168,14 +168,14 @@ export async function warnUnknownAssets(code) {
 }
 
 /** ゲーム画面に渡す素材: コードに出てくるライブラリ・オリジナルの素材（代わりも入れる） */
-export async function playAssets(code) {
+export async function playAssets(code, { own = true } = {}) {
   await libraryReady();
   const assets = {};
   for (const id of libraryIdsIn(hideImports(code), lib)) {
     const url = await libDataUrl(id);
     if (url) assets[id] = url;
   }
-  for (const id of ownIdsIn(code)) {
+  for (const id of own ? ownIdsIn(code) : []) {
     const a = ownById(id);
     if (a) assets[id] = a.dataUrl;
   }

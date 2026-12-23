@@ -396,7 +396,7 @@
           </p>
         </div>
 
-        <!-- タイトル画面の名前・説明・色。ここで変えられるのはこの4つだけで、ゲームの動きは変わらない -->
+        <!-- サムネイルと、タイトル画面の名前・説明。ここで変えても、ゲームの動きは変わらない -->
         <div class="view" id="view-thumb">
           <div class="thumb-preview" id="thumb-preview" role="img" aria-label="タイトル画面の見本">
             <span class="thumb-title" id="thumb-show-title"></span>
@@ -405,7 +405,27 @@
             <span class="thumb-time" id="thumb-show-time"></span>
             <span class="thumb-start">スペース / クリック でスタート</span>
           </div>
-          <p class="note" id="thumb-empty">コードを貼ると、ここで名前・説明・色を変えられます。</p>
+          <p class="note" id="thumb-empty">
+            コードを貼ると、ここでサムネイル・名前・説明を変えられます。
+          </p>
+          <section class="covers" id="covers" hidden>
+            <img id="cover-image" alt="今のサムネイル" />
+            <div class="cover-side">
+              <div class="row">
+                <label class="inline toggle"
+                  ><input type="checkbox" id="cover-auto" /> サムネイルを自動で更新する</label
+                >
+                <details class="info">
+                  <summary aria-label="説明を見る" title="説明">i</summary>
+                  <div class="info-body">
+                    ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で適当に遊んで、ゲームオーバーになる0.5秒前を撮ります。チェックを外すと今の絵で固定され、遊びながら自分で撮れるようになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。
+                  </div>
+                </details>
+              </div>
+              <p class="note" id="cover-note" role="status"></p>
+              <button type="button" id="cover-play">📷 遊びながら撮る</button>
+            </div>
+          </section>
           <div class="form-grid" id="thumb-form">
             <label for="game-title">ゲーム名</label>
             <input id="game-title" autocomplete="off" />
@@ -415,13 +435,6 @@
               rows="2"
               placeholder="例: ← → で動かして、落ちてくる魚を集めよう"
             ></textarea>
-            <span class="form-label">背景の色</span>
-            <div class="row">
-              <label class="inline" for="game-top">上 <input type="color" id="game-top" /></label>
-              <label class="inline" for="game-bottom"
-                >下 <input type="color" id="game-bottom"
-              /></label>
-            </div>
           </div>
           <section class="thumb-ai" id="thumb-ai">
             <div class="head">
@@ -429,7 +442,7 @@
               <details class="info">
                 <summary aria-label="説明を見る" title="説明">i</summary>
                 <div class="info-body">
-                  ゲームを作っているチャットに送ってください。ここで変わるのは、名前・説明・背景の色だけです。ゲームのコードは変わりません。
+                  ゲームを作っているチャットに送ってください。ここで変わるのは、名前・説明だけです。ゲームのコードは変わりません。
                 </div>
               </details>
             </div>
@@ -438,7 +451,7 @@
               <textarea
                 id="thumb-wish"
                 rows="2"
-                placeholder="例: 説明を書いて。色は夜の海みたいにして"
+                placeholder="例: 説明を、小学生にも分かるようにして"
               ></textarea>
             </div>
             <div class="row">
@@ -461,6 +474,7 @@
         <div class="view" id="view-game">
           <div class="row">
             <button type="button" id="fullscreen">大きく表示</button>
+            <button type="button" id="cover-shot">📷 サムネイルを撮る</button>
             <label class="inline toggle"
               >当たり判定
               <select id="debug-toggle">

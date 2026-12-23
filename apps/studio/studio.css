@@ -1563,8 +1563,8 @@ button.quiet {
   container-type: inline-size;
   overflow: hidden;
   border-radius: 8px;
-  background:
-    linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), linear-gradient(var(--top), var(--bottom));
+  /* エンジンの titleBackground と同じ色と暗さ */
+  background: linear-gradient(#19324b, #090f1a);
   color: #fff;
   font-weight: 700;
   text-align: center;
@@ -1616,19 +1616,49 @@ button.quiet {
   border-radius: 6px;
   resize: vertical;
 }
-#thumb-form .form-label {
-  padding-top: 7px;
-  font-weight: 700;
+.thumb-preview.has-cover {
+  background:
+    linear-gradient(rgb(8 16 30 / 62%), rgb(8 16 30 / 62%)),
+    var(--cover) center / cover;
 }
-#thumb-form .inline {
-  padding-top: 0;
-  font-weight: 400;
+
+/* サムネイルの絵と、自動更新のチェックボックス */
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
 }
-#thumb-form input[type="color"] {
-  width: 56px;
-  height: 34px;
-  padding: 2px;
-  vertical-align: middle;
+.cover-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+#cover-image {
+  width: 200px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#cover-note {
+  margin: 0;
+}
+.covers[hidden],
+.covers [hidden],
+#cover-shot[hidden],
+#cover-note:empty {
+  display: none;
+}
+/* 裏で撮る枠。画面の外に置く（display: none だと描かれない） */
+.cover-frame {
+  position: fixed;
+  left: -2000px;
+  top: 0;
+  width: 640px;
+  height: 360px;
+  border: 0;
+  pointer-events: none;
 }
 .thumb-ai {
   display: flex;
