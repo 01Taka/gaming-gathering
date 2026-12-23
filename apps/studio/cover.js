@@ -9,8 +9,12 @@
 //   coverPast = [image, …]   前の絵。新しい順に PAST_MAX 枚まで
 import { parse } from "acorn";
 import { playAssets } from "./asset-state.js";
-import { guardLoops } from "./loop-guard.js";
-import { coverBytes, hideMeta, setMetaFields } from "./rules.js";
+import {
+  coverBytes,
+  guardLoops,
+  hideMeta,
+  setMetaFields,
+} from "../../packages/shared/src/index.ts";
 import { codeHash } from "./submit.js";
 import { $, fresh, toast } from "./ui.js";
 

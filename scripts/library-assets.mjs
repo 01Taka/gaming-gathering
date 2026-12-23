@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { libraryIdsIn } from "../apps/studio/library.js";
-import { ASSET_TYPES, extOf, hideImports } from "../apps/studio/rules.js";
+import { ASSET_TYPES, extOf, hideImports, libraryIdsIn } from "../packages/shared/src/index.ts";
 
 const libDir = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "library");
 const catalog = JSON.parse(readFileSync(join(libDir, "catalog.json"), "utf8"));

@@ -2,11 +2,20 @@
 // 書き出しは、1作品の ZIP は無圧縮（makeZip）、全作品のバックアップは圧縮（makeSmallZip）。
 // 読み込みは無圧縮と deflate に対応する。ブラウザと Node.js（22 以降）の両方で動く。
 
+/** ZIP に入っているファイル */
+export type ZipFile = { name: string; data: Uint8Array<ArrayBuffer> };
+/** ZIP に入れるファイル。deflated は、先に圧縮してあるときの中身 */
+type ZipInput = {
+  name: string;
+  data: Uint8Array<ArrayBuffer> | string;
+  deflated?: Uint8Array<ArrayBuffer>;
+};
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-let crcTable = null;
-function crc32(bytes) {
+let crcTable: Uint32Array | null = null;
+function crc32(bytes: Uint8Array): number {
   if (!crcTable) {
     crcTable = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -20,13 +29,9 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/**
- * 圧縮した ZIP を作る。縮まないファイル（画像や音）と、圧縮できないブラウザでは無圧縮で入れる
- * @param {{ name: string, data: Uint8Array | string }[]} files
- * @returns {Promise<Uint8Array>}
- */
-export async function makeSmallZip(files) {
-  const packed = [];
+/** 圧縮した ZIP を作る。縮まないファイル（画像や音）と、圧縮できないブラウザでは無圧縮で入れる */
+export async function makeSmallZip(files: ZipInput[]): Promise<Uint8Array<ArrayBuffer>> {
+  const packed: ZipInput[] = [];
   for (const file of files) {
     const data = typeof file.data === "string" ? encoder.encode(file.data) : file.data;
     const deflated = await deflateRaw(data);
@@ -39,13 +44,10 @@ export async function makeSmallZip(files) {
   return makeZip(packed);
 }
 
-/**
- * @param {{ name: string, data: Uint8Array | string, deflated?: Uint8Array }[]} files
- * @returns {Uint8Array}
- */
-export function makeZip(files) {
-  const parts = [];
-  const central = [];
+/** ZIP を作る（圧縮はしない） */
+export function makeZip(files: ZipInput[]): Uint8Array<ArrayBuffer> {
+  const parts: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
   let offset = 0;
   for (const file of files) {
     const name = encoder.encode(file.name);
@@ -103,7 +105,7 @@ export function makeZip(files) {
   return out;
 }
 
-async function deflateRaw(bytes) {
+async function deflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
   try {
     const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
     return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -112,17 +114,18 @@ async function deflateRaw(bytes) {
   }
 }
 
-async function inflateRaw(bytes) {
+async function inflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /**
- * @param {ArrayBuffer | Uint8Array} input
- * @param {{ maxTotal?: number }} [options] 展開後の合計サイズの上限（バイト）
- * @returns {Promise<{ name: string, data: Uint8Array }[]>} フォルダ自体は含まない
+ * ZIP の中のファイルを読む（フォルダ自体は含まない）。maxTotal は展開後の合計サイズの上限（バイト）
  */
-export async function readZip(input, options = {}) {
+export async function readZip(
+  input: ArrayBuffer | Uint8Array<ArrayBuffer>,
+  options: { maxTotal?: number } = {},
+): Promise<ZipFile[]> {
   const maxTotal = options.maxTotal ?? Infinity;
   let total = 0;
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -139,7 +142,7 @@ export async function readZip(input, options = {}) {
 
   const count = view.getUint16(endPos + 10, true);
   let pos = view.getUint32(endPos + 16, true);
-  const files = [];
+  const files: ZipFile[] = [];
   for (let i = 0; i < count; i++) {
     if (view.getUint32(pos, true) !== 0x02014b50) throw new Error("ZIPファイルが壊れています");
     const method = view.getUint16(pos + 10, true);
@@ -159,7 +162,7 @@ export async function readZip(input, options = {}) {
     const raw = bytes.subarray(start, start + compressedSize);
     total += size;
     if (total > maxTotal) throw new Error("ZIPの中身が大きすぎます");
-    let data;
+    let data: Uint8Array<ArrayBuffer>;
     if (method === 0) data = raw.slice();
     else if (method === 8) data = await inflateRaw(raw);
     else throw new Error(`対応していない圧縮方式です（${name}）`);

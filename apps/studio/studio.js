@@ -11,20 +11,27 @@ import {
   dropSetup,
   formatSize,
   GAME_ID_RE,
+  GENRES,
+  guardLoops,
   hideMeta,
   keyLabels,
-  linesAround,
   LIMITS,
+  linesAround,
+  loopMessage,
+  makeSmallZip,
+  makeZip,
+  MEMBER_ID_RE,
   newGameId,
   parseNotes,
   parseRequest,
   parseSetup,
   readMeta,
+  readZip,
   sanitizeSlug,
   setMetaFields,
+  toMemberId,
   workFolderName,
-} from "./rules.js";
-import { GENRES } from "./library.js";
+} from "../../packages/shared/src/index.ts";
 import { enqueue, feedbackEnabledBySite, flush, makeItem } from "./feedback.js";
 import {
   addHistory,
@@ -50,9 +57,6 @@ import {
   readBackup,
 } from "./backup.js";
 import { parse } from "acorn";
-import { guardLoops, loopMessage } from "./loop-guard.js";
-import { makeSmallZip, makeZip, readZip } from "./zip.js";
-import { MEMBER_ID_RE, toMemberId } from "./member-id.js";
 import {
   buildPrompt,
   buildThumbPrompt,

@@ -14,7 +14,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
 
-import { MEMBER_ID_RE } from "../apps/studio/member-id.js";
 import {
   checkPackage,
   controlsText,
@@ -22,11 +21,12 @@ import {
   coverBytes,
   GAME_ID_RE,
   LIMITS,
+  MEMBER_ID_RE,
   readMeta,
+  readZip,
   setMetaFields,
   workFolderName,
-} from "../apps/studio/rules.js";
-import { readZip } from "../apps/studio/zip.js";
+} from "../packages/shared/src/index.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const token = process.env.GITHUB_TOKEN;

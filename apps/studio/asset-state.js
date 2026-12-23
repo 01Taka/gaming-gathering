@@ -23,16 +23,19 @@ import {
   unmetWishes,
   usedAssets,
 } from "./asset-work.js";
-import { libraryIdsIn, OWN_ID_RE, ownIdsIn, unknownLibraryIdsIn } from "./library.js";
-import { swapsText } from "./prompts.js";
 import {
   defaultStandIn,
   hideAssets,
   hideImports,
+  libraryIdsIn,
   nullImagesIn,
+  OWN_ID_RE,
+  ownIdsIn,
   readAssets,
   setAssets,
-} from "./rules.js";
+  unknownLibraryIdsIn,
+} from "../../packages/shared/src/index.ts";
+import { swapsText } from "./prompts.js";
 import { toast } from "./ui.js";
 
 /**

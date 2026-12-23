@@ -4,19 +4,15 @@ import assert from "node:assert/strict";
 import {
   checkPackage,
   CONTROL_KINDS,
-  CONTROLS,
   controlKinds,
+  CONTROLS,
   controlsText,
   controlsWith,
-  KEY_LABELS,
   keyLabels,
   readMeta,
-} from "../apps/studio/rules.js";
+} from "../packages/shared/src/index.ts";
 import * as engine from "../packages/engine/src/controls.ts";
 
-// エンジンと制作ページのテンプレートは同じ
-assert.deepEqual(engine.CONTROLS, CONTROLS);
-assert.deepEqual(engine.KEY_LABELS, KEY_LABELS);
 assert.deepEqual(keyLabels("space-shift"), ["スペース", "シフト"]);
 assert.deepEqual(CONTROLS.all, Object.keys(CONTROL_KINDS));
 

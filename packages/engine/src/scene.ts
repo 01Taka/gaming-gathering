@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 
+import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
+import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
 import { type ControlKind, KEY_LABELS, kindOfButton, kindsOf } from "./controls";
@@ -13,8 +15,6 @@ import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } f
 
 /** オリジナル素材の ID（icon-mine-k7q2xm など。部員が用意した素材）。効果音・BGM はファイルも代わりの素材もなければ鳴らないだけ */
 const OWN_ID_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
-/** 代わりが使えない値の（書いていないときも）オリジナル素材の色 */
-const DEFAULT_COLOR = { icon: "#000000", bg: "#ffffff" };
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
 
@@ -22,9 +22,6 @@ export const WIDTH = 1280;
 export const HEIGHT = 720;
 export const MAX_TIME_LIMIT = 90;
 export const DEFAULT_TIME_LIMIT = 30;
-/** サムネイルの大きさ。制作ページの rules.js と同じ */
-const COVER_WIDTH = 640;
-const COVER_HEIGHT = 360;
 
 const FONT =
   'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';

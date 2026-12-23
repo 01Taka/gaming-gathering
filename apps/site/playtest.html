@@ -41,20 +41,21 @@
     </main>
     <script type="module">
       import { parse } from "acorn";
-      import { libraryIdsIn } from "../studio/library.js";
-      import { guardLoops, loopMessage } from "../studio/loop-guard.js";
-      import { MEMBER_ID_RE } from "../studio/member-id.js";
       import {
         ASSET_TYPES,
-        coverBytes,
-        COVER_FILE,
         controlKinds,
         controlsText,
+        COVER_FILE,
+        coverBytes,
         extOf,
         GAME_ID_RE,
+        guardLoops,
+        libraryIdsIn,
+        loopMessage,
+        MEMBER_ID_RE,
         readMeta,
         SLUG_RE,
-      } from "../studio/rules.js";
+      } from "../../packages/shared/src/index.ts";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;

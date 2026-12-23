@@ -24,9 +24,14 @@ import {
   wishStandIn,
   wishSwap,
 } from "./asset-work.js";
-import { GENRES, OWN_ID_RE } from "./library.js";
+import {
+  defaultStandIn,
+  GENRES,
+  LIMITS,
+  OWN_ID_RE,
+  readMeta,
+} from "../../packages/shared/src/index.ts";
 import { buildAssetSyncPrompt } from "./prompts.js";
-import { defaultStandIn, LIMITS, readMeta } from "./rules.js";
 import { deleteOwnAsset } from "./store.js";
 import { $, copyText, makeButton, makeText, toast } from "./ui.js";
 

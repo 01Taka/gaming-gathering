@@ -122,12 +122,12 @@ wishes: {
 }, // まだコードに入っていない変更。コードが合ったものから消える
 ```
 
-- 取り込んだ素材は、コードの中だけにある。ライブラリの素材は `imports`、オリジナル素材は `standIns` のキー（前の版に戻すと、取り込みも戻る）。コードで使っているライブラリの素材は、`imports` になくても取り込んだものとして扱う。読み書きは `rules.js` の `readAssets`・`setAssets`・`hideAssets`。貼り付けたときに、`gameId` の下の決まった形にそろえる。AI にも見せるので `meta` の外に置く。
+- 取り込んだ素材は、コードの中だけにある。ライブラリの素材は `imports`、オリジナル素材は `standIns` のキー（前の版に戻すと、取り込みも戻る）。コードで使っているライブラリの素材は、`imports` になくても取り込んだものとして扱う。読み書きは `game-code.ts` の `readAssets`・`setAssets`・`hideAssets`。貼り付けたときに、`gameId` の下の決まった形にそろえる。AI にも見せるので `meta` の外に置く。
 - 画面に出すのは「コードの状態 + `wishes`」（`desiredAssets`）。違うところは `unmetWishes`、貼り付けたコードを整えるのは `takeCode`。`asset-work.js` にまとめ、画面なしでテストする。
 - **取り込みは人が決め、代わりは AI も決める。** 覚えておくのは、人が自分で選んだ代わりだけ。取り込んだときの初期値は AI が仮の代わりで埋めてよいので、違っていても目立たせない。
 - 入れ替えが終わったかは、もとの ID がコードから消えたかで見る。A と B の取りかえっこだけは両方とも残るので、ID の並びが前のコードと変わったかで見る。
 - `folder` は1つの文字だけ。フォルダの一覧は素材から作るので、空のフォルダは残らない。
-- 上限は `rules.js` の `LIMITS`: 全部で300個（`ownCount`）、1作品で40個（`assetCount`）。
+- 上限は `files.ts` の `LIMITS`: 全部で300個（`ownCount`）、1作品で40個（`assetCount`）。
 - #80 より前の ID（`o…`）は、はじめて開いたときに前へ `se-mine-` などを付ける（`giveOwnIds`）。前の割り当て（素材ID → オリジナル素材）は引き継がない。
 
 ### 前の版に戻すとき
@@ -140,7 +140,7 @@ wishes: {
 
 画像の代わりには `null` を書かない（#82）。取り込んだときに初期値の色を入れ、コードに `null` とあっても `readAssets` が初期値の色として読む。貼り付けたコードで AI が画像を `null` にしていたら、前の代わりに戻して知らせる。AI は初期値のままのものを仮の代わりで埋め、提出のチェックは初期値のままのものと使えない値を知らせる。「黒がよくて選んだ」のか「初期値のまま」なのかは区別しない。
 
-内蔵の効果音は `packages/engine/src/builtin-sounds.js` にあり、ビルドで制作ページにもコピーして、試し聞きに使う。
+内蔵の効果音は `packages/engine/src/builtin-sounds.js` にあり、制作ページの試し聞きでも同じものを使う。
 
 ビルドは `game.js` の中の文字列から素材ID を探すので、`standIns` に書いたライブラリの素材も自動で入る。
 
@@ -152,19 +152,19 @@ wishes: {
 
 ### どこを見ればよいか
 
-| ファイル                       | 役割                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `apps/studio/asset-editor.js`  | トップ画面。コードと違うところを目立たせる、AI に伝える                   |
-| `apps/studio/asset-state.js`   | コードと覚えてある変更を合わせて読む。貼り付けたコードを整える            |
-| `apps/studio/asset-picker.js`  | 素材を選ぶモーダル（取り込む・入れ替える・代わりを選ぶ で共通）           |
-| `apps/studio/asset-work.js`    | 取り込み・入れ替え・変更の件数などの計算（画面によらない）                |
-| `apps/studio/asset-store.js`   | ライブラリとオリジナル素材の読み込み、名前、AI に送る一覧                 |
-| `apps/studio/asset-rows.js`    | 素材の行と試し聞き                                                        |
-| `apps/studio/own-add.js`       | オリジナル素材の追加とスプライトシート                                    |
-| `apps/studio/own-assets.js`    | ID・名前・フォルダ・ZIP からの読み込みの計算                              |
-| `apps/studio/library.js`       | ID の形（`OWN_ID_RE`）、代わりに書ける値（`standInKind`）、内蔵の音の名前 |
-| `apps/studio/rules.js`         | コードの中の `imports` と `standIns` の読み書き                           |
-| `apps/studio/prompts.js`       | 素材の理想の状態（`assetRules`）と、AI に伝える文章                       |
-| `packages/engine/src/scene.ts` | 代わりの素材を使うところ（`standIn`）                                     |
-| `tests/own-assets.test.mjs`    | 計算と文章のテスト（`npm test`）                                          |
-| `tests/studio.browser.mjs`     | 本物の Chrome で通しで動かすテスト（`npm run test:browser`）              |
+| ファイル                           | 役割                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| `apps/studio/asset-editor.js`      | トップ画面。コードと違うところを目立たせる、AI に伝える                   |
+| `apps/studio/asset-state.js`       | コードと覚えてある変更を合わせて読む。貼り付けたコードを整える            |
+| `apps/studio/asset-picker.js`      | 素材を選ぶモーダル（取り込む・入れ替える・代わりを選ぶ で共通）           |
+| `apps/studio/asset-work.js`        | 取り込み・入れ替え・変更の件数などの計算（画面によらない）                |
+| `apps/studio/asset-store.js`       | ライブラリとオリジナル素材の読み込み、名前、AI に送る一覧                 |
+| `apps/studio/asset-rows.js`        | 素材の行と試し聞き                                                        |
+| `apps/studio/own-add.js`           | オリジナル素材の追加とスプライトシート                                    |
+| `apps/studio/own-assets.js`        | ID・名前・フォルダ・ZIP からの読み込みの計算                              |
+| `packages/shared/src/library.ts`   | ID の形（`OWN_ID_RE`）、代わりに書ける値（`standInKind`）、内蔵の音の名前 |
+| `packages/shared/src/game-code.ts` | コードの中の `imports` と `standIns` の読み書き                           |
+| `apps/studio/prompts.js`           | 素材の理想の状態（`assetRules`）と、AI に伝える文章                       |
+| `packages/engine/src/scene.ts`     | 代わりの素材を使うところ（`standIn`）                                     |
+| `tests/own-assets.test.mjs`        | 計算と文章のテスト（`npm test`）                                          |
+| `tests/studio.browser.mjs`         | 本物の Chrome で通しで動かすテスト（`npm run test:browser`）              |

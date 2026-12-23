@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { COVER_FILE, coverBytes } from "../apps/studio/rules.js";
+import { COVER_FILE, coverBytes } from "../packages/shared/src/index.ts";
 import { listGameRefs } from "./festival-config.mjs";
 import { findChrome } from "./find-chrome.mjs";
 import { libraryAssets } from "./library-assets.mjs";

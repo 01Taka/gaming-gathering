@@ -1,9 +1,8 @@
 // オリジナル素材（部員が自分で用意したファイル）の決まりごと。画面にも保存にもよらない計算だけを置く。
 // ファイル・名前・フォルダ・ID はこのブラウザの全作品で共有し、コードには ID を直接書く。
 //   共有: { id: "se-mine-k7q2xm", label, ext, size, dataUrl, genre, folder, addedAt }
-//   作品: 取り込んだ素材と、ファイルがないときの代わりは、コードの standIns にだけ書く（rules.js の readAssets / setAssets）
-import { ASSET_TYPES } from "./rules.js";
-import { GENRES, OWN_ID_RE } from "./library.js";
+//   作品: 取り込んだ素材と、ファイルがないときの代わりは、コードの standIns にだけ書く（game-code.ts の readAssets / setAssets）
+import { ASSET_TYPES, GENRES, OWN_ID_RE } from "../../packages/shared/src/index.ts";
 
 /** 名前とフォルダの長さ */
 export const LABEL_MAX = 30;

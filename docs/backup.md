@@ -68,10 +68,10 @@
 
 ### どこを見ればよいか
 
-| ファイル                   | 役割                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| `apps/studio/backup.js`    | ZIP の中身、読み込んだときの合流（`planRestore`）、お知らせの条件（`backupDue`）      |
-| `apps/studio/zip.js`       | ZIP の読み書き（`makeSmallZip` が圧縮あり）                                           |
-| `apps/studio/store.js`     | まとめて読む `readEverything`、まとめて書く `writeRestored`（失敗したら何も書かない） |
-| `tests/backup.test.mjs`    | 計算のテスト（`npm test`）                                                            |
-| `tests/studio.browser.mjs` | 保存して、別のブラウザで読み込むテスト（`npm run test:browser`）                      |
+| ファイル                     | 役割                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `apps/studio/backup.js`      | ZIP の中身、読み込んだときの合流（`planRestore`）、お知らせの条件（`backupDue`）      |
+| `packages/shared/src/zip.ts` | ZIP の読み書き（`makeSmallZip` が圧縮あり）                                           |
+| `apps/studio/store.js`       | まとめて読む `readEverything`、まとめて書く `writeRestored`（失敗したら何も書かない） |
+| `tests/backup.test.mjs`      | 計算のテスト（`npm test`）                                                            |
+| `tests/studio.browser.mjs`   | 保存して、別のブラウザで読み込むテスト（`npm run test:browser`）                      |

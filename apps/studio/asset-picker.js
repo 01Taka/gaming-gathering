@@ -13,10 +13,15 @@ import {
   standInOf,
 } from "./asset-store.js";
 import { assetRow } from "./asset-rows.js";
-import { BUILTIN_SE, GENRES, sortLibrary, standInKind } from "./library.js";
+import {
+  BUILTIN_SE,
+  formatSize,
+  GENRES,
+  sortLibrary,
+  standInKind,
+} from "../../packages/shared/src/index.ts";
 import { initOwnAdd, openAddOwn } from "./own-add.js";
 import { foldersOf, LABEL_MAX, uniqueLabel } from "./own-assets.js";
-import { formatSize } from "./rules.js";
 import { saveOwnAsset } from "./store.js";
 import { $, makeButton, toast } from "./ui.js";
 

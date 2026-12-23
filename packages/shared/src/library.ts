@@ -1,9 +1,11 @@
 // 素材ライブラリ（library/catalog.json）の決まりごと。制作ページ・ビルド・テストで共通に使う
 // 設計: docs/plans/asset-library.md
-import { ASSET_TYPES, extOf } from "./rules.js";
+import { ASSET_TYPES, type AssetKind, extOf } from "./files.ts";
+
+export type Genre = "se" | "bgm" | "icon" | "bg";
 
 /** ジャンル: フォルダ名・ID の頭・素材の種類 */
-export const GENRES = {
+export const GENRES: Record<Genre, { label: string; kind: AssetKind }> = {
   se: { label: "効果音", kind: "sound" },
   bgm: { label: "BGM", kind: "sound" },
   icon: { label: "アイコン", kind: "image" },
@@ -13,6 +15,29 @@ export const GENRES = {
 /** ライブラリの素材ID: <ジャンル>-<半角の小文字・数字・-> */
 export const LIBRARY_ID_RE = /^(se|bgm|icon|bg)-[a-z0-9][a-z0-9-]{0,40}$/;
 
+/** ライブラリの素材1つ */
+export type LibraryAsset = {
+  id: string;
+  genre: Genre;
+  kind: AssetKind;
+  name: string;
+  /** library/ からの相対パス */
+  file: string;
+  license: string;
+  /** 出どころの URL かメンバーID */
+  source: string;
+  author: string;
+  tags?: string[];
+  /** 小ジャンル */
+  group?: string;
+};
+
+/** library/catalog.json の中身。groups は小ジャンルの名前で、並べる順番にもなる */
+export type Catalog = {
+  assets: LibraryAsset[];
+  groups?: Partial<Record<Genre, string[]>>;
+};
+
 /** 今ライブラリに入れてよいライセンス */
 export const LICENSES = ["CC0"];
 
@@ -20,40 +45,43 @@ export const LICENSES = ["CC0"];
  * catalog.json の中身を確かめ、問題の一覧を返す（空なら OK）。
  * fileExists(path) は library/ からの相対パスのファイルがあるかを返す関数（ブラウザでは省略可）
  */
-export function validateCatalog(catalog, fileExists) {
-  const errors = [];
+export function validateCatalog(data: unknown, fileExists?: (path: string) => boolean): string[] {
+  const errors: string[] = [];
+  // 人が書いたファイルなので、型のとおりとは限らない。1つずつ確かめる
+  const catalog = data as { assets?: unknown; groups?: unknown } | null | undefined;
   if (!catalog || !Array.isArray(catalog.assets)) {
     return ['catalog.json に "assets" の配列がありません'];
   }
-  // 小ジャンル（groups）: { ジャンル: [小ジャンルの名前, …] }。並べる順番にもなる
-  const groups = catalog.groups ?? {};
+  const groups = (catalog.groups ?? {}) as Record<string, unknown>;
   if (typeof groups !== "object" || Array.isArray(groups)) {
     errors.push('"groups" は { ジャンル: [小ジャンルの名前] } の形にしてください');
   } else {
     for (const [genre, list] of Object.entries(groups)) {
-      if (!GENRES[genre]) errors.push(`groups の ${genre} はジャンルではありません`);
+      if (!Object.hasOwn(GENRES, genre)) errors.push(`groups の ${genre} はジャンルではありません`);
       if (!Array.isArray(list) || !list.every((g) => typeof g === "string" && g.trim()))
         errors.push(`groups.${genre} は小ジャンルの名前の配列にしてください`);
     }
   }
-  const ids = new Set();
-  const files = new Set();
-  catalog.assets.forEach((a, i) => {
+  const ids = new Set<unknown>();
+  const files = new Set<string>();
+  catalog.assets.forEach((a: (Partial<LibraryAsset> & { builtin?: unknown }) | null, i) => {
     const where = `assets[${i}]${a && a.id ? `（${a.id}）` : ""}`;
-    const bad = (msg) => errors.push(`${where}: ${msg}`);
+    const bad = (msg: string): void => {
+      errors.push(`${where}: ${msg}`);
+    };
     if (!a || typeof a !== "object") return bad("中身がありません");
     if (!LIBRARY_ID_RE.test(a.id || ""))
       bad("id は「ジャンル-英小文字」の形にしてください（例 se-coin）");
-    else if (/^[a-z]+-mine-/.test(a.id))
+    else if (/^[a-z]+-mine-/.test(a.id || ""))
       bad("「〇〇-mine-」で始まる id はオリジナル素材の ID なので使えません");
     if (ids.has(a.id)) bad("同じ id がほかにもあります");
     ids.add(a.id);
-    const genre = GENRES[a.genre];
+    const genre = a.genre && GENRES[a.genre];
     if (!genre) bad(`genre は ${Object.keys(GENRES).join(" / ")} のどれかにしてください`);
     else if (a.id && !a.id.startsWith(`${a.genre}-`)) bad(`id は「${a.genre}-」で始めてください`);
     if (!a.name || typeof a.name !== "string") bad("name（日本語の名前）がありません");
     if (genre && a.kind !== genre.kind) bad(`kind は "${genre.kind}" にしてください`);
-    if (!LICENSES.includes(a.license)) bad(`license は ${LICENSES.join(" / ")} だけです`);
+    if (!LICENSES.includes(a.license ?? "")) bad(`license は ${LICENSES.join(" / ")} だけです`);
     if (!a.source || typeof a.source !== "string")
       bad("source（出どころの URL かメンバーID）がありません");
     if (!a.author || typeof a.author !== "string") bad("author（作者）がありません");
@@ -63,10 +91,10 @@ export function validateCatalog(catalog, fileExists) {
     )
       bad("tags は文字の配列にしてください");
     if (a.group !== undefined) {
-      const list = Array.isArray(groups[a.genre]) ? groups[a.genre] : null;
+      const list = a.genre && groups[a.genre];
       if (typeof a.group !== "string" || !a.group.trim())
         bad("group は小ジャンルの名前にしてください");
-      else if (list && !list.includes(a.group))
+      else if (Array.isArray(list) && !list.includes(a.group))
         bad(`group「${a.group}」が groups.${a.genre} にありません`);
     }
     if (a.builtin !== undefined)
@@ -86,10 +114,13 @@ export function validateCatalog(catalog, fileExists) {
   return errors;
 }
 
+/** ID だけ分かればよいときの catalog */
+type IdList = { assets: { id: string }[] };
+
 /** コードの中の文字列（"…" '…' `…`）に出てくるライブラリの素材IDを、catalog にあるものだけ返す */
-export function libraryIdsIn(code, catalog) {
-  const known = new Map(catalog.assets.map((a) => [a.id, a]));
-  const used = new Set();
+export function libraryIdsIn(code: string, catalog: IdList): string[] {
+  const known = new Set(catalog.assets.map((a) => a.id));
+  const used = new Set<string>();
   for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
     if (known.has(m[1])) used.add(m[1]);
   }
@@ -97,7 +128,7 @@ export function libraryIdsIn(code, catalog) {
 }
 
 /** エンジンに内蔵の効果音（ファイルがなくても鳴る） */
-export const BUILTIN_SE = {
+export const BUILTIN_SE: Record<string, string> = {
   jump: "ジャンプ",
   coin: "コイン",
   shoot: "発射",
@@ -108,8 +139,8 @@ export const BUILTIN_SE = {
 };
 
 /** コードの中の g.sound.play("…") に直接書いてある、内蔵の効果音 */
-export function builtinSeIn(code) {
-  const used = new Set();
+export function builtinSeIn(code: string): string[] {
+  const used = new Set<string>();
   for (const m of code.matchAll(/\bsound\s*\.\s*play\s*\(\s*["'`]([a-z]+)["'`]/g)) {
     if (Object.hasOwn(BUILTIN_SE, m[1])) used.add(m[1]);
   }
@@ -118,7 +149,7 @@ export function builtinSeIn(code) {
 
 /**
  * オリジナル素材の ID（se-mine-k7q2xm など）。登録したときに決まり、どの作品でも同じ。
- * 提出した作品ではファイルがないので、standIns の代わりになる（初期値は rules.js の defaultStandIn）
+ * 提出した作品ではファイルがないので、standIns の代わりになる（初期値は game-code.ts の defaultStandIn）
  */
 export const OWN_ID_RE = /^(se|bgm|icon|bg)-mine-([a-z0-9][a-z0-9-]{0,29})$/;
 
@@ -126,18 +157,19 @@ const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
 
 /** 素材ID のジャンル（se-coin → se） */
-export function genreOfId(id) {
-  return Object.hasOwn(BUILTIN_SE, id) ? "se" : id.slice(0, id.indexOf("-"));
+export function genreOfId(id: string): Genre {
+  return Object.hasOwn(BUILTIN_SE, id) ? "se" : (id.slice(0, id.indexOf("-")) as Genre);
 }
 
 /**
- * オリジナル素材の代わりに書いた値の種類。使えない値なら ""
- * @param {string} genre オリジナル素材のジャンル
- * @param {string | null} value
- * @param {(id: string) => { genre: string } | undefined} find ライブラリの素材をさがす関数
- * @returns {"library" | "builtin" | "color" | "emoji" | ""}
+ * オリジナル素材（ジャンルは genre）の代わりに書いた値の種類。使えない値なら ""。
+ * find は、ライブラリの素材を ID でさがす関数
  */
-export function standInKind(genre, value, find) {
+export function standInKind(
+  genre: Genre,
+  value: string | null | undefined,
+  find: (id: string) => { genre: Genre } | undefined,
+): "library" | "builtin" | "color" | "emoji" | "" {
   if (!value) return "";
   if (genre === "se" && Object.hasOwn(BUILTIN_SE, value)) return "builtin";
   if (find(value)?.genre === genre) return "library";
@@ -148,8 +180,8 @@ export function standInKind(genre, value, find) {
 }
 
 /** コードの中の文字列に出てくるオリジナル素材の ID */
-export function ownIdsIn(code) {
-  const used = new Set();
+export function ownIdsIn(code: string): string[] {
+  const used = new Set<string>();
   for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-mine-[a-z0-9-]+)["'`]/g)) {
     if (OWN_ID_RE.test(m[1])) used.add(m[1]);
   }
@@ -160,9 +192,9 @@ export function ownIdsIn(code) {
  * コードに書かれているのに、ライブラリにない素材ID（AI が作ってしまった ID など）。
  * 「se-」などで始まる文字列だけを見る
  */
-export function unknownLibraryIdsIn(code, catalog) {
+export function unknownLibraryIdsIn(code: string, catalog: IdList): string[] {
   const known = new Set(catalog.assets.map((a) => a.id));
-  const unknown = new Set();
+  const unknown = new Set<string>();
   for (const m of code.matchAll(/["'`]((?:se|bgm|icon|bg)-[a-z0-9-]+)["'`]/g)) {
     if (!known.has(m[1]) && !OWN_ID_RE.test(m[1])) unknown.add(m[1]);
   }
@@ -170,105 +202,37 @@ export function unknownLibraryIdsIn(code, catalog) {
 }
 
 /**
- * AI に送る素材一覧の行。番号だけ違う素材（se-ui-switch-1 〜 38 など）は1行にまとめる。
+ * AI に送る素材一覧の行（渡した順）。番号だけ違う素材（se-ui-switch-1 〜 38 など）は1行にまとめる。
  * 例: 「- se-impact-glass-heavy-0〜4: 衝撃（ガラス・強） 0〜4」
- * @param {{ id: string, name: string }[]} assets 並べたい順
- * @returns {string[]}
  */
-export function compactAssetLines(assets) {
-  const runs = [];
+export function compactAssetLines(assets: { id: string; name: string }[]): string[] {
+  const runs: { prefix: string; base: string; from: number; to: number; line: string }[] = [];
   for (const a of assets) {
     const idm = /^(.*-)(\d+)$/.exec(a.id);
     const nm = / (\d+)$/.exec(a.name);
     const last = runs.at(-1);
+    const line = `- ${a.id}: ${a.name}`;
     if (idm && nm && Number(idm[2]) === Number(nm[1])) {
       const n = Number(idm[2]);
       const base = a.name.slice(0, -nm[0].length);
-      if (last && last.prefix === idm[1] && last.base === base && n === last.to + 1) {
+      if (last?.prefix === idm[1] && last.base === base && n === last.to + 1) {
         last.to = n;
         continue;
       }
-      runs.push({ prefix: idm[1], base, from: n, to: n, a });
+      runs.push({ prefix: idm[1], base, from: n, to: n, line });
       continue;
     }
-    runs.push({ a });
+    runs.push({ prefix: "", base: "", from: 0, to: 0, line });
   }
   return runs.map((r) =>
-    r.prefix === undefined || r.from === r.to
-      ? `- ${r.a.id}: ${r.a.name}`
-      : `- ${r.prefix}${r.from}〜${r.to}: ${r.base} ${r.from}〜${r.to}`,
+    r.from === r.to ? r.line : `- ${r.prefix}${r.from}〜${r.to}: ${r.base} ${r.from}〜${r.to}`,
   );
 }
 
 /** ライブラリの素材を、ジャンルの順・名前の順に並べる */
-export function sortLibrary(assets) {
+export function sortLibrary<T extends { genre: Genre; name: string }>(assets: T[]): T[] {
   const order = Object.keys(GENRES);
   return [...assets].sort(
     (a, b) => order.indexOf(a.genre) - order.indexOf(b.genre) || a.name.localeCompare(b.name, "ja"),
   );
-}
-
-/** スプライトシートの分け方から、コマの数を出す */
-export function gridSize(width, height, { w, h, margin = 0, spacing = 0 }) {
-  if (!(w > 0 && h > 0)) return { cols: 0, rows: 0 };
-  const cols = Math.max(0, Math.floor((width - 2 * margin + spacing) / (w + spacing)));
-  const rows = Math.max(0, Math.floor((height - 2 * margin + spacing) / (h + spacing)));
-  return { cols, rows };
-}
-
-/** index 番目（左上から右へ数える）のコマの位置 */
-export function cellRect(index, cols, { w, h, margin = 0, spacing = 0 }) {
-  const col = index % cols;
-  const row = Math.floor(index / cols);
-  return { x: margin + col * (w + spacing), y: margin + row * (h + spacing), w, h };
-}
-
-/** 1方向（横か縦）について、コマの大きさ・余白・すき間の見当を付ける */
-function guessAxis(empty, size) {
-  // 中身がある列（行）のかたまりの始まり
-  const starts = [];
-  for (let i = 0; i < size; i++) if (!empty[i] && (i === 0 || empty[i - 1])) starts.push(i);
-  if (starts.length < 2) return { w: size, margin: 0, spacing: 0 };
-  const diffs = starts
-    .slice(1)
-    .map((s, i) => s - starts[i])
-    .sort((a, b) => a - b);
-  const pitch = diffs[Math.floor(diffs.length / 2)]; // 真ん中の値（ずれに強い）
-  if (size % pitch === 0) return { w: pitch, margin: 0, spacing: 0 };
-  for (let spacing = 0; spacing <= 4; spacing++) {
-    for (let margin = 0; margin <= 4; margin++) {
-      const w = pitch - spacing;
-      const n = Math.round((size - 2 * margin + spacing) / pitch);
-      if (w > 0 && 2 * margin + n * w + (n - 1) * spacing === size) return { w, margin, spacing };
-    }
-  }
-  return { w: pitch, margin: 0, spacing: 0 };
-}
-
-/**
- * 透明なすき間から、スプライトシートの分け方の見当を付ける。
- * alphaAt(x, y) は 0〜255 の不透明さを返す関数。見当が付かなければ全体を1コマにする
- */
-export function detectGrid(alphaAt, width, height) {
-  const colEmpty = [];
-  for (let x = 0; x < width; x++) {
-    let empty = true;
-    for (let y = 0; y < height && empty; y++) if (alphaAt(x, y) > 0) empty = false;
-    colEmpty.push(empty);
-  }
-  const rowEmpty = [];
-  for (let y = 0; y < height; y++) {
-    let empty = true;
-    for (let x = 0; x < width && empty; x++) if (alphaAt(x, y) > 0) empty = false;
-    rowEmpty.push(empty);
-  }
-  const x = guessAxis(colEmpty, width);
-  const y = guessAxis(rowEmpty, height);
-  // 余白とすき間は縦横で同じことが多いので、小さいほうにそろえない（それぞれの見当を使う）
-  return {
-    w: x.w,
-    h: y.w,
-    margin: Math.min(x.margin, y.margin),
-    spacing: Math.max(x.spacing, y.spacing),
-  };
 }

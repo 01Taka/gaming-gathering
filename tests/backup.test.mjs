@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 import { backupDue, backupFiles, planRestore, readBackup } from "../apps/studio/backup.js";
-import { makeSmallZip, makeZip, readZip } from "../apps/studio/zip.js";
+import { makeSmallZip, makeZip, readZip } from "../packages/shared/src/index.ts";
 
 const work = (key, code, extra = {}) => ({
   key,
