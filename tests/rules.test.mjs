@@ -145,7 +145,7 @@ assert.equal(readMeta('GG.defineGame({ id: "k7q2xm4p", setup(g) {} });').id, "")
 console.log("rules: ok");
 
 // 不安定・新しいAI: 今のコードに文法エラーがなければ、説明書のお手本を省く
-const { buildPrompt } = await import("../apps/studio/prompts.js");
+const { buildPrompt } = await import("../apps/studio/prompts.ts");
 const guide =
   "# 説明書\n\n## 使えるAPI\n\nAPI\n\n## お手本（完成品）\n\nSAMPLE\n\n## メモの書き方\n\nMEMO\n";
 const promptCtx = {
@@ -231,7 +231,7 @@ console.log("samples: ok");
 
 // サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す
 {
-  const { buildThumbPrompt } = await import("../apps/studio/prompts.js");
+  const { buildThumbPrompt } = await import("../apps/studio/prompts.ts");
   const answer =
     "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\nfoo: 1\n*/\n";
   assert.deepEqual(parseSetup(answer), {

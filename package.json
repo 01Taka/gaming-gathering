@@ -17,13 +17,19 @@
     "gg:build": "npm run gg:engine && node scripts/assemble-gg.mjs"
   },
   "dependencies": {
-    "phaser": "^4.2.1"
+    "phaser": "^4.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "acorn": "^8.19.2",
     "eslint": "^10.13.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "globals": "^17.13.0",
     "playwright-core": "^1.66.1",

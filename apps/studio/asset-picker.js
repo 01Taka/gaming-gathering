@@ -22,7 +22,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { initOwnAdd, openAddOwn } from "./own-add.js";
 import { foldersOf, LABEL_MAX, uniqueLabel } from "./own-assets.js";
-import { saveOwnAsset } from "./store.js";
+import { saveOwnAsset } from "./db.ts";
 import { $, makeButton, toast } from "./ui.js";
 
 /** 選んだあとの動きと、いまの状態を聞く相手（asset-editor.js） */

@@ -23,7 +23,7 @@
 
 - 利用者（サークルの新入生）はプログラミングが初めてで、無料版の ChatGPT にコピペするだけで作ります。画面の文言は短く、怖くなく、専門用語なしにしてください。
 - 生徒が触るのは `GG.defineGame()` と `g` だけです。Phaser を生徒や AI に見せないでください。
-- AI に渡す文章（`apps/studio/guide.md` と `apps/studio/prompts.js`）を変えたら、ChatGPT がそれを読んで正しく動くかを考えてください。説明書の文はそのまま AI への指示になります。
+- AI に渡す文章（`apps/studio/guide.md` と `apps/studio/prompts.ts`）を変えたら、ChatGPT がそれを読んで正しく動くかを考えてください。説明書の文はそのまま AI への指示になります。
 - エンジンの API を変えたら `packages/engine/src/index.ts` の `ENGINE_VERSION` を上げてください（理由は decisions.md の「エンジンのバージョン」）。
 - `packages/shared/src/member-words.ts` の単語リストと、`member-id.ts` の計算式は変えないでください。全員のメンバーIDが変わります（`npm test` が失敗して知らせます）。
 - 変更のあとは `npm test`、`npx tsc -b`、`npx eslint .`、`npx prettier --check .`、`npm run build` を通してください。画面の動きは Playwright（ヘッドレス Chromium）で確かめてきました。

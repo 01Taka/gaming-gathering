@@ -5,7 +5,7 @@ import { copyText, makeButton, makeText } from "./ui.js";
 let audioCtx = null;
 
 /** 内蔵の音・ファイルの音を1回鳴らす（「無音」は何も鳴らさない） */
-function playItem(item) {
+export function playItem(item) {
   if (item.source === "silent") return;
   if (item.source !== "builtin") {
     new Audio(item.src).play().catch(() => {});
@@ -20,7 +20,7 @@ function playItem(item) {
 }
 
 /** 線の絵（24×24）の中身 */
-const ICONS = {
+export const ICONS = {
   play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3"/>',
   remove: '<path d="M6 6l12 12M18 6 6 18"/>',

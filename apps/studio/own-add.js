@@ -11,7 +11,7 @@ import {
   LIMITS,
 } from "../../packages/shared/src/index.ts";
 import { LABEL_MAX, newOwnId, uniqueLabel } from "./own-assets.js";
-import { saveOwnAsset } from "./store.js";
+import { saveOwnAsset } from "./db.ts";
 import { $, bytesToDataUrl } from "./ui.js";
 
 /** 追加し終わったら呼ぶ（追加した素材の配列を渡す） */

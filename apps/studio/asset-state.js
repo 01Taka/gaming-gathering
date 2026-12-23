@@ -2,6 +2,7 @@
 // 計算は asset-work.js、画面は asset-editor.js
 import {
   assetName,
+  describeAsset,
   importedText,
   lib,
   libDataUrl,
@@ -25,6 +26,7 @@ import {
 } from "./asset-work.js";
 import {
   defaultStandIn,
+  GENRES,
   hideAssets,
   hideImports,
   libraryIdsIn,
@@ -35,13 +37,12 @@ import {
   setAssets,
   unknownLibraryIdsIn,
 } from "../../packages/shared/src/index.ts";
-import { swapsText } from "./prompts.js";
+import { swapsText } from "./prompts.ts";
 import { toast } from "./ui.js";
 
 /**
  * 制作ページ本体とのつなぎ
- *   work(): 今の作品（code を読み、wishes を読み書きする） / works(): 全作品
- *   saved(): 保存する / rendered(): 描き直したとき
+ *   work(): 今の作品 / works(): 全作品 / change(値): 今の作品の値を変えて保存する
  *   extra: 「ついでに頼みたいこと」 { get(), set(text), copied(text) }
  */
 export let host = null;
@@ -97,6 +98,28 @@ export function changeLines({ wishes, now } = current()) {
 
 /** まだコードに入っていない変更があるか */
 export const hasWishes = () => hasCode() && countWishes(current().wishes) > 0;
+
+/**
+ * 素材をジャンルごとに分ける（使っている素材が先、あとは名前の順）。素材のないジャンルは入れない
+ * @param {Iterable<string>} ids
+ * @param {Set<string>} used コードで使っている素材
+ */
+export function assetsByGenre(ids, used) {
+  const items = [...ids]
+    .filter((id) => exists(id, used))
+    .map(describeAsset)
+    .filter((a) => a.source !== "missing" || OWN_ID_RE.test(a.id))
+    .sort((a, b) => used.has(b.id) - used.has(a.id) || a.name.localeCompare(b.name, "ja"));
+  return Object.entries(GENRES)
+    .map(([genre, { label }]) => ({ genre, label, items: items.filter((a) => a.genre === genre) }))
+    .filter((g) => g.items.length > 0);
+}
+
+/** 今のコードに取り込んである素材（ジャンルごと）と、オリジナル素材の代わり */
+export function importedAssets() {
+  const { base } = current();
+  return { genres: assetsByGenre(importsOf(base), base.used), standIns: base.standIns };
+}
 
 // ---------------- 作品とコード ----------------
 
