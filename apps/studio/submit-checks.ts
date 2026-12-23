@@ -1,5 +1,6 @@
 // 提出の前の確認（「保存・提出」に並べる項目）
 import {
+  controlsProblem,
   formatSize,
   GAME_ID_RE,
   LIMITS,
@@ -41,8 +42,11 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
     );
   else add("ok", "メンバーID");
 
+  const problem = code.trim() ? controlsProblem(meta.controls) : "";
+  if (problem) add("ng", problem);
+
   // 説明の中身は、使う操作と並べてカードに出す（Checks.tsx）
-  if (code.trim() && !meta.howToPlay.trim())
+  if (code.trim() && !meta.description.trim())
     add("warn", "説明が空です（右側の「サムネイル」のタブで書けます）");
 
   if (!GAME_ID_RE.test(gameId))

@@ -7,16 +7,17 @@
  */
 import Phaser from "phaser";
 
+import { controlsImage } from "../../shared/src/control-icons.ts";
+import { controlItems, controlsProblem } from "../../shared/src/controls.ts";
 import { decodeAudioAsset, getAudioContext, unlockAudioOnFirstInput } from "./audio";
 import { startCapture } from "./capture";
-import { CONTROLS, isControls } from "./controls";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
 import type { EngineMode, GameDefinition } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.9.0";
+const ENGINE_VERSION = "0.10.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -97,6 +98,20 @@ function loadCover(): Promise<void> {
   });
 }
 
+/** タイトル画面に出す、操作のアイコンと説明の絵 */
+function loadControls(def: GameDefinition): Promise<void> {
+  return new Promise((resolve) => {
+    const { url, width, height } = controlsImage(controlItems(def.controls));
+    const image = new Image();
+    image.onload = () => {
+      runtime.controls = { image, width, height };
+      resolve();
+    };
+    image.onerror = () => resolve();
+    image.src = url;
+  });
+}
+
 /** 見出しの書体を読み込む。読めなければ、ふつうの太字になる。撮るだけのときは使わない */
 async function loadFont(): Promise<void> {
   if (!runtime.fontUrl || runtime.capture) return;
@@ -127,11 +142,8 @@ function validate(def: GameDefinition | null): string[] {
   if (def.update !== undefined && typeof def.update !== "function") {
     problems.push("update は関数にしてください");
   }
-  if (def.controls !== undefined && !isControls(def.controls)) {
-    problems.push(
-      `controls（使う操作）は ${Object.keys(CONTROLS).join(" / ")} のどれかにしてください（今は ${String(def.controls)}）`,
-    );
-  }
+  const problem = controlsProblem(def.controls);
+  if (problem) problems.push(problem);
   return problems;
 }
 
@@ -194,7 +206,7 @@ async function boot() {
 
   getAudioContext();
   unlockAudioOnFirstInput();
-  await Promise.all([...runtime.pendingAssets, loadCover(), loadFont()]);
+  await Promise.all([...runtime.pendingAssets, loadCover(), loadControls(def), loadFont()]);
 
   if (runtime.mode === "festival") {
     // 管理者用の隠しキー（iframeにフォーカスがあっても親へ伝える）

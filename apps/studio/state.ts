@@ -2,7 +2,7 @@
 // 画面（React）は useStudio で読む。変えるときは、中身を直接書きかえず、下の関数か useStudio.setState で新しい値に替える。
 import { create } from "zustand";
 
-import type { ControlKind, parseRequest } from "../../packages/shared/src/index.ts";
+import type { ControlInput, parseRequest } from "../../packages/shared/src/index.ts";
 import type { Asking } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import {
@@ -51,7 +51,7 @@ export type ViewName = "game" | "code" | "message" | "thumb";
 export type DebugMode = "off" | "on" | "only";
 
 /** この作品では効かない操作。used なら、作品のコードはそれを使おうとしている */
-export type BlockedInput = { kind: ControlKind; used: boolean };
+export type BlockedInput = { input: ControlInput; used: boolean };
 
 /** AI の「できない」答え（#GG-REQUEST）を読み取ったもの */
 export type AiRequest = NonNullable<ReturnType<typeof parseRequest>>;
@@ -93,7 +93,7 @@ export type StudioState = {
   /** サムネイルの名前や説明を変えたあと、まだ動かし直していない */
   titleChanged: boolean;
   /** AI の答えを貼り付ける前の、サムネイルの名前と説明（「貼り付ける前に戻す」で使う） */
-  thumbUndo: { title: string; howToPlay: string } | null;
+  thumbUndo: { title: string; description: string } | null;
   /** サムネイルを裏で撮っている作品（撮っていなければ ""） */
   shootingKey: string;
   /** 動かしたゲームが止まったわけ */

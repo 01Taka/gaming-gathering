@@ -1,7 +1,7 @@
 // AI の答えに入っている目印（#GG-SETUP・#GG-REQUEST・#GG-NOTES）を読み取る
 import { NOTES_RE } from "./game-code.ts";
 
-const SETUP_KEYS = ["title", "slug", "howToPlay"] as const;
+const SETUP_KEYS = ["title", "slug", "description"] as const;
 type SetupKey = (typeof SETUP_KEYS)[number];
 const isSetupKey = (key: string): key is SetupKey => SETUP_KEYS.some((k) => k === key);
 

@@ -277,19 +277,23 @@ kbd.next {
   font: 400 6.4vh/1.25 var(--heading);
   overflow-wrap: anywhere;
 }
-#swap-keys-row {
-  display: flex;
-  flex-direction: column;
-  gap: 1vh;
-  margin-bottom: 1.6vh;
-}
-#swap-keys {
+#swap-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.6vh 1.2vh;
+  align-items: center;
+  gap: 1.6vh 4vh;
+  margin: 0 0 1.6vh;
+  padding: 0;
+  list-style: none;
 }
-#swap-keys-row[hidden] {
-  display: none;
+#swap-controls li {
+  display: flex;
+  align-items: center;
+  gap: 1.4vh;
+  font-size: 3.6vh;
+}
+#swap-controls img {
+  height: 9vh;
 }
 #swap-total {
   padding-bottom: 4vh;

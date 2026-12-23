@@ -83,8 +83,8 @@ export function exportWork() {
 /** 「提出用ZIPをダウンロード」 */
 export async function downloadSubmission() {
   if (!readyToSubmit()) return;
-  const { howToPlay } = readMeta(getStudio().draft.code);
-  if (!howToPlay.trim() && !(await askOk(NO_HOW_TEXT, "このままダウンロードする"))) return;
+  const { description } = readMeta(getStudio().draft.code);
+  if (!description.trim() && !(await askOk(NO_HOW_TEXT, "このままダウンロードする"))) return;
   if (!(await readyCover())) return;
   fillAuthor();
   const { draft } = getStudio();

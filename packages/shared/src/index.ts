@@ -3,6 +3,7 @@
 // 提出の受け取り（.github/workflows/submission.yml）は npm ci をせずに、Node.js でこのまま動かす。
 // そのため、ここでは npm のライブラリを使わず、import には .ts まで書く。
 export * from "./ai-answer.ts";
+export * from "./control-icons.ts";
 export * from "./controls.ts";
 export * from "./cover.ts";
 export * from "./files.ts";

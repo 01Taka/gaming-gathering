@@ -6,10 +6,10 @@ GG.defineGame({
     author: "sample",
     title: "あしばジャンプ",
     slug: "step-jump",
-    howToPlay: "← → で動いて、スペースでジャンプ。星を6こ全部あつめよう！",
+    description: "足場をわたって、星を6こ全部あつめよう！",
   },
 
-  controls: "move-space",
+  controls: { move: { horizontal: "移動" }, space: "ジャンプ" },
   timeLimit: 40,
   background: "#bde0fe",
 

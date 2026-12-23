@@ -12,10 +12,10 @@ GG.defineGame({
     author: "sample",
     title: "りんごキャッチ",
     slug: "apple-catch",
-    howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
+    description: "落ちてくる りんごを集めよう。ばくだんに注意！",
   },
 
-  controls: "move",
+  controls: { move: { horizontal: "カゴを動かす" } },
   timeLimit: 30,
   background: "#87ceeb",
   imports: [],

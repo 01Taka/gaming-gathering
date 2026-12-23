@@ -15,12 +15,12 @@ GG.defineGame({
     author: "2026-ivory-snail",
     title: "だるまさんがころんだ",
     slug: "daruma-san",
-    howToPlay: "スペース長押しで進み、オニが振り向く前に離して止まり、時間内に赤い線のゴールをめざそう！",
+    description: "オニが振り向く前に止まろう。時間内に赤い線のゴールをめざせ！",
   },
   imports: [],
   standIns: {},
 
-  controls: "space",
+  controls: { space: "長押しで前進" },
   timeLimit: 30,
   background: "#f3e5ab",
 

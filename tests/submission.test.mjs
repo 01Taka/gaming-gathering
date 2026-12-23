@@ -70,7 +70,7 @@ const jpeg = (tag, width = 640) =>
     ...new Array(20).fill(tag),
   ]);
 const code = (n) =>
-  `GG.defineGame({\n  api: 1,\n  gameId: "${GAME}",\n  meta: {\n    title: "ねこ",\n    slug: "cat-fish",\n    howToPlay: "x",\n  },\n  controls: "move",\n  setup() {\n    this.n = ${n};\n  },\n});\n`;
+  `GG.defineGame({\n  api: 1,\n  gameId: "${GAME}",\n  meta: {\n    title: "ねこ",\n    slug: "cat-fish",\n    description: "x",\n  },\n  controls: { move: "移動" },\n  setup() {\n    this.n = ${n};\n  },\n});\n`;
 
 /** Actions のジョブと同じように、main をチェックアウトしたところから動かす */
 async function run(inputs, env = {}) {

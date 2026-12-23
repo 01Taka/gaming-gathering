@@ -39,15 +39,15 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const repo = /"repo": "([^"]+)"/.exec(readFileSync(join(dist, "config.js"), "utf8"))[1];
 const catalog = JSON.parse(readFileSync(join(root, "library", "catalog.json"), "utf8"));
 const se = catalog.assets.find((a) => a.genre === "se").id;
-const define = (title, body) =>
-  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "2026-maple-otter" }, timeLimit: 30, ${body} });`;
+const define = (title, body, controls = 'move: "移動", space: "跳ぶ", shift: "走る"') =>
+  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "2026-maple-otter" }, timeLimit: 30, controls: { ${controls} }, ${body} });`;
 const WORKS = {
   k7q2xm4p: define(
     "ボタン",
     `setup(g) { window.testSe = "${se}"; }, update(g) { for (const k of ["up", "down", "left", "right", "space", "shift"]) if (g.input.isDown(k)) (window.testKeys ||= {})[k] = true; window.testOld = g.input.isDown("a") === g.input.isDown("space") && g.input.isDown("b") === g.input.isDown("shift"); }`,
   ),
   m3q2xm4p: define("エラー", "\nupdate(g) { nothing.x = 1; }"),
-  q3q2xm4p: define("ジャンプ", 'controls: "space", update(g) {}'),
+  q3q2xm4p: define("ジャンプ", "update(g) {}", 'move: { horizontal: "移動" }, space: "跳ぶ"'),
   n3q2xm4p: define("くり返し", "\nupdate(g) { while (true) {} }"),
 };
 const pathOf = (id) => `games/2026/2026-maple-otter/${id}-test`;
@@ -183,7 +183,11 @@ try {
   // 使う操作が決まっている作品では、使わないボタンを出さない
   const few = await open(pathOf("q3q2xm4p"));
   await few.locator("#title").filter({ hasText: "ジャンプ" }).waitFor();
-  assert.deepEqual(await few.locator("#pad button:visible").allInnerTexts(), ["スペース"]);
+  assert.deepEqual(await few.locator("#pad button:visible").allInnerTexts(), [
+    "◀",
+    "▶",
+    "スペース",
+  ]);
   await few.close();
   console.log("使わないボタンを隠す: OK");
 } catch (err) {

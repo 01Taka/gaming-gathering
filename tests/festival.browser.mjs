@@ -36,7 +36,7 @@ if (!chrome) {
 }
 
 const define = (title, body) =>
-  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "test-member" }, timeLimit: 5, ${body} });`;
+  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "test-member" }, controls: { space: "x" }, timeLimit: 5, ${body} });`;
 const GAMES = {
   quick: define("quick", "update(g) { if (g.time > 0.3) g.end({ cleared: true, stars: 3 }); }"),
   // 描画の遅い環境（CI）でも同じ時刻に固まるよう、ゲームの中の時間ではなく実際の時間で固める。
@@ -91,7 +91,10 @@ writeFileSync(
     "test/quick": {
       title: "はやいゲーム",
       author: "test-member",
-      keys: ["←", "→", "↑", "↓", "スペース"],
+      controls: [
+        { icon: "move", text: "移動" },
+        { icon: "space", text: "ジャンプ" },
+      ],
       timeLimit: 30,
       cover: true,
     },
@@ -293,7 +296,9 @@ const swap = async (page) => {
       player: document.getElementById("swap").dataset.player,
       turn: text("swap-turn"),
       title: text("swap-title"),
-      keys: [...document.querySelectorAll("#swap-keys kbd")].map((k) => k.textContent),
+      controls: [...document.querySelectorAll("#swap-controls li")].map(
+        (li) => `${li.querySelector("img").naturalWidth > 0} ${li.textContent}`,
+      ),
       image: document.querySelector("#swap-cover img")?.naturalWidth > 0,
       stars: document.querySelectorAll("#swap-stars span:not(.empty)").length,
     };
@@ -390,7 +395,7 @@ const tests = {
           player: "1",
           turn: "プレイヤー1の番！",
           title: "はやいゲーム",
-          keys: ["←", "→", "↑", "↓", "スペース"],
+          controls: ["true 移動", "true ジャンプ"],
           image: true,
           stars: 0,
         }),
@@ -401,7 +406,7 @@ const tests = {
       player: "2",
       turn: "プレイヤー2の番！",
       title: "",
-      keys: [],
+      controls: [],
       image: false,
       stars: 3,
     });

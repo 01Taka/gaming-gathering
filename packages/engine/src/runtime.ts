@@ -23,6 +23,8 @@ export const runtime = {
   /** サムネイル（遊んでいる場面の画像）。タイトル画面の背景にする。data URL。なければ決まった色 */
   coverUrl: "",
   cover: null as HTMLImageElement | null,
+  /** タイトル画面に出す、操作のアイコンと説明の絵（大きさは 1280×720 の画面での値） */
+  controls: null as { image: HTMLImageElement; width: number; height: number } | null,
   /** 見出しの書体（data URL）。なければ、ふつうの太字 */
   fontUrl: "",
   /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。適当に押すか、何も押さないか。音は出さない。ふつうは空 */

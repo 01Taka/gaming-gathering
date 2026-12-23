@@ -18,7 +18,7 @@ const game = (title, id, n) => `GG.defineGame({
   api: 1,
   gameId: "${id}",
   meta: { title: "${title}", slug: "test", ver: 1, author: "${OLD_ID}" },
-  controls: "move",
+  controls: { move: "移動" },
   timeLimit: 30,
   setup() {
     this.n = ${n};

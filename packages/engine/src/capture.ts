@@ -2,7 +2,7 @@
 // いつ終わるかは前もって分からないので、短い間隔で小さな絵を描いておき、終わったときに0.5秒前のものを選ぶ。
 import type Phaser from "phaser";
 
-import { kindOfButton } from "./controls";
+import { inputOfButton } from "./controls";
 import { runtime } from "./runtime";
 import type { GGScene } from "./scene";
 import { BUTTON_NAMES } from "./types";
@@ -54,7 +54,7 @@ export function startCapture(game: Phaser.Game, input: boolean) {
     if (!input) {
       // 何も押さない
     } else if (steps++ % CHANGE_EVERY === 0) {
-      const button = pick(BUTTON_NAMES.filter((n) => allowed.has(kindOfButton(n))));
+      const button = pick(BUTTON_NAMES.filter((n) => allowed.has(inputOfButton(n))));
       const at = pick(points) ?? { x: 640, y: 360 };
       runtime.pilot = { down: new Set(button ? [button] : []), ...at, mouse: true };
     } else if (runtime.pilot && steps % CHANGE_EVERY === CHANGE_EVERY - 1) {

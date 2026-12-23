@@ -1,6 +1,8 @@
 // 文化祭プレイヤー: 選んだセットの作品を順番に流し、作品の切れ目でプレイヤーを交代する
 import { playBuiltin } from "../../packages/engine/src/builtin-sounds.js";
 import type { FestivalMessage } from "../../packages/engine/src/types.ts";
+import { controlIconUrl } from "../../packages/shared/src/control-icons.ts";
+import { CONTROL_NAMES } from "../../packages/shared/src/controls.ts";
 import { $, fillStars, make } from "./dom.ts";
 import { loadBundle, type RunMessage, RUNNER_HTML } from "./runner.ts";
 
@@ -162,7 +164,7 @@ function showSwap() {
   clearTimers();
   state.lastInput = Date.now();
   const ref = state.games[state.index];
-  const { title, author, keys } = works[ref] ?? { title: "", author: "", keys: [] };
+  const { title, author, controls } = works[ref] ?? { title: "", author: "", controls: [] };
   const many = state.players > 1;
   const player = many ? String(playerOf(state.index)) : "";
   $("swap").dataset.player = player;
@@ -173,8 +175,16 @@ function showSwap() {
   fillCover($("swap-cover"), ref);
   $("swap-title").textContent = title;
   $("swap-author").textContent = author ? `作: ${author}` : "";
-  $("swap-keys").replaceChildren(...keys.map((label) => make("kbd", "", label)));
-  $("swap-keys-row").hidden = !keys.length;
+  $("swap-controls").replaceChildren(
+    ...controls.map(({ icon, text }) => {
+      const image = make("img", "");
+      image.src = controlIconUrl(icon);
+      image.alt = CONTROL_NAMES[icon];
+      const row = make("li", "");
+      row.append(image, text);
+      return row;
+    }),
+  );
   fillStars($("swap-stars"), sumStars(state.results), state.games.length * 3);
   show("swap");
   sound("powerup");

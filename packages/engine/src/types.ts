@@ -1,17 +1,20 @@
 // 生徒の game.js が GG.defineGame() に渡すオブジェクトの型
+import type { ControlInput, Controls } from "../../shared/src/controls.ts";
+
 /** 作品の情報。制作ページが管理し、AI には見せない（ver と slug はエンジンでは使わない） */
 export interface GameMeta {
   title: string;
   author: string;
-  howToPlay?: string;
+  /** ゲームの内容（めざすこと・気をつけること）。操作は controls に書く */
+  description?: string;
 }
 
 export interface GameDefinition {
   api: number;
   meta: GameMeta;
   timeLimit?: number;
-  /** 使う操作のテンプレート（controls.ts） */
-  controls?: string;
+  /** 使う操作と、その説明 */
+  controls: Controls;
   background?: string;
   /** オリジナル素材のファイルがないとき（提出した作品など）に、代わりに使う素材 { オリジナル素材の ID: 素材ID か、背景なら色、アイコンなら色か絵文字。音は、鳴らさないなら null } */
   standIns?: Record<string, string | null>;
@@ -57,11 +60,11 @@ export type FestivalMessage =
   | { source: "gg"; type: "alive" }
   /** サムネイル（見えないところで自動で撮ったもの。640×360 の JPEG の data URL。撮れなければ空） */
   | { source: "gg"; type: "shot"; image: string }
-  /** 効かない操作を何度も押した（制作ページだけ。種類ごとに1回）。used は作品のコードがその操作を見ているか */
+  /** 効かない操作を何度も押した（制作ページだけ。操作ごとに1回）。used は作品のコードがその操作を見ているか */
   | {
       source: "gg";
       type: "blocked-input";
-      kind: "move" | "space" | "shift" | "mouse";
+      input: ControlInput;
       used: boolean;
     }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

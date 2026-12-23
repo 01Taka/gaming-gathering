@@ -6,10 +6,10 @@ GG.defineGame({
     author: "sample",
     title: "ふうせんわり",
     slug: "balloon-pop",
-    howToPlay: "のぼっていく ふうせんを クリックして わろう！ 15こでクリア",
+    description: "のぼっていく ふうせんを わろう！ 15こでクリア",
   },
 
-  controls: "mouse",
+  controls: { click: "ふうせんを割る" },
   timeLimit: 30,
   background: "#fff8e1",
 

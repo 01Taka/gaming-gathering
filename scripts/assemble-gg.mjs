@@ -20,7 +20,7 @@ import {
   COVER_FILE,
   coverProblem,
   hideMeta,
-  keyLabels,
+  controlItems,
   readMeta,
   validateCatalog,
 } from "../packages/shared/src/index.ts";
@@ -164,7 +164,7 @@ bundleGames(join(festival, "games"));
 // 待機画面と交代画面に出す、作品の情報とサムネイル
 const festivalWorks = {};
 for (const { ref, title, author, controls, timeLimit, cover } of games) {
-  festivalWorks[ref] = { title, author, keys: keyLabels(controls), timeLimit, cover };
+  festivalWorks[ref] = { title, author, controls: controlItems(controls), timeLimit, cover };
   if (cover) cpSync(join(gamesDir, ref, COVER_FILE), join(festival, "games", `${ref}.jpg`));
 }
 writeFileSync(
