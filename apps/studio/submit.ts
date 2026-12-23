@@ -107,6 +107,33 @@ async function call(body: Record<string, string>): Promise<RelayAnswer> {
   };
 }
 
+/** 受付番号を作る。送る前にこちらで決めておくと、返事が届かなくても、受け付けられたかを聞ける */
+const newTicket = () => {
+  const random = crypto.getRandomValues(new Uint8Array(8));
+  return `t${Date.now().toString(36)}${[...random].map((b) => (b % 36).toString(36)).join("")}`;
+};
+
+/**
+ * 送る。返事が正しく届かなかったときは、受け付けられているかを受付番号で確かめる（Apps Script は、
+ * 受け付けたのに返事だけがおかしいことがある）。受付番号を受け取らない前の中継では「見つからない」になる
+ */
+async function send(body: Record<string, string>): Promise<RelayAnswer> {
+  const ticket = newTicket();
+  const r = await call({ ...body, ticket });
+  if (r.ok || r.code !== "network") return r;
+  for (let i = 0; i < 5; i++) {
+    await sleep(6000);
+    const s = await askStatus(ticket);
+    if (s.ok) return { ok: true, ticket, cover: true };
+  }
+  return {
+    ok: false,
+    code: "network",
+    message:
+      "受け付けから返事が来ず、届いたかどうかを確かめられませんでした。届いていれば、5分ほどでギャラリーに載ります。載らなければ、もう一度押してください。",
+  };
+}
+
 /** 作品を送る。学籍番号は送らない（中継のシートにも残さない。taka01） */
 export const sendSubmit = (o: {
   passphrase: string;
@@ -116,7 +143,7 @@ export const sendSubmit = (o: {
   title: string;
   code: string;
   cover: string;
-}) => call({ action: "submit", ...o });
+}) => send({ action: "submit", ...o });
 
 /** 提出した作品を、別のメンバーIDに移す */
 export const sendMove = (o: {
@@ -126,7 +153,7 @@ export const sendMove = (o: {
   gameId: string;
   key: string;
   title: string;
-}) => call({ action: "move", ...o });
+}) => send({ action: "move", ...o });
 
 const askStatus = (ticket: string) => call({ action: "status", ticket });
 

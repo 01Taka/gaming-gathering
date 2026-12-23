@@ -79,7 +79,14 @@ function doPost(e) {
     return json(fail("invalid", "JSON ではありません"));
   }
   // 結果の問い合わせは読むだけなので、順番待ちをしない
-  if (body.action === "status") return json(handleStatus(body));
+  if (body.action === "status") {
+    try {
+      return json(handleStatus(body));
+    } catch (err) {
+      console.error(err);
+      return json(fail("server", "結果を調べられませんでした"));
+    }
+  }
 
   const lock = LockService.getScriptLock();
   try {
@@ -97,6 +104,8 @@ function doPost(e) {
       fail("server", "受け付けの途中で問題が起きました。しばらくしてからもう一度試してください。"),
     );
   } finally {
+    // シートへの書き込みを済ませてから、次の人に順番をゆずる（次の人が古い行を読まないように）
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
 }
@@ -104,7 +113,7 @@ function doPost(e) {
 // ---------------- ワンクリック提出 ----------------
 
 /**
- * 提出: { action: "submit", passphrase, memberId, gameId, key, title, code, cover? }
+ * 提出: { action: "submit", ticket?, passphrase, memberId, gameId, key, title, code, cover? }
  * はじめての メンバーID＋作品ID なら鍵を登録し、2回目からは鍵が合わないと断る。
  */
 function handleSubmit(body) {
@@ -143,7 +152,7 @@ function handleSubmit(body) {
     );
   }
 
-  const ticket = newTicket();
+  const ticket = takeTicket(body.ticket);
   const branch = `inbox/${ticket}`;
   const payload = {
     memberId,
@@ -195,7 +204,7 @@ function handleSubmit(body) {
 
 /**
  * 作品の移動（学籍番号を直したとき）:
- * { action: "move", passphrase, fromMemberId, memberId, gameId, key, title }
+ * { action: "move", ticket?, passphrase, fromMemberId, memberId, gameId, key, title }
  * 前のIDの鍵が合えば、GitHub Actions で作品のフォルダを新しいIDへ移す。鍵は結果が届いたときに移す。
  */
 function handleMove(body) {
@@ -222,7 +231,7 @@ function handleMove(body) {
   const toRow = findKeyRow(keys, to, gameId);
   // もう移してある（結果を受け取る前にページを閉じた、など）: 移さずに「変更なし」で返す
   if (!fromRow && toRow && toRow.hash === hash) {
-    const ticket = newTicket();
+    const ticket = takeTicket(body.ticket);
     logSheet().appendRow([
       new Date(),
       ticket,
@@ -257,7 +266,7 @@ function handleMove(body) {
       `メンバーID ${to} には、もう同じ作品ID「${gameId}」の作品があります。部員に相談してください。`,
     );
 
-  const ticket = newTicket();
+  const ticket = takeTicket(body.ticket);
   dispatch(conf, defaultBranch(conf), { mode: "move", ticket, member: to, game: gameId, from });
   logSheet().appendRow([
     new Date(),
@@ -482,6 +491,16 @@ function waitingSubmit(memberId, gameId) {
       String(r[6]) === "受付" &&
       new Date(r[0]).getTime() > since,
   );
+}
+
+/**
+ * 制作ページが決めた受付番号を使う（返事が届かなかったとき、その番号で受け付けられたかを聞けるように）。
+ * 形が違う・もう使われている・送られてこない（前の制作ページ）ときは、ここで作る
+ */
+function takeTicket(asked) {
+  const ticket = String(asked || "");
+  if (/^t[0-9a-z]{6,20}$/.test(ticket) && !findLogRow(logSheet(), ticket)) return ticket;
+  return newTicket();
 }
 
 function newTicket() {

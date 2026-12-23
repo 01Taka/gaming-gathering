@@ -309,7 +309,11 @@ export async function submitWork() {
     const before = submitStage(lastSubmit);
     if (before && before !== "failed" && before !== "submitting") {
       await updateProject(key, { lastSubmit });
-      notify(`今回の提出は受け付けられませんでした。\n${r.message}\n\n前の提出はそのままです。`);
+      notify(
+        r.code === "network"
+          ? r.message || ""
+          : `今回の提出は受け付けられませんでした。\n${r.message}\n\n前の提出はそのままです。`,
+      );
       return;
     }
     await updateProject(key, { lastSubmit: { ...sending, state: "error", message: r.message } });
