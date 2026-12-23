@@ -94,19 +94,11 @@
         function sendShot() {
           parent.postMessage({ source: "gg-play", type: "shot", image: GG.shot() || "" }, "*");
         }
-        // 自分で撮れるあいだは、X キーで撮る。X はゲームのシフトの代わりのキーでもあるので、ゲームには渡さない
+        // 自分で撮れるあいだは、X キーで撮る
         var shotKey = false;
-        ["keydown", "keyup"].forEach(function (type) {
-          window.addEventListener(
-            type,
-            function (e) {
-              if (!shotKey || e.code !== "KeyX" || e.ctrlKey || e.metaKey || e.altKey) return;
-              e.preventDefault();
-              e.stopImmediatePropagation();
-              if (type === "keydown" && !e.repeat) sendShot();
-            },
-            true,
-          );
+        window.addEventListener("keydown", function (e) {
+          if (!shotKey || e.code !== "KeyX" || e.repeat) return;
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) sendShot();
         });
 
         var started = false;
