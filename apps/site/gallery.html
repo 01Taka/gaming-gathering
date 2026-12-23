@@ -4,134 +4,159 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ギャラリー | Gaming Gathering</title>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
   </head>
   <body>
     <header class="top">
       <a class="logo" href="./">Gaming Gathering</a><span>ギャラリー</span>
+      <a class="top-end" href="studio/">制作ページ</a>
     </header>
     <main>
-      <h1>ギャラリー</h1>
-      <div class="stage" id="stage"><p>作品を選ぶと、ここで遊べます</p></div>
-      <fieldset class="filter" id="filter">
-        <legend>この操作だけで遊べる作品</legend>
-      </fieldset>
+      <h1 class="visually-hidden">ギャラリー</h1>
+      <section class="today" id="today" aria-label="今日の1本" hidden></section>
+      <section class="player" id="player" aria-label="遊ぶ画面" hidden>
+        <div class="player-bar">
+          <strong id="player-title"></strong>
+          <span id="player-info"></span>
+          <button type="button" id="player-close">✕ 閉じる</button>
+        </div>
+        <div class="stage" id="stage"></div>
+      </section>
+      <div class="filter" id="filter" role="group" aria-label="使う操作">
+        <span>使う操作</span>
+      </div>
       <p class="empty" id="filter-count" aria-live="polite"></p>
       <div id="groups"></div>
     </main>
     <script src="config.js"></script>
     <script type="module">
-      import { CONTROL_KINDS, controlKinds, controlsText } from "./studio/rules.js";
+      import { CONTROL_KINDS, controlKinds } from "./studio/rules.js";
+      import { coverOf, el, fromToday, keysOf, workCard } from "./works.js";
 
-      (function () {
-        var site = window.GG_SITE || { games: [], samples: [] };
-        var stage = document.getElementById("stage");
-        var groupsEl = document.getElementById("groups");
-        var current = null;
+      const $ = (id) => document.getElementById(id);
+      const { games = [], samples = [] } = window.GG_SITE ?? {};
+      const entries = []; // { work, card, section }
+      let opener = null; // 遊ぶ画面を開いたボタン。閉じたら、そこへ戻る
 
-        function play(game, card) {
-          stage.textContent = "";
-          var frame = document.createElement("iframe");
-          // 作品のコードがこのサイトの下書きなどに触れないよう、sandbox の中で動かす
-          frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
-          frame.setAttribute("allow", "autoplay; gamepad");
-          frame.title = game.title;
-          frame.src = "studio/play.html?game=" + encodeURIComponent(game.path);
-          stage.appendChild(frame);
-          frame.addEventListener("load", function () {
-            frame.focus();
-          });
-          if (current) current.removeAttribute("aria-current");
-          card.setAttribute("aria-current", "true");
-          current = card;
-          stage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      // ---------------- 遊ぶ画面（作品を選んだときだけ開く） ----------------
+      function play(work, from) {
+        const frame = document.createElement("iframe");
+        // 作品のコードがこのサイトの下書きなどに触れないよう、sandbox の中で動かす
+        frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
+        frame.setAttribute("allow", "autoplay; gamepad");
+        frame.title = work.title;
+        frame.src = `studio/play.html?game=${encodeURIComponent(work.path)}`;
+        frame.addEventListener("load", () => frame.focus());
+        $("player").hidden = false;
+        $("today").hidden = true;
+        $("stage").replaceChildren(frame);
+        $("player-title").textContent = work.title;
+        $("player-info").textContent = [work.author && `作: ${work.author}`, keysOf(work)]
+          .filter(Boolean)
+          .join("　");
+        mark(work);
+        opener = from;
+        // 開き直しても、人に送っても、同じ作品が開くように
+        history.replaceState(null, "", `?play=${encodeURIComponent(work.path)}`);
+        $("player").scrollIntoView({ block: "start" });
+      }
+
+      function close() {
+        $("stage").replaceChildren();
+        $("player").hidden = true;
+        $("today").hidden = !$("today").childElementCount;
+        mark(null);
+        history.replaceState(null, "", location.pathname);
+        opener?.focus();
+        opener = null;
+      }
+
+      function mark(work) {
+        for (const e of entries) {
+          if (e.work === work) e.card.setAttribute("aria-current", "true");
+          else e.card.removeAttribute("aria-current");
         }
+      }
+      $("player-close").addEventListener("click", close);
 
-        function section(title, games) {
-          var h = document.createElement("h2");
-          h.textContent = title;
-          var cards = document.createElement("div");
-          cards.className = "cards";
-          games.forEach(function (game) {
-            var card = document.createElement("button");
-            card.type = "button";
-            card.className = "card";
-            var strong = document.createElement("strong");
-            strong.textContent = game.title;
-            strong.className = "card-cover";
-            if (game.cover) {
-              strong.classList.add("has-cover");
-              strong.style.setProperty("--cover", 'url("' + game.path + '/cover.jpg")');
-            }
-            var span = document.createElement("span");
-            span.textContent = game.author ? "作: " + game.author : "";
-            var keys = document.createElement("span");
-            keys.className = "card-keys";
-            keys.textContent = "操作: " + controlsText(game.controls);
-            card.append(strong, span, keys);
-            entries.push({ card: card, kinds: controlKinds(game.controls), cards: cards, h: h });
-            card.addEventListener("click", function () {
-              play(game, card);
-            });
-            cards.appendChild(card);
-          });
-          groupsEl.append(h, cards);
+      // ---------------- 今日の1本 ----------------
+      const [today] = fromToday(games.length ? games : samples);
+      if (today) {
+        const text = el("div", "today-text");
+        const button = el("button", "", "▶ 遊ぶ");
+        button.type = "button";
+        button.addEventListener("click", () => play(today, button));
+        text.append(
+          el("span", "", "今日の1本"),
+          el("h2", "", today.title),
+          el("span", "", today.author ? `作: ${today.author}` : ""),
+          el("span", "", keysOf(today)),
+          button,
+        );
+        $("today").append(coverOf(today), text);
+        $("today").hidden = false;
+      }
+
+      // ---------------- 作品の一覧 ----------------
+      function addSection(title, works) {
+        const section = el("section");
+        const cards = el("div", "cards");
+        for (const work of works) {
+          const card = workCard(work, "button");
+          card.type = "button";
+          card.addEventListener("click", () => play(work, card));
+          cards.append(card);
+          entries.push({ work, card, section });
         }
+        section.append(el("h2", "", title), cards);
+        $("groups").append(section);
+      }
+      const years = [...new Set(games.map((g) => g.group))].sort().reverse();
+      for (const year of years)
+        addSection(
+          `${year}年`,
+          games.filter((g) => g.group === year),
+        );
+      if (!years.length) $("groups").append(el("p", "empty", "まだ提出された作品はありません。"));
+      addSection("サンプル", samples);
 
-        // 使ってよい操作を選ぶと、それだけで遊べる作品を残す（文化祭のセットを選ぶときにも使う）
-        var entries = [];
-        var boxes = Object.keys(CONTROL_KINDS).map(function (kind) {
-          var label = document.createElement("label");
-          var box = document.createElement("input");
-          box.type = "checkbox";
-          box.value = kind;
-          box.checked = true;
-          box.addEventListener("change", filter);
-          label.append(box, CONTROL_KINDS[kind]);
-          document.getElementById("filter").append(label);
-          return box;
+      // ---------------- 絞り込み ----------------
+      // 使ってよい操作を選ぶと、それだけで遊べる作品を残す（文化祭のセットを選ぶときにも使う）
+      const isOn = (button) => button.getAttribute("aria-pressed") === "true";
+      const buttons = Object.entries(CONTROL_KINDS).map(([kind, name]) => {
+        const button = el("button", "chip", name.replace(/（.*/, ""));
+        button.type = "button";
+        button.value = kind;
+        button.title = name;
+        button.setAttribute("aria-pressed", "true");
+        button.addEventListener("click", () => {
+          button.setAttribute("aria-pressed", String(!isOn(button)));
+          filter();
         });
+        $("filter").append(button);
+        return button;
+      });
 
-        function filter() {
-          var ok = boxes
-            .filter(function (b) {
-              return b.checked;
-            })
-            .map(function (b) {
-              return b.value;
-            });
-          var shown = entries.filter(function (e) {
-            e.card.hidden = !e.kinds.every(function (k) {
-              return ok.includes(k);
-            });
-            return !e.card.hidden;
-          });
-          entries.forEach(function (e) {
-            e.h.hidden = e.cards.hidden = !shown.some(function (s) {
-              return s.cards === e.cards;
-            });
-          });
-          document.getElementById("filter-count").textContent =
-            shown.length + " 本（全 " + entries.length + " 本）";
-        }
+      function filter() {
+        const ok = buttons.filter(isOn).map((b) => b.value);
+        for (const e of entries)
+          e.card.hidden = !controlKinds(e.work.controls).every((k) => ok.includes(k));
+        const shown = entries.filter((e) => !e.card.hidden);
+        for (const e of entries) e.section.hidden = !shown.some((s) => s.section === e.section);
+        $("filter-count").textContent =
+          ok.length === buttons.length
+            ? ""
+            : shown.length
+              ? `この操作だけで遊べる作品: ${shown.length} 本（全 ${entries.length} 本）`
+              : "この操作だけで遊べる作品はありません";
+      }
+      filter();
 
-        var byYear = {};
-        site.games.forEach(function (g) {
-          (byYear[g.group] = byYear[g.group] || []).push(g);
-        });
-        var years = Object.keys(byYear).sort().reverse();
-        years.forEach(function (y) {
-          section(y + "年", byYear[y]);
-        });
-        if (years.length === 0) {
-          var p = document.createElement("p");
-          p.className = "empty";
-          p.textContent = "まだ提出された作品はありません。";
-          groupsEl.appendChild(p);
-        }
-        section("サンプル", site.samples);
-        filter();
-      })();
+      // トップページのカードや、送られたリンクから来たとき
+      const wanted = new URLSearchParams(location.search).get("play");
+      const found = entries.find((e) => e.work.path === wanted);
+      if (found) play(found.work, found.card);
     </script>
   </body>
 </html>

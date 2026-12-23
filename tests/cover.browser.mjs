@@ -285,12 +285,6 @@ try {
   assert.ok(await page.isChecked("#cover-auto"));
   assert.deepEqual(pageErrors, []);
   console.log("保存・オンに戻す警告: OK");
-
-  // ギャラリー: 公開中の作品のサムネイルが、カードに出る
-  await page.goto(`${base}/gallery.html`);
-  await page.locator(".has-cover").first().waitFor();
-  await shot("gallery");
-  console.log("ギャラリーのサムネイル: OK");
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-cover-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors, dialogs);

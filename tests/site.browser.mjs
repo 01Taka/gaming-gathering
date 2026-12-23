@@ -1,0 +1,162 @@
+// トップページとギャラリーを、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
+//   ・サムネイルのカードから、その作品が開く。遊ぶ画面は、選んだときだけ出る
+//   ・「今日の1本」は日付で決まり、毎日替わる
+//   ・操作のボタンで絞り込める
+//   ・スマホの幅でも、横にはみ出さない
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { findChrome } from "../scripts/find-chrome.mjs";
+
+const dist = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "dist", "site");
+const executablePath = findChrome();
+if (!existsSync(join(dist, "gallery.html")) || !executablePath) {
+  console.error("dist/site か Chrome がありません。先に npm run build を実行してください。");
+  process.exit(1);
+}
+const MIME = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".jpg": "image/jpeg",
+};
+const server = createServer((req, res) => {
+  const path = join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  try {
+    const body = readFileSync(path.endsWith("/") ? join(path, "index.html") : path);
+    res.writeHead(200, { "content-type": MIME[extname(path)] ?? "text/html" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const problems = [];
+page.on("pageerror", (e) => problems.push(e.message));
+page.on("response", (r) => {
+  if (r.status() >= 400 && !r.url().endsWith("favicon.ico")) problems.push(r.url());
+});
+const shot = async (name) => {
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`), fullPage: true });
+};
+/** 見えているサムネイルが読み込めているか */
+const coversLoaded = () =>
+  page.waitForFunction(() => {
+    const all = [...document.querySelectorAll(".cover img")].filter((i) => i.checkVisibility());
+    const seen = all.filter((i) => i.getBoundingClientRect().top < innerHeight);
+    return seen.length > 0 && seen.every((i) => i.complete && i.naturalWidth === 640);
+  });
+const noOverflow = async () =>
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    "横にはみ出している",
+  );
+const titles = () => page.locator(".card:visible strong").allInnerTexts();
+
+try {
+  if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
+
+  // トップページ: 3つの入り口と、サムネイルのカード
+  await page.goto(`${base}/`);
+  assert.deepEqual(
+    await page.locator(".door").evaluateAll((all) => all.map((a) => a.getAttribute("href"))),
+    ["studio/", "gallery.html", "festival/"],
+  );
+  await coversLoaded();
+  await shot("top");
+  const first = page.locator(".card").first();
+  const title = await first.locator("strong").innerText();
+  await first.click();
+  await page.waitForURL(/gallery\.html\?play=/);
+  assert.equal(await page.innerText("#player-title"), title);
+  assert.ok(await page.isHidden("#today"));
+  assert.equal(await page.locator('.card[aria-current="true"] strong').innerText(), title);
+  const sandbox = await page.locator("#stage iframe").getAttribute("sandbox");
+  assert.equal(sandbox, "allow-scripts allow-pointer-lock");
+  await page.frameLocator("#stage iframe").locator("canvas").waitFor();
+  await page.waitForTimeout(500);
+  await shot("gallery-play");
+  console.log("トップページから遊ぶ: OK");
+
+  // 閉じると、ゲームは止まり、今日の1本に戻る
+  await page.click("#player-close");
+  assert.ok(await page.isHidden("#player"));
+  assert.equal(await page.locator("#stage iframe").count(), 0);
+  assert.equal(new URL(page.url()).search, "");
+  await coversLoaded();
+  await shot("gallery");
+  const today = await page.innerText("#today h2");
+  assert.equal(today, title, "トップページの先頭も、今日の1本");
+  await page.click("#today button");
+  assert.equal(await page.innerText("#player-title"), today);
+  await page.reload();
+  assert.equal(await page.innerText("#player-title"), today, "開き直しても同じ作品");
+  await page.goto(`${base}/gallery.html?play=games/none`);
+  assert.ok(await page.isVisible("#today"), "ない作品のリンクなら、いつもの画面");
+  console.log("ギャラリーで遊ぶ・閉じる: OK");
+
+  // 今日の1本は、日本時間で日が変わると次へ進み、全部の作品に回る
+  const picks = await page.evaluate(async () => {
+    const { fromToday } = await import("./works.js" + "");
+    const at = (iso) => fromToday(["a", "b", "c"], Date.parse(iso))[0];
+    return ["2026-12-23T00:00", "2026-12-23T23:59", "2026-12-24T00:00", "2026-12-25T12:00"].map(
+      (t) => at(`${t}:00+09:00`),
+    );
+  });
+  assert.equal(picks[0], picks[1]);
+  assert.equal(new Set(picks).size, 3);
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const { fromToday } = await import("./works.js" + "");
+      return fromToday([]);
+    }),
+    [],
+  );
+  console.log("今日の1本: OK");
+
+  // 絞り込み
+  const all = await titles();
+  assert.ok(all.includes("りんごキャッチ") && all.includes("ふうせんわり"));
+  for (const kind of ["space", "shift", "mouse"]) await page.click(`#filter [value=${kind}]`);
+  const moveOnly = await titles();
+  assert.ok(moveOnly.includes("りんごキャッチ") && !moveOnly.includes("ふうせんわり"));
+  assert.match(await page.innerText("#filter-count"), new RegExp(`${moveOnly.length} 本`));
+  await shot("gallery-filter");
+  await page.click("#filter [value=move]");
+  assert.deepEqual(await titles(), []);
+  assert.match(await page.innerText("#filter-count"), /ありません/);
+  for (const kind of ["move", "space", "shift", "mouse"])
+    await page.click(`#filter [value=${kind}]`);
+  assert.deepEqual(await titles(), all);
+  console.log("絞り込み: OK");
+
+  // スマホの幅
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto(`${base}/`);
+  await coversLoaded();
+  await noOverflow();
+  await shot("top-phone");
+  await page.goto(`${base}/gallery.html`);
+  await coversLoaded();
+  await noOverflow();
+  await shot("gallery-phone");
+  await page.click("#today button");
+  await noOverflow();
+  assert.deepEqual(problems, []);
+  console.log("スマホの幅: OK");
+} catch (err) {
+  console.error(problems);
+  throw err;
+} finally {
+  await browser.close();
+  server.close();
+}
