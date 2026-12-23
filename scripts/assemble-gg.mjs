@@ -240,6 +240,9 @@ async function bundlePage(dir, html, name, outDir, plugins = []) {
   const file = join(outDir, html);
   writeFileSync(file, bust(readFileSync(file, "utf8")));
 }
+// 新しい画面と、ブラウザが覚えている古いエンジンが混ざらないように
+const player = join(site, "festival", "index.html");
+writeFileSync(player, bust(readFileSync(player, "utf8")));
 await bundlePage("site", "index.html", "top", site);
 await bundlePage("site", "gallery.html", "gallery", site);
 await bundlePage("site", "playtest.html", "playtest", site);

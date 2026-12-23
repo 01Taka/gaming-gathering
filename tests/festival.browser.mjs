@@ -46,8 +46,8 @@ const GAMES = {
   "load-hang": "while (true) {}",
   error: define("error", "update(g) { if (g.time > 0.3) nothing.x = 1; }"),
   syntax: "GG.defineGame({ api: 1, ",
-  // 準備画面の裏で、キーボードの入力を取ろうとする
-  focus: `${define("focus", "update(g) { if (g.time > 0.3) g.end({ stars: 1 }); }")} setInterval(() => window.focus(), 100);`,
+  // 準備画面の裏で、キーボードの入力を取ろうとする。始まったあと、→ が届けば終わる
+  focus: `${define("focus", 'update(g) { if (g.input.isDown("right")) g.end({ stars: 1 }); }').replace('space: "x"', 'move: "x"')} setInterval(() => window.focus(), 100);`,
 };
 const SETS = {
   hang: ["test/hang", "test/quick"],
@@ -408,6 +408,13 @@ const tests = {
       },
     });
     await has(page, "play", 1, 1000);
+    // スペースのあと画面を押さなくても、キーがゲームに届く
+    await page.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
     assert.deepEqual(await final(page), { stars: "1 / 3", rows: ["stars"] });
   },
   "待機・準備・最終結果の画面（file）": async () => {
