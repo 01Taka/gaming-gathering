@@ -158,23 +158,23 @@ export function DevEditor() {
           {problems.join("\n")}
         </p>
       )}
-      <div className={cx("row", chat && "hidden")}>
+      <div className={cx("row max-lg:hidden", chat && "hidden")}>
         <Button
           look="primary"
           size={hasCode ? "normal" : "big"}
           id="copy-prompt"
-          className="max-lg:hidden"
           disabled={problems.length > 0}
           onClick={copy}
         >
           📋 AIに送る文章をコピー
         </Button>
-        {newChat && <OpenAi id="open-ai" className="max-lg:hidden" />}
-        <span className="flex-1" />
-        <PromptLength length={text.length} />
+        {newChat && <OpenAi id="open-ai" />}
       </div>
       <details className={cx(chat && "hidden")}>
-        <summary>送る文章を見る</summary>
+        <summary>
+          送る文章を見る
+          <PromptLength length={text.length} />
+        </summary>
         <pre
           id="prompt-preview"
           className="mt-2 max-h-90 overflow-auto rounded-lg bg-bg p-3 font-mono text-xs whitespace-pre-wrap"
@@ -348,15 +348,13 @@ function PhoneActions({ chat, copy, canCopy, copied }: PhoneActionsProps) {
   );
 }
 
+/** 送る文章の長さ。長すぎるときは、貼れないかもしれないことも書く */
 function PromptLength({ length }: { length: number }) {
   const long = length > PROMPT_WARN_CHARS;
   return (
-    <span
-      className={cx("text-[13px]", long ? "font-bold text-warn" : "text-quiet")}
-      id="prompt-length"
-    >
-      約 {length.toLocaleString()} 文字
-      {long && "（長いので、貼れないときは部員に相談してください）"}
+    <span className={cx(long ? "font-bold text-warn" : "text-quiet")} id="prompt-length">
+      （約 {length.toLocaleString()} 文字
+      {long && "。長いので、貼れないときは部員に相談してください"}）
     </span>
   );
 }

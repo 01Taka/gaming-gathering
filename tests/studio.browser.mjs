@@ -1091,6 +1091,10 @@ try {
   // 切なら、送ったフォームも残る
   await purpose("bug");
   await page.fill("#pf-bug-problem", "体力が減る");
+  assert.match(
+    await page.locator("summary:has(#prompt-length)").innerText(),
+    /^送る文章を見る\s?（約 [\d,]+ 文字）$/,
+  );
   await page.fill("#pf-bug-expect", "減らない");
   await page.click("#copy-prompt");
   await pasteCode(formGame(2));
