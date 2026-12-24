@@ -2,6 +2,7 @@
 //   ・最後まで・時間切れ・途中でやめた・もう一度・エラー
 //   ・別のタブを見ていた時間は入れない。送れなかった記録は、次に開いたときに送る
 //   ・いいねは、遊んでから押せる。もう一度押すと取り消し。開き直しても覚えている。作者には出さない
+//     送るのは閉じるときで、連打しても1件
 //   ・作者が自分の作品を遊んだ分と、タイトル画面だけ見て閉じた分は送らない
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -204,10 +205,7 @@ try {
     assert.ok(got[0].sec >= 5 && got[0].sec < 9, `${got[0].sec} 秒`);
     const calling = () => like.evaluate((b) => b.classList.contains("is-calling"));
     assert.ok(await calling(), "遊び終わったら目立たせる");
-    await like.tap();
-    await until(() => got.length === 2, "いいねが届く");
-    const { kind, work: liked, mark, device } = got[1];
-    assert.deepEqual([kind, liked, mark, device], ["like", "samples/other", got[0].mark, "phone"]);
+    for (let i = 0; i < 5; i++) await like.tap();
     assert.equal(await like.getAttribute("aria-pressed"), "true");
     assert.ok(!(await calling()));
     assert.equal(
@@ -217,19 +215,36 @@ try {
     );
     await frameOf(page).evaluate(() => (window.broken = true));
     await pressUntil(page, ["countdown", "play", "error"]);
-    await until(() => got.length === 3, "エラーの記録が届く");
-    assert.deepEqual([got[2].end, got[2].round], ["error", 2]);
+    await until(() => got.length === 2, "エラーの記録が届く（いいねは、まだ送らない）");
+    assert.deepEqual([got[1].end, got[1].round], ["error", 2]);
     await page.click("#player-close");
+    await until(() => got.length === 3, "閉じると、いいねが届く");
     await page.waitForTimeout(300);
-    assert.equal(got.length, 3, "止まったあとに閉じても、もう送らない");
+    assert.equal(got.length, 3, "連打しても1件。止まった回は、もう送らない");
+    const { kind, work: liked, mark, device } = got[2];
+    assert.deepEqual([kind, liked, mark, device], ["like", "samples/other", got[0].mark, "phone"]);
     // 開き直しても覚えている。もう一度押すと取り消し
     await page.reload();
     await page.locator("#groups .card").nth(1).tap();
     await until(async () => (await like.getAttribute("aria-pressed")) === "true", "いいねが残る");
     await like.tap();
-    await until(() => got.length === 4, "取り消しが届く");
+    await like.tap();
+    await page.locator("#player-close").tap();
+    await page.waitForTimeout(300);
+    assert.equal(got.length, 3, "元に戻したら送らない");
+    await page.locator("#groups .card").nth(1).tap();
+    await like.waitFor();
+    await like.tap();
+    await page.reload();
+    await until(() => got.length >= 4, "ページを移っても、取り消しが届く");
     assert.deepEqual([got[3].kind, got[3].mark], ["unlike", got[0].mark]);
-    assert.notEqual(got[3].id, got[1].id);
+    assert.notEqual(got[3].id, got[2].id);
+    // 返事を待たずに移ったので、もう一度送ることがある。番号が同じなので、二重とわかる
+    await page.waitForTimeout(500);
+    assert.equal(new Set(got.map((r) => r.id)).size, 4);
+    // 同じ作品が、また開いている
+    await like.waitFor();
+    assert.equal(await like.getAttribute("aria-pressed"), "false");
     assert.ok(await like.isEnabled(), "遊んだことがあれば、また押せる");
     await page.locator("#player-close").tap();
     await page.locator("#groups .card").nth(0).tap();
