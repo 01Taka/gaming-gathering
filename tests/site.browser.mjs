@@ -178,6 +178,26 @@ try {
   assert.ok(Math.min(tall.stick.y, tall.space.y) >= tall.game.y + tall.game.height);
   await phone.click("#player-close");
   assert.ok(await phone.isHidden("#player"));
+  // 縦持ちで、スティックだけ・ボタンだけの作品なら、まん中に置く。横持ちでは端のまま
+  for (const [title, selector] of [
+    ["いん石よけ", ".gg-stick"],
+    ["だるまさんがころんだ", ".gg-space"],
+  ]) {
+    await phone.setViewportSize({ width: 390, height: 664 });
+    await phone.locator("#groups .card", { hasText: title }).first().click();
+    await inside.locator("canvas").waitFor();
+    const center = async () => {
+      const box = await boxOf(selector);
+      return box.x + box.width / 2;
+    };
+    assert.ok(Math.abs((await center()) - 195) < 2, `${title}: まん中にない`);
+    if (process.env.SHOTS)
+      await phone.screenshot({ path: join(process.env.SHOTS, `phone${selector}.png`) });
+    await phone.setViewportSize({ width: 844, height: 340 });
+    await phone.waitForTimeout(300);
+    assert.ok(Math.abs((await center()) - 422) > 300, `${title}: 横持ちで端にない`);
+    await phone.click("#player-close");
+  }
   await phone.close();
   console.log("スマホのスティックとボタン: OK");
 } catch (err) {

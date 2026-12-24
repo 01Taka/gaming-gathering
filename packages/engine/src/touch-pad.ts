@@ -28,6 +28,9 @@ body.gg-touch #gg-root { grid-area: game; width: auto; height: auto; min-width: 
   body.gg-touch, body.gg-touch.gg-tap { --pad: clamp(120px, 36vw, 170px); grid-template: "game game" auto "hint hint" auto "left right" minmax(0, 1fr) / 1fr 1fr; height: 100vh; }
   body.gg-touch #gg-root { width: 100%; aspect-ratio: 16 / 9; }
   .gg-left, .gg-right { padding-bottom: 14vh; }
+  /* 片方だけなら、どちらの手でも押せるようにまん中に置く */
+  .gg-one .gg-left, .gg-one .gg-right { grid-column: 1 / -1; }
+  .gg-one .gg-left:empty, .gg-one .gg-right:empty { display: none; }
   .gg-hint { display: block; }
 }
 .gg-stick { position: relative; flex: none; width: var(--pad); height: var(--pad); }
@@ -194,8 +197,8 @@ export function createTouchPad(root: HTMLElement, items: ControlItem[], state: T
     const item = items.find(({ icon }) => icon === name);
     if (item) addButton(right, name, item.text, state);
   }
-  const empty = !left.childElementCount && !right.childElementCount;
   document.body.classList.add("gg-touch");
-  document.body.classList.toggle("gg-tap", empty);
+  document.body.classList.toggle("gg-tap", !left.hasChildNodes() && !right.hasChildNodes());
+  document.body.classList.toggle("gg-one", left.hasChildNodes() !== right.hasChildNodes());
   root.after(div("gg-hint", "スマホを横にすると、大きく遊べます"), left, right);
 }
