@@ -2,9 +2,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { type MemberIdResult, toMemberId } from "../../packages/shared/src/index.ts";
-import { hasMemberId, identityLabel, setIdentity } from "./identity.ts";
+import { hasMemberId, identityLabel } from "./identity.ts";
 import { Box, Button, cx } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
+import { isMine } from "./owner.ts";
+import { changeIdentity } from "./projects.ts";
 import { getStudio, setStudio, useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 
@@ -54,13 +56,18 @@ function useStudentIdInput(initial: string, emptyError: string, done?: () => voi
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!value.trim() || !(await setIdentity(value))) {
+    if (!value.trim() || !(await changeIdentity(value))) {
       setError(value.trim() ? BAD_ID : emptyError);
       input.current?.focus();
       return;
     }
     done?.();
-    toast(`メンバーIDは ${getStudio().draft.memberId} です`);
+    const { draft, projects } = getStudio();
+    const others = projects.some((p) => !isMine(p));
+    toast(
+      `メンバーIDは ${draft.memberId} です${others ? "。ほかのIDの作品は、作品一覧の下にあります" : ""}`,
+      others ? 5000 : undefined,
+    );
   }
 
   const unusual = "（いつもと違う形の学籍番号なので、別の作り方で決めました）";

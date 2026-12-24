@@ -4,8 +4,10 @@ import type { Project } from "./db.ts";
 import { FavoriteButton } from "./FavoriteDialog.tsx";
 import { postedWorks } from "./favorites.ts";
 import { Button, cx, Heading } from "./kit.tsx";
-import { openProject, removeProject, startNewDraft } from "./projects.ts";
+import { isMine, ownerOf } from "./owner.ts";
+import { openWork, removeProject, startNewDraft } from "./projects.ts";
 import { getStudio, useStudio } from "./state.ts";
+import { isMoving } from "./submit.ts";
 import { toast } from "./ui.ts";
 import { shortTime } from "./versions.ts";
 import { showTab } from "./views.ts";
@@ -20,10 +22,9 @@ async function start() {
   );
 }
 
-/** 作品を開く。編集中の作品なら、開発エディタに移動するだけ */
+/** 作品を開いて、開発エディタに移る */
 async function open(p: Project) {
-  if (p.key !== getStudio().draft.key) await openProject(p);
-  showTab("prompt");
+  if (p.key === getStudio().draft.key || (await openWork(p))) showTab("prompt");
 }
 
 /** 📁 作品一覧 */
@@ -32,6 +33,10 @@ export function ProjectList() {
   const { projects } = studio;
   const key = useStudio((s) => s.draft.key);
   useStudio((s) => s.assetsRead); // 素材の数が変わる
+  const { memberId } = studio.draft;
+  // 学籍番号を入れる前は分けない（開くときに、その作品のIDに切り替えるか聞く）
+  const mine = projects.filter((p) => !memberId || isMine(p, memberId));
+  const others = projects.filter((p) => !mine.includes(p));
   if (!projects.length) return <FirstWork />;
   const favorites = new Set(
     postedWorks(studio)
@@ -41,10 +46,10 @@ export function ProjectList() {
   return (
     <>
       <Heading
-        title="作品一覧"
+        title={memberId ? `${memberId} の作品` : "作品一覧"}
         tip={
           <>
-            このブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。
+            今のメンバーIDで作った、このブラウザに保存されている作品です。作品ごとに、コード・素材・これまでのバージョン・開発エディタに書いた文章が残ります。
             <br />
             「＋ 新しい作品を作る」のあと、はじめてコードを「📋
             貼り付けて実行」したときに作品ができます。
@@ -57,7 +62,7 @@ export function ProjectList() {
         </Button>
       </Heading>
       <ul className="flex flex-col gap-2" id="project-list">
-        {projects.map((p) => (
+        {mine.map((p) => (
           <ProjectCard
             key={p.key}
             project={p}
@@ -66,7 +71,23 @@ export function ProjectList() {
           />
         ))}
       </ul>
+      {!mine.length && <p className="note">まだ作品がありません。</p>}
+      {others.length > 0 && <OtherWorks key={memberId} works={others} open={!mine.length} />}
     </>
+  );
+}
+
+/** ほかのメンバーIDの作品。学籍番号を入れ間違えた人が、消えたと思わないように出す */
+function OtherWorks({ works, open }: { works: Project[]; open: boolean }) {
+  return (
+    <details className="mt-5" id="other-projects" open={open}>
+      <summary className="cursor-pointer py-1.5 font-bold">ほかのIDの作品 {works.length}本</summary>
+      <ul className="mt-2 flex flex-col gap-2">
+        {works.map((p) => (
+          <ProjectCard key={p.key} project={p} other />
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -82,14 +103,22 @@ function FirstWork() {
   );
 }
 
-function ProjectCard(props: { project: Project; current: boolean; favorite: boolean }) {
-  const { project, current, favorite } = props;
+function ProjectCard(props: {
+  project: Project;
+  current?: boolean;
+  favorite?: boolean;
+  /** ほかのIDの作品 */
+  other?: boolean;
+}) {
+  const { project, current, favorite, other } = props;
   const { title, ver } = readMeta(project.code);
   const facts = [
+    other && ownerOf(project),
+    other && isMoving(project.lastSubmit) && "移しています…",
     favorite && "★ 自信作",
     ver !== null && `ver ${ver}`,
-    `オリジナル素材 ${ownIdsOf(project).length} 個`,
-    project.updatedAt && `更新 ${shortTime(project.updatedAt)}`,
+    !other && `オリジナル素材 ${ownIdsOf(project).length} 個`,
+    !other && project.updatedAt && `更新 ${shortTime(project.updatedAt)}`,
     project.copyOf && "バックアップから足した別の版",
   ];
   // カードのどこを押しても開く
@@ -115,7 +144,11 @@ function ProjectCard(props: { project: Project; current: boolean; favorite: bool
           </span>
         </div>
         <div className="flex flex-none gap-1.5 max-lg:contents">
-          <Button size="small" look={current ? "plain" : "primary"} className="max-lg:sr-only">
+          <Button
+            size="small"
+            look={current || other ? "plain" : "primary"}
+            className="max-lg:sr-only"
+          >
             {current ? "編集中" : "開く"}
           </Button>
           <Button

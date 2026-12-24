@@ -184,14 +184,18 @@ export async function importZip(file: File) {
   const info = readInfo(files);
   await absorb(result.assets, info);
   const { id, assetLabels: _labels, assetMeta: _meta, ...fields } = info;
-  await createProject({
+  const opened = await createProject({
     ...fields,
     code: result.code,
     gameId: id,
     cover: result.cover && { image: await bytesToDataUrl(result.cover, "image/jpeg") },
   });
-  toast("ZIPを新しい作品として読み込みました");
+  toast(
+    opened
+      ? "ZIPを新しい作品として読み込みました"
+      : "ZIPを、ほかのIDの作品として読み込みました（作品一覧の下にあります）",
+  );
   if (result.errors.length)
     notify(`読み込みましたが、直すところがあります:\n${result.errors.join("\n")}`);
-  showTab("prompt");
+  showTab(opened ? "prompt" : "projects");
 }
