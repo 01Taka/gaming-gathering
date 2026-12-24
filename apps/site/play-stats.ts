@@ -1,5 +1,6 @@
 // ギャラリーで遊ばれた記録を、統計用のスプレッドシート（tools/play-stats/Code.gs）へ送る。
-//   ・1回遊ぶごとに1件。いいねは、付けたときと取り消したときに1件ずつ。「スタート！」から数え、タイトル画面だけ見て閉じた分は送らない
+//   ・1回遊ぶごとに1件。「スタート！」から数え、タイトル画面だけ見て閉じた分は送らない
+//   ・いいねは、作品を閉じるときに、開いたときから変わっていれば1件。連打しても、記録は増えない
 //   ・名前やメンバーID は送らない。端末の目印は作品ごとに変わるので、同じ人が何を遊んだかは分からない
 //   ・作者が自分の作品を遊んだ分は送らない（制作ページが覚えているメンバーID で見分ける）
 //   ・送れたと分かるまでブラウザに残し、次にギャラリーを開いたときに送り直す（同じ番号の記録は、集計で1件にする）
@@ -16,7 +17,7 @@ type Common = {
   ver: number | null;
   device: "pc" | "phone";
   mark: string;
-  /** 遊び始めた時刻、いいねを押した時刻 */
+  /** 遊び始めた時刻、いいねを決めた（作品を閉じた）時刻 */
   startedAt: number;
 };
 type LikeRecord = Common & { kind: "like" | "unlike" };
@@ -176,6 +177,7 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
   // ---------------- いいね ----------------
   // 作品の枠の外にあるので、作品のコードからは押せない
   const likes = load<Record<string, true>>(LIKES, {});
+  const saved = { ...likes }; // 最後に記録したときの状態
   const heart = iconButton("player-like", "heart");
   heart.append(el("span", "", "いいね"));
   heart.setAttribute("aria-label", "いいね");
@@ -198,17 +200,25 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
     const { key } = opened.work;
     if (likes[key]) delete likes[key];
     else likes[key] = true;
-    save(LIKES, likes);
     heart.classList.remove("is-calling");
     showLike();
+    opened.frame.focus(); // 続けてキーボードで遊べるように
+  });
+  /** いいねが変わっていれば記録する。押すたびに送ると、連打でシートの行が増える */
+  function reportLike() {
+    if (!opened) return;
+    const { key } = opened.work;
+    if (likes[key] === saved[key]) return;
+    if (likes[key]) saved[key] = true;
+    else delete saved[key];
+    save(LIKES, saved);
     post({
       ...common(opened),
       id: randomId(),
       kind: likes[key] ? "like" : "unlike",
       startedAt: Date.now(),
     });
-    opened.frame.focus(); // 続けてキーボードで遊べるように
-  });
+  }
 
   /** 時計を止める。もう止まっていれば false */
   function pause(round: Round) {
@@ -271,6 +281,7 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
   const hide = () => {
     const round = opened?.round;
     if (opened && round && pause(round)) report(opened, round, "quit");
+    reportLike();
   };
   const show = () => {
     const round = opened?.round;
@@ -299,6 +310,7 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
     /** 作品を閉じた。遊んでいる途中なら「途中でやめた」 */
     close() {
       finish("quit");
+      reportLike();
       opened = null;
     },
   };
