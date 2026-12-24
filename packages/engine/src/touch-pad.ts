@@ -23,7 +23,7 @@ export interface PadOptions {
 }
 
 // --pad はスティックの直径、--reach はスティックのまわりの、さわれる幅。
-// 横持ちはゲームに重ねるか左右に、縦持ちは下に置く。縦の位置は、どれもあいている所のまん中
+// 横持ちはゲームに重ねるか左右に、縦持ちは下の、あいている所のまん中に置く
 const CSS = `
 body.gg-touch { --pad: clamp(104px, 34vh, 150px); --side: calc(var(--pad) + 16px); --reach: 60px; display: grid; grid-template: "left game right" 100vh / var(--side) minmax(0, 1fr) var(--side); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; background: #10142b; }
 /* ボタンがなくても、親ページの「閉じる」がゲームに重ならない幅をあける */
@@ -35,8 +35,10 @@ body.gg-touch #gg-root { grid-area: game; width: auto; height: auto; min-width: 
 .gg-right { grid-area: right; flex-direction: column; gap: calc(var(--pad) * .13); }
 .gg-hint { grid-area: hint; display: none; margin: 12px; text-align: center; font-size: 13px; color: #b6bfcc; }
 @media (orientation: landscape) {
-  /* 上のすみには、親ページの「閉じる」と「設定」がある */
-  .gg-left, .gg-right { padding-top: 48px; }
+  /* 両手で持ったときの親指に合わせて、下に寄せる */
+  .gg-left, .gg-right { padding-bottom: 24px; }
+  .gg-left { align-items: flex-end; }
+  .gg-right { justify-content: flex-end; }
   /* さわれる幅を広げすぎると、ゲームの画面へのタッチを取ってしまう */
   body.gg-overlay { --reach: 16px; }
   body.gg-overlay #gg-root { grid-column: 1 / -1; }

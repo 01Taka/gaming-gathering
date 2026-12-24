@@ -171,6 +171,8 @@ try {
   const wide = await layout();
   onScreen(wide);
   assert.equal(Math.round(wide.game.height), 340, "高さいっぱいに出す");
+  for (const box of [wide.stick, wide.space])
+    assert.equal(Math.round(box.y + box.height), 340 - 24, "横持ちでは下に寄せる");
   for (const selector of ["#player-close", ".player-settings"]) {
     const box = await phone.locator(selector).boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 844 && box.y + box.height <= wide.stick.y);
