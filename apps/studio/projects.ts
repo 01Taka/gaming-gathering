@@ -81,9 +81,7 @@ export async function openWork(p: Project): Promise<boolean> {
   const lines = [`「${title}」は ${owner} の作品です。`];
   if (isMoving(p.lastSubmit)) lines.push(`今、${p.lastSubmit?.to} に移しています。`);
   if (canMove && submitted)
-    lines.push(
-      "移すと、提出した作品なので1〜3分かかります。先輩が確かめたあと、ギャラリーの作者の表示も変わります。",
-    );
+    lines.push("移すと、提出した作品なので1〜3分かかります。ギャラリーの作者の表示も変わります。");
   const choice = await ask(lines.join("\n"), [
     { label: `${owner} に切り替えて開く`, value: "switch", look: "primary" },
     ...(canMove ? [{ label: `${memberId} に移す`, value: "move" }] : []),

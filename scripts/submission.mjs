@@ -1,7 +1,7 @@
 // GitHub Actions で動く: 作品を受け取ってチェックし、PR を作る。受け取り方は4つ。
 //   ・Issue フォーム「[提出]」（ZIP を添付）                       … issues イベント
 //   ・制作ページの「🚀 提出する」（中継の Apps Script から）       … workflow_dispatch（mode: submit）
-//   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）
+//   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）。ふつうは PR を作らず main に入れる
 //   ・自信作の印の付け替え（中継の Apps Script から）               … workflow_dispatch（mode: favorite）。PR は作らず main に入れる
 // 中継は作品の鍵を確かめてから呼ぶので、ここでは鍵を見ない。結果は中継に知らせる（GG_RELAY_URL）。
 // Issue の本文と作品の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
@@ -10,7 +10,8 @@
 // game.js を取り出すだけにする。テストの結果（GG_LAUNCH_RESULT）は、両方が終わってから GG_STAGE=launch-report で
 // PR・Issue・中継に知らせる。
 // 起動テストに通った「🚀 提出する」の提出は、そこで自動でマージして公開する（GG_AUTO_MERGE が on のときだけ）。
-// Issue からの提出・作品の移動・文化祭のセットに入っている作品は、人が確かめてマージする（scripts/auto-merge.mjs）。
+// 作品の移動も、確かめることがなければ main に直接入れる（同じ変数が on のときだけ）。
+// Issue からの提出・文化祭のセットに入っている作品は、人が確かめてマージする（scripts/auto-merge.mjs）。
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -31,8 +32,8 @@ import {
   setMetaFields,
   workFolderName,
 } from "../packages/shared/src/index.ts";
-import { festivalRefs, manualReason } from "./auto-merge.mjs";
-import { applyFavorites, parseMarks } from "./favorites.mjs";
+import { festivalRefs, manualReason, moveReason } from "./auto-merge.mjs";
+import { applyFavorites, parseMarks, trimFavorite } from "./favorites.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const token = process.env.GITHUB_TOKEN;
@@ -161,6 +162,27 @@ async function publish({ branch, paths, commit, title, body }) {
   return open
     ? await api("PATCH", `/repos/${repo}/pulls/${open.number}`, { title, body })
     : await api("POST", `/repos/${repo}/pulls`, { title, body, head: branch, base: defaultBranch });
+}
+
+/**
+ * PR を作らずに main に入れる。ほかの人の変更とぶつかったら、最新の main で change からやり直す。
+ * change はファイルを変えて、変わった場所と記録の言葉を返す（変えることがなければ null）。入れたら true
+ */
+async function pushToMain(change) {
+  for (let left = 4; ; left--) {
+    const done = change();
+    if (!done) return false;
+    git("add", "--all", "--", ...done.paths);
+    git("commit", "-m", done.message, ...(done.note ? ["-m", done.note] : []));
+    try {
+      git("push", "origin", `HEAD:refs/heads/${defaultBranch}`);
+      return true;
+    } catch (err) {
+      if (!left) throw err;
+      git("fetch", "--depth=1", "origin", `refs/heads/${defaultBranch}`);
+      git("reset", "--hard", "FETCH_HEAD");
+    }
+  }
 }
 
 // ---------------- 作品のチェック ----------------
@@ -464,16 +486,72 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
 
 // ---------------- 作品の移動（学籍番号を直したとき） ----------------
 
+/** 作者を新しいメンバーIDにする。自信作の数が決まりを超えるなら印を外し、生徒への知らせを返す */
+function settleMoved(target, to) {
+  const gamePath = join(root, target, "game.js");
+  writeFileSync(gamePath, setMetaFields(readFileSync(gamePath, "utf8"), { author: to }));
+  return trimFavorite(root, to, target)
+    ? ["自信作にできる数を超えるので、この作品の自信作の印を外しました"]
+    : [];
+}
+
 /**
- * from の作品を to へ移す。公開済みのフォルダは git mv し、まだマージされていない提出は中身を引き継ぐ。
- * どちらも submission/<to>/<作品ID> の1つの PR にまとめる。
+ * 確かめることのない移動を、PR を作らずに main に入れる。
+ * 人が確かめるなら { reason }、公開済みの作品がなければ {}、移したら { result } を返す
  */
-async function moveWork({ from, to, gameId, ticket, mainSha }) {
+async function moveInMain({ from, to, gameId, ticket, pending }) {
+  let plan = {};
+  const pushed = await pushToMain(() => {
+    // やり直すときは、進んだ main で決め直す
+    plan = {};
+    const folder = findWorkFolder(from, gameId);
+    if (!folder) return null;
+    const reason = moveReason(root, {
+      folder,
+      pending,
+      exists: Boolean(findWorkFolder(to, gameId)),
+    });
+    plan = { reason };
+    if (reason) return null;
+    const [, year, , name] = folder.split("/");
+    const target = `games/${year}/${to}/${name}`;
+    mkdirSync(dirname(join(root, target)), { recursive: true });
+    git("mv", "--", folder, target);
+    const warnings = settleMoved(target, to);
+    plan = { result: { state: "ok", errors: [], warnings } };
+    const label = readMeta(readFileSync(join(root, target, "game.js"), "utf8")).title || gameId;
+    return {
+      paths: [target],
+      message: `作品の移動: ${label}（${from} → ${to}）`,
+      note: `受付番号 ${ticket}`,
+    };
+  });
+  if (pushed) await deploySite();
+  return plan;
+}
+
+/**
+ * from の作品を to へ移す。人が確かめなくてよいものは main に直接入れ、ほかは PR にする。
+ * PR では、公開済みのフォルダは git mv し、まだマージされていない提出は中身を引き継いで、
+ * submission/<to>/<作品ID> の1つの PR にまとめる。
+ */
+async function moveWork({ from, to, gameId, ticket }) {
   const fromBranch = `submission/${from}/${gameId}`;
   const toBranch = `submission/${to}/${gameId}`;
 
   // まだマージされていない、前のIDでの提出
   const fromPr = await openPr(fromBranch);
+  const direct = autoMerge
+    ? await moveInMain({
+        from,
+        to,
+        gameId,
+        ticket,
+        pending: Boolean(fromPr || (await openPr(toBranch))),
+      })
+    : {};
+  if (direct.result) return direct.result;
+
   let pending = null;
   let pendingCover = null;
   let pendingName = ""; // まだマージされていない提出のフォルダの名前
@@ -504,13 +582,13 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     }
   }
 
-  await checkoutWorkBranch(toBranch, mainSha);
+  await checkoutWorkBranch(toBranch, git("rev-parse", "HEAD"));
   // 公開済みの前の場所: 前のIDのフォルダと、前のIDの PR が消すはずだったフォルダ
   const olds = [...new Set([findWorkFolder(from, gameId), ...earlier])].filter(
     (d) => d && d.split("/")[2] !== to && existsSync(join(root, d, "game.js")),
   );
   let target = findWorkFolder(to, gameId);
-  const notes = [];
+  const notes = direct.reason ? [direct.reason] : [];
   if (target) {
     // 新しいIDでもう出し直していたときは、そちらが新しいので、前のIDのものは消す・使わない
     for (const old of olds) {
@@ -547,9 +625,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     };
   }
 
-  const gamePath = join(root, target, "game.js");
-  const code = readFileSync(gamePath, "utf8");
-  writeFileSync(gamePath, setMetaFields(code, { author: to }));
+  notes.push(...settleMoved(target, to));
 
   // 文化祭のセットに入っていれば、場所を書き換える（games/ からの場所が書いてある）
   const changed = [target, ...olds];
@@ -558,7 +634,7 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
     notes.push(`文化祭のセット（${f}）の場所も書き換えました`);
   }
 
-  const label = readMeta(code).title || gameId;
+  const label = readMeta(readFileSync(join(root, target, "game.js"), "utf8")).title || gameId;
   const pr = await publish({
     branch: toBranch,
     paths: changed,
@@ -593,21 +669,15 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
 
 /** 自信作の印を付け替えて、main に入れる。ほかの人の変更とぶつかったら、最新の main でやり直す */
 async function markFavorites({ memberId, marks }) {
-  for (let left = 4; ; left--) {
-    const { errors, paths } = applyFavorites(root, memberId, marks);
-    if (errors.length) return { state: "ng", errors, warnings: [] };
-    if (!paths.length) return { state: "same", errors: [], warnings: [] };
-    git("add", "--all", "--", ...paths);
-    git("commit", "-m", `自信作の付け替え（${memberId}）`);
-    try {
-      git("push", "origin", `HEAD:refs/heads/${defaultBranch}`);
-      break;
-    } catch (err) {
-      if (!left) throw err;
-      git("fetch", "--depth=1", "origin", `refs/heads/${defaultBranch}`);
-      git("reset", "--hard", "FETCH_HEAD");
-    }
-  }
+  let errors = [];
+  const pushed = await pushToMain(() => {
+    const done = applyFavorites(root, memberId, marks);
+    errors = done.errors;
+    if (!done.paths.length) return null;
+    return { paths: done.paths, message: `自信作の付け替え（${memberId}）` };
+  });
+  if (errors.length) return { state: "ng", errors, warnings: [] };
+  if (!pushed) return { state: "same", errors: [], warnings: [] };
   await deploySite();
   return { state: "ok", errors: [], warnings: [] };
 }
@@ -761,7 +831,7 @@ async function fromRelay(inputs, mainSha) {
   }
   if (mode === "move") {
     if (!MEMBER_ID_RE.test(from) || from === member) throw new Error("移動元が正しくありません");
-    return moveWork({ from, to: member, gameId: game, ticket, mainSha });
+    return moveWork({ from, to: member, gameId: game, ticket });
   }
   if (mode === "favorite") {
     const marks = parseMarks(inputs.marks);

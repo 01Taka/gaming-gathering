@@ -78,6 +78,8 @@ const browser = await openBrowser({
       picks.push(body);
       return { ok: true, ticket: body.works.length > 2 ? "t0000ng" : "t000003" };
     }
+    if (body.ticket === "t000002")
+      return { ok: true, state: "ok", message: "先輩が確かめてから移ります。", prUrl: "" };
     if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
     if (body.action === "submit" && body.title === "届く")
       return { ok: true, ticket: body.ticket, cover: true };
@@ -487,6 +489,8 @@ const scenes = [
     await choose(page, "決定");
     const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
     await until(async () => (await moved()) !== OLD_ID, "移動の結果");
+    // 人が確かめる移動なら、わけを知らせる
+    assert.match(await choose(page), /に移しました。\n先輩が確かめてから移ります/);
   }),
 
   // サイトにある4本のうち、3本がこのブラウザから提出したもの。2本まで選べる

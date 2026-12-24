@@ -82,6 +82,11 @@ jobs:
   submit:
     if: (github.event_name == 'workflow_dispatch' && inputs.mode != 'favorite') || startsWith(github.event.issue.title, '[提出]')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write # 作品の移動を main に入れたあと、サイトの公開（pages.yml）を呼ぶ
     outputs:
       state: ${{ steps.check.outputs.state }}
       pr: ${{ steps.check.outputs.pr }}

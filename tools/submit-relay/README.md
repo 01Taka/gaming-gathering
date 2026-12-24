@@ -96,7 +96,7 @@ Actions の「サイトを公開」を手で実行すると、制作ページに
 2. Settings → Secrets and variables → Actions → **Variables** タブ → `GG_AUTO_MERGE` = `on`
 
 止めたいときは `GG_AUTO_MERGE` を消す（次の提出から、人がマージする形に戻る）。載せないほうがよい作品は、その PR の「Revert」で消す。
-Issue からの提出・作品の移動・文化祭のセットに入っている作品の出し直しは、`on` でも自動ではマージしない。
+Issue からの提出・文化祭のセットに入っている作品の出し直しは、`on` でも自動ではマージしない。作品の移動は、確かめることがなければ PR を作らずに main に入れる（PR にする移動は [docs/design.md](../../docs/design.md) の「作品の移動」）。
 
 ## 前のトークン（`GITHUB_TOKEN`）から切り替える
 
