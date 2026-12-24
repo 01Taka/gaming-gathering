@@ -328,16 +328,16 @@ try {
   // 設定で、ゲームの左右の外に置ける。すぐに変わる
   await phone.setViewportSize({ width: 844, height: 340 });
   await phone.click(".player-settings");
-  await phone.uncheck('.touch-settings [name="overlay"]');
-  await phone.click(".touch-settings button");
+  await phone.check('.touch-settings [value="out"]');
+  await phone.click(".touch-settings[open] button");
   await phone.waitForTimeout(700);
   const beside = await layout();
   onScreen(beside);
   assert.ok(beside.stick.x + beside.stick.width <= beside.game.x);
   assert.ok(beside.space.x >= beside.game.x + beside.game.width);
   await phone.click(".player-settings");
-  await phone.check('.touch-settings [name="overlay"]');
-  await phone.click(".touch-settings button");
+  await phone.check('.touch-settings [value="auto"]');
+  await phone.click(".touch-settings[open] button");
   // 縦に持ちかえると、ゲームの下に移る
   await phone.setViewportSize({ width: 390, height: 664 });
   await phone.waitForTimeout(500);
@@ -374,6 +374,56 @@ try {
     assert.ok(Math.abs((await center()) - 422) > 300, `${title}: 横持ちで端にない`);
     await phone.click("#player-close");
   }
+  // 作品を選ぶと、ブラウザの枠も消した全画面になる。全画面だけ抜けても、ボタンで戻れる。閉じると元に戻る
+  const isFull = () => phone.evaluate(() => document.fullscreenElement?.id ?? "");
+  await phone.locator("#groups .card", { hasText: "ボールよけ" }).first().click();
+  await phone.waitForFunction(() => document.fullscreenElement?.id === "player");
+  // 全画面になった知らせ（fullscreenchange）は、少し遅れて届く
+  await phone.locator(".player-fullscreen").waitFor({ state: "hidden" });
+  await phone.evaluate(() => document.exitFullscreen());
+  await phone.click(".player-fullscreen");
+  await phone.waitForFunction(() => document.fullscreenElement?.id === "player");
+  await phone.click(".player-settings");
+  assert.ok(await phone.isVisible('.touch-settings [name="lock"]'), "全画面でも設定が開く");
+  await phone.click(".touch-settings[open] button");
+  await phone.click("#player-close");
+  await phone.waitForFunction(() => !document.fullscreenElement);
+  assert.equal(await isFull(), "");
+  // 全画面にできない iPhone では、ホーム画面から開く方法を出す
+  await phone.addInitScript(() =>
+    Object.defineProperty(document, "fullscreenEnabled", { value: false }),
+  );
+  await phone.goto(`${base}/gallery.html?play=games/samples/ball-dodge`);
+  await inside.locator("canvas").waitFor();
+  const full = await phone.locator(".player-fullscreen").boundingBox();
+  const stickTop = (await boxOf(".gg-stick")).y;
+  assert.ok(full.y + full.height <= stickTop, "全画面のボタンがスティックに重なっている");
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "iphone.png") });
+  await phone.click(".player-fullscreen");
+  await phone.locator(".touch-settings[open] li", { hasText: "ホーム画面に追加" }).waitFor();
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "howto.png") });
+  await phone.click(".touch-settings[open] button");
+  await phone.setViewportSize({ width: 390, height: 664 });
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "iphone-p.png") });
+  // カメラの切り欠きの余白がある iPhone の横持ちでも、右のボタンが画面の外に出ない（taka01 の写真で見つかった）
+  const insets = await phone.context().newCDPSession(phone);
+  await insets.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { left: 47, right: 47, bottom: 21 },
+  });
+  await phone.setViewportSize({ width: 844, height: 280 });
+  await phone.waitForTimeout(700);
+  const notch = await layout();
+  // 枠が残って横に細長い画面では、「おまかせ」は外に置く。ゲームは小さくならない
+  assert.equal(Math.round(notch.game.height), 280);
+  assert.ok(notch.stick.x + notch.stick.width <= notch.game.x, "スティックが重なっている");
+  assert.ok(notch.space.x >= notch.game.x + notch.game.width, "ボタンが重なっている");
+  assert.ok(notch.stick.x >= 47, "スティックが切り欠きにかかる");
+  assert.ok(notch.space.x + notch.space.width <= 844 - 47, "ボタンが右にはみ出している");
+  assert.ok(Math.abs(notch.game.x + notch.game.width / 2 - 422) < 1, "ゲームがまん中にない");
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "notch.png") });
+  const manifest = await (await phone.request.get(`${base}/gallery.webmanifest`)).json();
+  for (const file of [manifest.start_url, ...manifest.icons.map((icon) => icon.src)])
+    assert.equal((await phone.request.get(`${base}/${file}`)).status(), 200, file);
   await phone.close();
   console.log("スマホのスティックとボタン: OK");
 } catch (err) {

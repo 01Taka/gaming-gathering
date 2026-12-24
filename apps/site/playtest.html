@@ -49,7 +49,14 @@
         readMeta,
         SLUG_RE,
       } from "../../packages/shared/src/index.ts";
-      import { addTouchSettings, isTouch, playUrl } from "./touch.ts";
+      import {
+        addFullscreenButton,
+        addTouchSettings,
+        enterFullscreen,
+        isTouch,
+        leaveFullscreen,
+        playUrl,
+      } from "./touch.ts";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;
@@ -148,9 +155,12 @@
       // スマホ: 遊ぶ画面を画面いっぱいに出す。閉じると、ゲームも止める
       function full(on) {
         $("player").classList.toggle("full", on);
+        if (on) enterFullscreen($("player"));
+        else leaveFullscreen();
         $("bar").hidden = !on;
       }
       addTouchSettings($("player-close"), () => frame);
+      addFullscreenButton($("player").querySelector(".player-settings"), $("player"));
       $("player-close").addEventListener("click", () => {
         full(false);
         frame?.remove();
