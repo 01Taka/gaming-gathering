@@ -1,7 +1,6 @@
 // ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitStatus.tsx
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ask, askText, notify } from "./ask.ts";
-import { ensureCover } from "./cover.ts";
 import {
   getSetting,
   type LastSubmit,
@@ -33,7 +32,6 @@ import {
 } from "./submit.ts";
 import { blockers } from "./submit-checks.ts";
 import { toast } from "./ui.ts";
-import { showView } from "./views.ts";
 
 /** 作品の値を変えて保存する（今開いている作品でも、ほかの作品でも） */
 async function updateProject(key: string, fields: Partial<Project>) {
@@ -218,20 +216,6 @@ export function readyToSubmit(): boolean {
   return !list.length;
 }
 
-/** 提出の前に、サムネイルが付いた状態にする。撮っている途中なら待つ。付けられなければ null */
-export async function readyCover(): Promise<string | null> {
-  const wait = setTimeout(() => toast("サムネイルを撮っています。少し待ってください", 4000), 300);
-  await ensureCover();
-  clearTimeout(wait);
-  const { cover } = getStudio().draft;
-  if (cover) return cover.image;
-  notify(
-    "サムネイルを撮れませんでした。\n「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
-  );
-  showView("thumb");
-  return null;
-}
-
 /** 前のメンバーIDで提出した作品なら、先に移すか聞く。提出を続けてよければ true */
 async function settleOwner(): Promise<boolean> {
   const { submittedAs: as, submitKey, memberId, gameId, key } = getStudio().draft;
@@ -254,9 +238,8 @@ async function settleOwner(): Promise<boolean> {
 export async function submitWork() {
   if (!readyToSubmit()) return;
   fillAuthor();
-  const cover = await readyCover();
-  if (!cover) return;
-  const { code, memberId, gameId, key, lastSubmit } = getStudio().draft;
+  const { code, memberId, gameId, key, lastSubmit, ...draft } = getStudio().draft;
+  const cover = draft.cover!.image; // なければ、readyToSubmit で止まる
   const meta = readMeta(code);
   const hash = await codeHash(code + cover);
   if (isSameAsLast(lastSubmit, { memberId, gameId, hash })) {

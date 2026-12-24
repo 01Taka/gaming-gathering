@@ -20,7 +20,7 @@ export const folderNameOf = ({ gameId, code }: Pick<Project, "gameId" | "code">)
   workFolderName(gameId, readMeta(code).slug);
 
 export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
-  const { code, gameId, memberId } = draft;
+  const { code, gameId, memberId, cover, coverAuto } = draft;
   const meta = readMeta(code);
   const items: Check[] = [];
   const add = (state: Check["state"], text: string) => items.push({ state, text });
@@ -33,6 +33,15 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
   if (lastRun === "ok") add("ok", "エラーなしで動いた");
   else if (lastRun === "error") add("ng", "最後の実行でエラーが出ています");
   else add("warn", "変更してからまだ実行していません（提出前に一度遊んでみてください）");
+
+  if (cover) add("ok", "サムネイル");
+  else if (code.trim())
+    add(
+      "ng",
+      coverAuto
+        ? "サムネイルがありません（作品を一度遊ぶと、自動でできます）"
+        : "サムネイルがありません（「サムネイル」のタブで撮ってください）",
+    );
 
   if (!hasMemberId(memberId)) add("ng", "学籍番号を入れてください（右上のボタンから）");
   else if (meta.author && meta.author !== memberId)

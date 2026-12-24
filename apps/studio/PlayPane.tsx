@@ -144,8 +144,17 @@ function NoteList({ title, items }: { title: string; items: string[] }) {
 
 // ---------------- 表示の切り替え ----------------
 
+/** まだ見ていないものがある印 */
+const Dot = ({ id }: { id: string }) => (
+  <span
+    className="ml-1.5 inline-block size-2 rounded-full bg-danger max-lg:absolute max-lg:top-1 max-lg:right-1"
+    id={id}
+  />
+);
+
 function Views() {
   const unread = useStudio((s) => s.unread);
+  const coverNew = useStudio((s) => s.draft.coverNew);
   const view = useStudio((s) => s.view);
   const tab = (name: ViewName, label: ReactNode, open = () => showView(name)) => (
     <Tab data-view={name} selected={view === name} onClick={open}>
@@ -167,15 +176,16 @@ function Views() {
           "message",
           <>
             メッセージ
-            {unread && (
-              <span
-                className="ml-1.5 inline-block size-2 rounded-full bg-danger max-lg:absolute max-lg:top-1 max-lg:right-1"
-                id="message-dot"
-              />
-            )}
+            {unread && <Dot id="message-dot" />}
           </>,
         )}
-        {tab("thumb", "サムネイル")}
+        {tab(
+          "thumb",
+          <>
+            サムネイル
+            {coverNew && <Dot id="thumb-dot" />}
+          </>,
+        )}
       </Tabs>
       {panel("message", <Messages />)}
       {panel("thumb", <ThumbTab />)}

@@ -32,8 +32,8 @@ const short = (code) =>
   );
 const settings = { memberId: OLD_ID, studentId: "A26123", lastProject: "p1" };
 const works = () => [
-  { key: "p1", updatedAt: 2, gameId: A, code: game("作品いち", A, 1) },
-  { key: "p2", updatedAt: 1, gameId: B, code: game("作品に", B, 1) },
+  { key: "p1", updatedAt: 2, gameId: A, code: game("作品いち", A, 1), cover: true },
+  { key: "p2", updatedAt: 1, gameId: B, code: game("作品に", B, 1), cover: true },
 ];
 
 /** 中継に届いた移動の依頼。「作品に」は、はじめの返事で断る */
@@ -251,7 +251,6 @@ const scenes = [
       projects: [
         {
           ...works()[0],
-          // すぐ終わるので、提出の前のサムネイルも早く撮れる
           code: short(game("作品いち", A, 1)),
           submitKey: "a".repeat(64),
           submittedAs: { memberId: OLD_ID, gameId: A },
@@ -277,9 +276,7 @@ const scenes = [
       await result.getByText("前に提出した作品です").waitFor();
       // 合言葉を入れずにやめても、「提出失敗」にしない
       await page.click("#oneclick-submit");
-      await page
-        .locator("#choice-buttons button", { hasText: "提出する" })
-        .click({ timeout: 30000 }); // サムネイルを撮り終わるまで待つ
+      await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
       assert.match(await choose(page, "決定"), /合言葉が必要です/);
       assert.match(await choose(page, "やめる"), /合言葉が必要です/);
       assert.match(await choose(page), /受け付けられませんでした/);
@@ -302,9 +299,7 @@ const scenes = [
       await status.getByText("まだ提出していません").waitFor();
       await shot("submit-never");
       await button.click();
-      await page
-        .locator("#choice-buttons button", { hasText: "提出する" })
-        .click({ timeout: 30000 });
+      await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
       await status.getByText("ver 1 をチェックしています").waitFor();
       assert.equal(await button.innerText(), "チェック中…");
       assert.ok(await button.isDisabled());

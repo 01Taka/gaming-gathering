@@ -141,7 +141,7 @@
             GG.pause(msg.on === true);
             return;
           }
-          // 自動更新のオン・オフと、替わったサムネイル
+          // 自動で撮るかどうかと、替わったサムネイル
           if (msg.type === "cover") {
             shotKey = !msg.auto;
             GG.config({ record: !!msg.auto, cover: msg.cover });
@@ -155,7 +155,7 @@
             debug: msg.debug === "only" ? "only" : !!msg.debug,
             cover: msg.cover,
             capture: msg.capture,
-            // 最後まで遊んだら、終わる少し前の場面を送る
+            // 遊び終わったか途中で閉じたら、その場面を送る
             record: msg.coverAuto === true,
           });
           GG.addAssets(msg.assets || {});

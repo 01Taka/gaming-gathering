@@ -7,7 +7,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { askOk } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
-import { readCover, readCoverInput, readCoverPast, stopShooting } from "./cover.ts";
+import { readCover, readCoverInput, readCoverPast, readCoverPins, stopShooting } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
 import { runGame } from "./game.ts";
 import {
@@ -37,6 +37,7 @@ export async function openProject(p: Partial<Project>) {
     cover: readCover(p.cover),
     coverInput: readCoverInput(p.coverInput),
     coverPast: readCoverPast(p.coverPast),
+    coverPins: readCoverPins(p.coverPins),
     studentId,
     memberId,
   };

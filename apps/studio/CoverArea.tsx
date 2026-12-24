@@ -1,13 +1,13 @@
 import { isTouch } from "../site/touch.ts";
-import { readCoverInput, restoreCover, setCoverAuto, setCoverInput, shootAgain } from "./cover.ts";
+import { chooseCover, PINS_MAX, readCoverInput, shootAgain, togglePin } from "./cover.ts";
 import { backToGame } from "./game.ts";
-import { Button, Heading, InlineLabel } from "./kit.tsx";
+import { Button, cx, Heading, InlineLabel } from "./kit.tsx";
 import { openPlayer } from "./player.ts";
-import { useStudio } from "./state.ts";
+import { editDraft, useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 
-/** 自動更新がオンのあいだは、自分では撮れない */
-export const COVER_LOCKED = "「サムネイルを自動で更新する」をオフにすると使えます";
+/** 自動で撮るあいだは、自分では撮れない */
+export const COVER_LOCKED = "「サムネイル」のタブの「自動で撮る」をオフにすると使えます";
 
 /** 遊びながら、好きな場面で撮る */
 function playToShoot() {
@@ -18,16 +18,16 @@ function playToShoot() {
   } else toast("遊びながら、好きな場面で X キーを押してください", 5000);
 }
 
-/** 今のサムネイルと、自動更新・撮り直し・前のサムネイル */
+/** 今のサムネイルと、遊んだ場面から選ぶ候補 */
 export function CoverArea() {
-  const { key, cover, coverAuto, coverInput, coverPast } = useStudio((s) => s.draft);
+  const { key, cover, coverAuto, coverInput, coverPast, coverPins } = useStudio((s) => s.draft);
   const busy = useStudio((s) => s.shootingKey !== "" && s.shootingKey === key);
   const title = coverAuto ? COVER_LOCKED : "";
   return (
     <section className="flex flex-col gap-2.5" id="covers">
       <Heading
         title="サムネイル"
-        tip={`ギャラリーとタイトル画面に出る絵です。コードを貼るたびに、裏で遊んで、ゲームオーバーになる0.5秒前を撮ります。自分で最後まで遊ぶと、その0.5秒前の場面に替わります（前の版で遊んだときと、提出したままの作品では替わりません）。チェックを外すと今の絵で固定され、自分で撮れるようになります。「撮り直す」は裏でもう1回撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。前のサムネイルは5枚まで残り、押すとそれに替わって、自動更新はオフになります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
+        tip={`ギャラリーとタイトル画面に出る絵です。ゲームが終わる0.5秒前${isTouch ? "と、途中で閉じたときの場面" : "の場面"}を、自動で撮ります。最初の1枚はそのままサムネイルになり、2枚目からは候補に入ります。候補は新しい5枚まで残り、古いものから消えます。残したい絵は、3枚までピン留めできます。「自動で撮る」のチェックを外すと、自分で撮れるようになります。「撮り直す」は裏で適当に遊んで1枚撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
       />
       <div className="flex flex-wrap gap-4">
         <div className="relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg bg-linear-to-b from-(--cover-top) to-(--cover-bottom)">
@@ -38,6 +38,14 @@ export function CoverArea() {
             hidden={!cover}
             src={cover?.image}
           />
+          {!cover && !busy && (
+            <p
+              className="absolute inset-0 flex items-center justify-center p-4 text-center text-white"
+              id="cover-empty"
+            >
+              {coverAuto ? "作品を一度遊ぶと、ここに出ます" : "まだサムネイルがありません"}
+            </p>
+          )}
           <p
             id="cover-note"
             role="status"
@@ -52,20 +60,9 @@ export function CoverArea() {
               type="checkbox"
               id="cover-auto"
               checked={coverAuto}
-              onChange={(e) => setCoverAuto(e.target.checked)}
+              onChange={(e) => editDraft({ coverAuto: e.target.checked })}
             />
-            サムネイルを自動で更新する
-          </InlineLabel>
-          <InlineLabel>
-            裏で撮るときの動き
-            <select
-              id="cover-input"
-              value={coverInput}
-              onChange={(e) => setCoverInput(readCoverInput(e.target.value))}
-            >
-              <option value="random">ランダムに入力する</option>
-              <option value="none">何も入力しない</option>
-            </select>
+            遊んだ場面を自動で撮る
           </InlineLabel>
           <div className="row">
             <Button
@@ -80,29 +77,73 @@ export function CoverArea() {
               📷 遊びながら撮る
             </Button>
           </div>
+          <InlineLabel>
+            撮り直すときの動き
+            <select
+              id="cover-input"
+              disabled={coverAuto}
+              title={title}
+              value={coverInput}
+              onChange={(e) => editDraft({ coverInput: readCoverInput(e.target.value) })}
+            >
+              <option value="random">ランダムに入力する</option>
+              <option value="none">何も入力しない</option>
+            </select>
+          </InlineLabel>
         </div>
       </div>
-      {coverPast.length > 0 && (
-        <div id="cover-past">
-          <span className="note">前のサムネイル（押すと替わります）</span>
-          <div
-            id="cover-past-list"
-            className="mt-1 grid grid-cols-[repeat(5,minmax(0,120px))] gap-2"
-          >
-            {coverPast.map((image, i) => (
-              <button
-                key={image}
-                type="button"
-                className="cursor-pointer overflow-hidden rounded-lg border border-line hover:border-accent"
-                title="このサムネイルに替える"
-                onClick={() => restoreCover(image)}
-              >
-                <img className="aspect-video w-full" src={image} alt={`前のサムネイル ${i + 1}`} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <Shots
+        id="cover-pins"
+        title={`ピン留め（${coverPins.length}/${PINS_MAX}）`}
+        images={coverPins}
+        pinned
+      />
+      <Shots id="cover-past" title="候補（押すとサムネイルになります）" images={coverPast} />
     </section>
+  );
+}
+
+/** 選べる絵の列。絵を押すとサムネイルになり、下のボタンでピン留めする・外す */
+function Shots(props: { id: string; title: string; images: string[]; pinned?: boolean }) {
+  const { id, title, images, pinned = false } = props;
+  const now = useStudio((s) => s.draft.cover?.image);
+  const full = useStudio((s) => !pinned && s.draft.coverPins.length >= PINS_MAX);
+  if (!images.length) return null;
+  return (
+    <div id={id}>
+      <span className="note">{title}</span>
+      <ul className="mt-1 grid grid-cols-[repeat(5,minmax(0,120px))] gap-2 max-lg:grid-cols-3">
+        {images.map((image, i) => (
+          <li key={image} className="flex flex-col gap-1">
+            <button
+              type="button"
+              className={cx(
+                "cursor-pointer overflow-hidden rounded-lg border hover:border-accent",
+                image === now ? "border-accent ring-2 ring-accent" : "border-line",
+              )}
+              data-ui="cover-choose"
+              aria-pressed={image === now}
+              title="この絵をサムネイルにする"
+              onClick={() => chooseCover(image)}
+            >
+              <img
+                className="aspect-video w-full"
+                src={image}
+                alt={`${pinned ? "ピン留め" : "候補"} ${i + 1}`}
+              />
+            </button>
+            <Button
+              size="small"
+              data-ui="cover-pin"
+              disabled={full}
+              title={full ? `ピン留めは${PINS_MAX}枚までです。どれかを外すと留められます` : ""}
+              onClick={() => togglePin(image)}
+            >
+              {pinned ? "外す" : "📌 留める"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -59,16 +59,18 @@ export type Project = {
   /** 作品ID */
   gameId: string;
   wishes: Wishes;
-  /** サムネイルの絵と、撮ったときのゲームの中身の印（cover.ts） */
-  cover: { image: string; base: string } | null;
-  /** コードを貼るたびに、サムネイルを自動で撮り直す */
+  /** サムネイルの絵（cover.ts） */
+  cover: { image: string } | null;
+  /** 遊んだ場面を、自動で撮る */
   coverAuto: boolean;
   /** 裏で撮るときの動き */
   coverInput: "random" | "none";
-  /** 自動更新をオフにしてから、絵が変わっていない */
-  coverKept: boolean;
-  /** 前のサムネイルの絵（新しい順） */
+  /** サムネイルの候補（新しい順）。古いものから消える */
   coverPast: string[];
+  /** ピン留めした絵。消えない */
+  coverPins: string[];
+  /** 撮ったあと、まだ「サムネイル」のタブを見ていない */
+  coverNew: boolean;
   requests: SavedRequest[];
   /** 開発エディタで選んでいる状況 */
   purpose: string;

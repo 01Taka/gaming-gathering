@@ -74,7 +74,7 @@ export async function openBrowser({ onRelay } = {}) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
 
-  /** 作品と設定を入れてから、制作ページを開く（device は、画面の大きさなど）。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
+  /** 作品と設定を入れてから、制作ページを開く（作品の cover: true は、黒いサムネイルになる。device は、画面の大きさなど）。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
   async function openStudio({ projects = [], settings = {}, device } = {}) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
@@ -108,8 +108,12 @@ export async function openBrowser({ onRelay } = {}) {
           r.onsuccess = () => ok(r.result);
           r.onerror = () => ng(r.error);
         });
+        const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
+        canvas.getContext("2d").fillRect(0, 0, 640, 360);
+        const cover = { image: canvas.toDataURL("image/jpeg") };
         const tx = db.transaction(["projects", "drafts"], "readwrite");
-        for (const p of projects) tx.objectStore("projects").put(p);
+        for (const p of projects)
+          tx.objectStore("projects").put(p.cover === true ? { ...p, cover } : p);
         for (const [k, v] of Object.entries(settings))
           tx.objectStore("drafts").put(v, `setting:${k}`);
         await new Promise((ok) => (tx.oncomplete = ok));

@@ -15,7 +15,7 @@ const game = (title, id, body = "") => `GG.defineGame({
   meta: { title: "${title}", slug: "test", ver: 1, author: "${AUTHOR}" },
   controls: { move: "移動", space: "ジャンプ" },
   timeLimit: 30,
-  setup() {${body}},
+  setup(g) {${body}},
 });`;
 const data = {
   projects: [
@@ -172,16 +172,15 @@ try {
   await nav("作る").tap();
 
   // 貼り付けると「遊ぶ」に移り、「▶ 遊ぶ」で、スティック付きで画面いっぱいに出る
-  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
+  await studio.paste(
+    game(
+      "新しい題",
+      "k7q2xm4p",
+      " this.n = 2; g.add.box({ x: 100, y: 360, w: 200, h: 200 }).vx = 60; ",
+    ),
+    "#phone-paste",
+  );
   await until(async () => /遊ぶ/.test(await now()), "遊ぶに移る");
-  // 裏でサムネイルを撮る枠は、見えないが、画面に少し重なっている（外に出しきると、Safari では撮れない）
-  const hidden = page.locator('iframe[name="cover"]');
-  await hidden.waitFor({ state: "attached" });
-  const { right, opacity } = await hidden.evaluate((el) => ({
-    right: el.getBoundingClientRect().right,
-    opacity: getComputedStyle(el).opacity,
-  }));
-  assert.ok(right > 0 && right <= 1 && opacity === "0", `${right} ${opacity}`);
   await studio.playing();
   await until(async () => (await studio.code()).includes("this.n = 2"), "コードが入る");
   const full = () => page.locator("#player.full").isVisible();
@@ -236,6 +235,26 @@ try {
   await page.tap("#player-close");
   assert.ok(!(await full()));
   assert.equal((await state()).phase, "play");
+
+  // 途中で閉じたので、その場面が最初のサムネイルになっている。少しだけ遊んでまた閉じても、増えない
+  assert.ok(await shown("#thumb-dot"));
+  await page.tap('[data-view="thumb"]');
+  assert.ok((await shown("#cover-image")) && !(await shown("#thumb-dot")));
+  assert.equal(await page.locator("#cover-past li").count(), 0);
+  await page.tap('[data-view="game"]');
+  await page.tap("#play-open");
+  await page.waitForTimeout(3500);
+  await page.tap("#player-close");
+  await page.locator("#thumb-dot").waitFor();
+  await page.tap('[data-view="thumb"]');
+  assert.equal(await page.locator("#cover-past li").count(), 1, "候補に足す");
+  await shot("cover");
+  await page.tap('[data-view="game"]');
+  await page.tap("#play-open");
+  await page.waitForTimeout(300);
+  await page.tap("#player-close");
+  await page.waitForTimeout(300);
+  assert.ok(!(await shown("#thumb-dot")));
 
   // 閉じて止めた場面を、サムネイルに撮れる
   await page.tap('[data-view="thumb"]');
