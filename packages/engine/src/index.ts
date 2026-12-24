@@ -14,10 +14,11 @@ import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
+import { createTouchPad } from "./touch-pad";
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.10.0";
+const ENGINE_VERSION = "0.11.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -42,6 +43,7 @@ function config(opts: {
   cover?: string;
   font?: string;
   capture?: "random" | "none";
+  touch?: boolean;
 }) {
   if (opts.mode) runtime.mode = opts.mode;
   // 起動テスト用。1〜4倍だけ受け付ける
@@ -53,6 +55,7 @@ function config(opts: {
   if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
     runtime.fontUrl = opts.font;
   if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
+  if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
 }
 
 /** assets.js から呼ばれる。{ 名前: "data:..." } の形で素材を登録する */
@@ -102,7 +105,13 @@ function loadTitle(def: GameDefinition): Promise<void> {
   return new Promise((resolve) => {
     const { title, description = "" } = runtime.meta;
     const controls = controlItems(def.controls);
-    const layout = titleLayout({ title, description, controls, hasShot: Boolean(runtime.cover) });
+    const layout = titleLayout({
+      title,
+      description,
+      controls,
+      hasShot: Boolean(runtime.cover),
+      touch: Boolean(runtime.touch),
+    });
     const image = new Image();
     const done = () => {
       runtime.title = { layout, controls: image.naturalWidth ? image : null };
@@ -234,6 +243,9 @@ async function boot() {
     document.body.append(root);
   }
 
+  // ゲームの画面の大きさが決まるように、先に置く
+  if (runtime.touch) createTouchPad(root, controlItems(def.controls), runtime.touch);
+
   if (runtime.capture) runtime.skipTitleOnce = true;
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -248,6 +260,8 @@ async function boot() {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
+    // スティックやボタンへのタッチを、ゲームの画面へのタッチとして数えない
+    input: { windowEvents: !runtime.touch },
     scene: [GGScene],
   });
   if (runtime.capture) {

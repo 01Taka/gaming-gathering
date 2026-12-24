@@ -69,6 +69,37 @@ const ICONS: Record<ControlIcon, { width: number; body: string }> = {
   },
 };
 
+/** スマホのスティック。arrows は使う方向（上向きから時計回り） */
+const stick = (arrows: number[]) => ({
+  width: 84,
+  body:
+    `<circle cx="42" cy="48" r="40" fill="#262c4d" stroke="${SHADE}" stroke-width="3"/><circle cx="42" cy="48" r="15" fill="#fff"/>` +
+    arrows
+      .map((a) => `<path d="M42 14 50 25H34Z" fill="${ACCENT}" transform="rotate(${a} 42 48)"/>`)
+      .join(""),
+});
+const round = (r: number, color: string, line: string) => ({
+  width: 84,
+  body: `<circle cx="42" cy="48" r="${r}" fill="${color}" stroke="${line}" stroke-width="3"/>`,
+});
+/** 指でさわるところ */
+const finger = `<circle cx="55" cy="48" r="20" fill="#fff"/><circle cx="55" cy="48" r="30" fill="none" stroke="${ACCENT}" stroke-width="4"/>`;
+/** スマホで出すアイコン。色と大きさは、画面に出すボタン（touch-pad.ts）と同じにする */
+const TOUCH_ICONS: typeof ICONS = {
+  move: stick([0, 90, 180, 270]),
+  horizontal: stick([90, 270]),
+  vertical: stick([0, 180]),
+  space: round(40, "#d0612f", "#ffd0b8"),
+  shift: round(31, "#2f74d8", "#bcd7ff"),
+  drag: {
+    width: 110,
+    body:
+      finger +
+      `<path d="M16 38 6 48 16 58M94 38 104 48 94 58" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+  },
+  click: { width: 110, body: finger },
+};
+
 /** ぼやけないよう、2倍の大きさの画像にする */
 const toUrl = (width: number, height: number, body: string) =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -101,13 +132,19 @@ const escapeXml = (text: string) =>
  * 操作を1つずつ縦に並べた画像（左にアイコン、右に説明）。
  * width と height は 1280×720 の画面に出す大きさで、maxWidth と maxHeight に収まるように縮める
  */
-export function controlsImage(items: ControlItem[], maxWidth: number, maxHeight: number) {
-  const iconWidth = Math.max(0, ...items.map(({ icon }) => ICONS[icon].width));
+export function controlsImage(
+  items: ControlItem[],
+  maxWidth: number,
+  maxHeight: number,
+  touch = false,
+) {
+  const icons = touch ? TOUCH_ICONS : ICONS;
+  const iconWidth = Math.max(0, ...items.map(({ icon }) => icons[icon].width));
   const textX = iconWidth + TEXT_GAP;
   const rows = items.map(({ icon, text }, i) => {
-    const iconX = (iconWidth - ICONS[icon].width) / 2;
+    const iconX = (iconWidth - icons[icon].width) / 2;
     return (
-      `<g transform="translate(0 ${i * HEIGHT})"><g transform="translate(${iconX})">${ICONS[icon].body}</g>` +
+      `<g transform="translate(0 ${i * HEIGHT})"><g transform="translate(${iconX})">${icons[icon].body}</g>` +
       `<text x="${textX}" y="${HEIGHT / 2 + 14}" font-family="${FONT}" font-size="${TEXT}" font-weight="700" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${escapeXml(text)}</text></g>`
     );
   });

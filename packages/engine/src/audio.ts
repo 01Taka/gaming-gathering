@@ -28,6 +28,8 @@ export function getAudioContext(): AudioContext | null {
 export function unlockAudioOnFirstInput() {
   window.addEventListener("keydown", resumeAudio);
   window.addEventListener("pointerdown", resumeAudio);
+  // iPhone は、指を離したときに初めて音を出せる
+  window.addEventListener("touchend", resumeAudio);
 }
 
 export function resumeAudio() {
