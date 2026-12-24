@@ -1,29 +1,54 @@
-// サムネイルのタブで変える、タイトル画面の名前と説明
-import { parseSetup, readMeta } from "../../packages/shared/src/index.ts";
+// サムネイルのタブで変える、タイトル画面の名前・説明・操作の説明
+import {
+  CONTROL_NAMES,
+  type ControlIcon,
+  parseSetup,
+  readMeta,
+  setControlTexts,
+  setMetaFields,
+} from "../../packages/shared/src/index.ts";
+import { noteEdits, setLock, type Texts, textsIn } from "./control-texts.ts";
 import { madeByStudio, warnPasteMistake } from "./paste.ts";
-import { getStudio, setStudio } from "./state.ts";
+import { editDraft, getStudio, setDraft, setStudio } from "./state.ts";
 import { toast } from "./ui.ts";
-import { editNames } from "./versions.ts";
+import { editSameVersion } from "./versions.ts";
 
-export type ThumbTexts = { title: string; description: string };
+export type ThumbTexts = { title: string; description: string; controls: Texts };
 const LABELS = { title: "名前", description: "説明" };
+const ICONS = Object.keys(CONTROL_NAMES) as ControlIcon[];
 
-/** 今の名前と説明 */
+/** 今の名前・説明・操作の説明 */
 function thumbTexts(): ThumbTexts {
-  const { title, description } = readMeta(getStudio().draft.code);
-  return { title, description };
+  const { code } = getStudio().draft;
+  const { title, description } = readMeta(code);
+  return { title, description, controls: textsIn(code) };
 }
 
-/** 名前や説明をコードに書き戻す。次にゲームへ戻ったら、新しいタイトル画面から動かし直す */
-function writeTexts(fields: Partial<ThumbTexts>) {
-  editNames(fields);
+/** 直したところをコードに書き戻す。次にゲームへ戻ったら、新しいタイトル画面から動かし直す */
+function writeTexts({ controls = {}, ...names }: Partial<ThumbTexts>) {
+  const { code, controlTexts } = getStudio().draft;
+  setDraft({ controlTexts: noteEdits(controlTexts, code, controls) });
+  editSameVersion(setMetaFields(setControlTexts(code, controls), names));
   setStudio({ titleChanged: true });
 }
 
 /** 手で直したとき */
 export function editThumb(fields: Partial<ThumbTexts>) {
   setStudio({ thumbUndo: null }); // 手で直した分まで戻さないように
-  if (fields.title !== "") writeTexts(fields); // 名前がないとエンジンが動かない
+  // 名前や操作の説明がないと、エンジンが動かない
+  if (fields.title !== "" && !Object.values(fields.controls ?? {}).includes("")) writeTexts(fields);
+}
+
+/** 操作の説明をロックする・外す */
+export function lockControl(icon: ControlIcon, locked: boolean) {
+  const { code, controlTexts } = getStudio().draft;
+  editDraft({ controlTexts: setLock(controlTexts, code, icon, locked) });
+}
+
+/** ロックしてある操作 */
+export function lockedIcons(): ControlIcon[] {
+  const { controlTexts } = getStudio().draft;
+  return ICONS.filter((icon) => controlTexts[icon]?.locked);
 }
 
 /** サムネイルの修正依頼への答えを反映する。変えるのは、このタブに出ている項目だけ */
@@ -36,27 +61,50 @@ export async function pasteThumb(text: string) {
   }
   if (/GG\s*\.\s*defineGame/.test(text)) {
     await warnPasteMistake(
-      "これはゲームのコードです。ここでは名前・説明だけを変えられます。\nゲームのコードは、上の「📋 貼り付けて実行」で貼ってください。",
+      "これはゲームのコードです。ここでは名前・説明・操作の説明だけを変えられます。\nゲームのコードは、上の「📋 貼り付けて実行」で貼ってください。",
     );
     return;
   }
   const answer = parseSetup(text) ?? {};
   const before = thumbTexts();
   const fields: Partial<ThumbTexts> = {};
+  const changed: string[] = [];
   for (const key of ["title", "description"] as const)
-    if (answer[key] && answer[key] !== before[key]) fields[key] = answer[key];
-  const changed = Object.keys(fields) as (keyof ThumbTexts)[];
+    if (answer[key] && answer[key] !== before[key]) {
+      fields[key] = answer[key];
+      changed.push(LABELS[key]);
+    }
+  // この作品で使っていない操作と、ロックした操作は変えない
+  const controls: Texts = {};
+  const refused: string[] = [];
+  const locked = lockedIcons();
+  for (const icon of ICONS) {
+    if (!answer[icon] || answer[icon] === before.controls[icon]) continue;
+    if (before.controls[icon] === undefined || locked.includes(icon))
+      refused.push(CONTROL_NAMES[icon]);
+    else controls[icon] = answer[icon];
+  }
+  if (Object.keys(controls).length) {
+    fields.controls = controls;
+    changed.push("操作の説明");
+  }
+  const why = `${refused.join("・")}の説明は、ロックしているか、この作品で使っていない操作なので、変えていません。`;
   if (!changed.length) {
     await warnPasteMistake(
-      Object.keys(answer).length
-        ? "今のサムネイルと同じ内容だったので、何も変えていません。"
-        : "名前・説明が見つかりませんでした。\n「修正依頼をコピー」した文章への AI の答えを、コードブロックごとコピーして貼り付けてください。",
+      refused.length
+        ? `${why}\n使うキーを変えたいときは、ゲームを作ったチャットで頼んでください。`
+        : Object.keys(answer).length
+          ? "今のサムネイルと同じ内容だったので、何も変えていません。"
+          : "名前・説明・操作の説明が見つかりませんでした。\n「修正依頼をコピー」した文章への AI の答えを、コードブロックごとコピーして貼り付けてください。",
     );
     return;
   }
   writeTexts(fields);
   setStudio({ thumbUndo: before });
-  toast(`サムネイルの${changed.map((k) => LABELS[k]).join("・")}を変えました`);
+  toast(
+    `サムネイルの${changed.join("・")}を変えました${refused.length ? `。${why}` : ""}`,
+    refused.length ? 8000 : undefined,
+  );
 }
 
 /** 「貼り付ける前に戻す」 */

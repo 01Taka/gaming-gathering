@@ -107,8 +107,7 @@ export function controlKinds(controls: unknown): ControlKind[] {
 }
 
 /** 操作と説明を文にする（例「左右: 移動、スペース: ジャンプ」） */
-export function controlsText(controls: unknown): string {
-  return controlItems(controls)
-    .map(({ icon, text }) => `${CONTROL_NAMES[icon]}: ${text}`)
-    .join("、");
-}
+export const itemsText = (items: readonly ControlItem[]) =>
+  items.map(({ icon, text }) => `${CONTROL_NAMES[icon]}: ${text}`).join("、");
+
+export const controlsText = (controls: unknown) => itemsText(controlItems(controls));

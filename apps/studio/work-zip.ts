@@ -19,6 +19,7 @@ import { ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import { readWishes } from "./asset-work.ts";
 import { BACKUP_MARK, BACKUP_MAX_BYTES } from "./backup.ts";
 import { restoreAll } from "./backup-all.ts";
+import { readControlTexts } from "./control-texts.ts";
 import { readCovers } from "./cover.ts";
 import { type Project, saveOwnAsset } from "./db.ts";
 import { fillAuthor } from "./identity.ts";
@@ -46,7 +47,7 @@ function submissionFiles({ code, cover, memberId, gameId }: Draft) {
 /** 書き出した作品の gg.json に足すもの。読み込んだときに、制作ページの状態を戻す */
 type WorkInfo = Pick<
   Project,
-  "coverAuto" | "coverPast" | "coverPins" | "wishes" | "submitKey" | "submittedAs"
+  "coverAuto" | "coverPast" | "coverPins" | "controlTexts" | "wishes" | "submitKey" | "submittedAs"
 > & {
   /** オリジナル素材の名前・ジャンル・フォルダ（ファイルそのものは assets/ に入る） */
   assetLabels: Record<string, string>;
@@ -61,6 +62,7 @@ export function exportWork() {
     coverAuto: draft.coverAuto,
     coverPast: draft.coverPast,
     coverPins: draft.coverPins,
+    controlTexts: draft.controlTexts,
     wishes: draft.wishes, // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用の ZIP には入れない
     submitKey: draft.submitKey,
@@ -124,6 +126,7 @@ function readInfo(files: ZipFile[]): Partial<WorkInfo> & { id?: string } {
       coverAuto: info.coverAuto !== false,
       coverPast: readCovers(info).coverPast,
       coverPins: readCovers(info).coverPins,
+      controlTexts: readControlTexts(info.controlTexts),
       assetLabels: Object(info.assetLabels),
       assetMeta: Object(info.assetMeta),
       ...(canResubmit && {

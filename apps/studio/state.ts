@@ -14,6 +14,7 @@ import {
   setSetting,
 } from "./db.ts";
 import type { Favorites } from "./favorites.ts";
+import type { ThumbTexts } from "./thumb.ts";
 
 /** 今開いている作品。ブラウザに自動保存される（学籍番号とメンバーID だけは、全作品共通の設定） */
 export type Draft = Omit<Project, "updatedAt"> & {
@@ -93,8 +94,8 @@ export type StudioState = {
   lastRun: "ok" | "error" | null;
   /** サムネイルの名前や説明を変えたあと、まだ動かし直していない */
   titleChanged: boolean;
-  /** AI の答えを貼り付ける前の、サムネイルの名前と説明（「貼り付ける前に戻す」で使う） */
-  thumbUndo: { title: string; description: string } | null;
+  /** AI の答えを貼り付ける前の、サムネイルの名前・説明・操作の説明（「貼り付ける前に戻す」で使う） */
+  thumbUndo: ThumbTexts | null;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
   /** そのエラーの修正依頼をコピーした */
@@ -160,6 +161,7 @@ export const emptyDraft: Draft = {
   coverAuto: true,
   coverPast: [],
   coverPins: [],
+  controlTexts: {},
   coverNew: false,
   requests: [],
   purpose: "",
