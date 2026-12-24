@@ -13,7 +13,7 @@ GG.defineGame({
   gameId: "qnxri249",
   meta: {
     ver: 2,
-    author: "2026-ivory-snail",
+    author: "x-opal-tent-60",
     title: "ペンギン・インクバトル",
     slug: "penguin-ink",
     description: "カニより広く、床を青くぬろう！",
