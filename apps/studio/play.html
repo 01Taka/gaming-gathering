@@ -39,7 +39,7 @@
         if (params.get("touch") === "1") {
           GG.config({
             touch: true,
-            pad: { overlay: params.get("overlay") !== "0", lock: params.get("lock") !== "0" },
+            pad: { place: params.get("place"), lock: params.get("lock") !== "0" },
           });
           // 遊んでいる途中で、操作の設定を変えた
           window.addEventListener("message", function (e) {

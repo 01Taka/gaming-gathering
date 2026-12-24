@@ -328,7 +328,7 @@ try {
   // 設定で、ゲームの左右の外に置ける。すぐに変わる
   await phone.setViewportSize({ width: 844, height: 340 });
   await phone.click(".player-settings");
-  await phone.uncheck('.touch-settings [name="overlay"]');
+  await phone.check('.touch-settings [value="out"]');
   await phone.click(".touch-settings[open] button");
   await phone.waitForTimeout(700);
   const beside = await layout();
@@ -336,7 +336,7 @@ try {
   assert.ok(beside.stick.x + beside.stick.width <= beside.game.x);
   assert.ok(beside.space.x >= beside.game.x + beside.game.width);
   await phone.click(".player-settings");
-  await phone.check('.touch-settings [name="overlay"]');
+  await phone.check('.touch-settings [value="auto"]');
   await phone.click(".touch-settings[open] button");
   // 縦に持ちかえると、ゲームの下に移る
   await phone.setViewportSize({ width: 390, height: 664 });
@@ -413,6 +413,10 @@ try {
   await phone.setViewportSize({ width: 844, height: 280 });
   await phone.waitForTimeout(700);
   const notch = await layout();
+  // 枠が残って横に細長い画面では、「おまかせ」は外に置く。ゲームは小さくならない
+  assert.equal(Math.round(notch.game.height), 280);
+  assert.ok(notch.stick.x + notch.stick.width <= notch.game.x, "スティックが重なっている");
+  assert.ok(notch.space.x >= notch.game.x + notch.game.width, "ボタンが重なっている");
   assert.ok(notch.stick.x >= 47, "スティックが切り欠きにかかる");
   assert.ok(notch.space.x + notch.space.width <= 844 - 47, "ボタンが右にはみ出している");
   assert.ok(Math.abs(notch.game.x + notch.game.width / 2 - 422) < 1, "ゲームがまん中にない");

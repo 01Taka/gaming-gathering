@@ -14,10 +14,12 @@ export interface TouchState {
 /** ボタンの直径（スティックの直径を 120 としたとき） */
 const SIZES = { space: 96, shift: 78 };
 
+export const PAD_PLACES = ["auto", "over", "out"] as const;
+
 /** 遊ぶ人が変えられる設定（親ページの touch.ts が覚えておく） */
 export interface PadOptions {
-  /** 横持ちで、ゲームを大きく出してボタンを重ねる。false ならゲームの左右の外に置く */
-  overlay: boolean;
+  /** 横持ちでのボタンの置き場所。over はゲームに重ねる、out は左右の外、auto は画面の形で選ぶ */
+  place: (typeof PAD_PLACES)[number];
   /** 左右と上下で役割が違う作品で、指を離すまで、先に入れた向き（左右か上下）だけにする */
   lock: boolean;
 }
@@ -213,9 +215,20 @@ function addButton(area: HTMLElement, name: "space" | "shift", text: string, sta
   );
 }
 
+/** ボタンを左右の外に置いても、ゲームが小さくならないか。ブラウザの枠が残って、画面が横に細長いときにそうなる */
+function hasRoomBeside(): boolean {
+  const side = parseFloat(getComputedStyle(document.querySelector(".gg-left")!).width);
+  return innerWidth - side * 2 >= (innerHeight * 16) / 9;
+}
+
+function placePad({ place }: PadOptions) {
+  const over = place === "over" || (place === "auto" && !hasRoomBeside());
+  document.body.classList.toggle("gg-overlay", over);
+}
+
 /** 設定のうち、見た目に関わるものを画面に当てる */
 export function applyPadOptions(options: PadOptions) {
-  document.body.classList.toggle("gg-overlay", options.overlay);
+  placePad(options);
   // ゲームの画面の大きさを合わせ直させる
   window.dispatchEvent(new Event("resize"));
 }
@@ -243,6 +256,8 @@ export function createTouchPad(
   document.body.classList.add("gg-touch");
   document.body.classList.toggle("gg-tap", !left.hasChildNodes() && !right.hasChildNodes());
   document.body.classList.toggle("gg-one", left.hasChildNodes() !== right.hasChildNodes());
-  applyPadOptions(options);
   root.after(div("gg-hint", "スマホを横にすると、大きく遊べます"), left, right);
+  // 向きを変えたときや、ブラウザの枠が出たり消えたりしたとき
+  window.addEventListener("resize", () => placePad(options));
+  applyPadOptions(options);
 }
