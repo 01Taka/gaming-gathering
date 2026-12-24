@@ -21,7 +21,7 @@ import {
   setCopiedForm,
   setFormValues,
 } from "./prompt-form.ts";
-import { type Field, PURPOSES } from "./prompts.ts";
+import { type Field, type Purpose, PURPOSES } from "./prompts.ts";
 import { remember, setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 import { copyText, toast, useNarrow } from "./ui.ts";
@@ -204,6 +204,15 @@ export function DevEditor() {
   );
 }
 
+/** 「変えたい・足したい」の案内に書く、ほかの項目を選ぶとき */
+const WHEN: Partial<Record<Purpose["id"], string>> = {
+  assets: "効果音・BGM・画像を入れたい",
+  bug: "思ったとおりに動かない",
+  unstable: "直したところが元に戻る、話が通じない",
+  revert: "前の版のほうがよかった",
+  newai: "前のチャットがない、別のAIを使いたい",
+};
+
 /** 「変えたい・足したい」: ここで文章を作らず、作ったときのチャットに続けて頼めばよいことを伝える */
 function ChatGuide() {
   return (
@@ -216,12 +225,17 @@ function ChatGuide() {
       </p>
       <ChatExample />
       <p>返ってきたコードをコピーして「📋 貼り付けて実行」を押すと、新しい版になります。</p>
-      <p>
-        ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
-      </p>
-      <p className="text-quiet">
-        効果音などを入れたいときや、うまくいかないときは、「今どうしたい？」からほかの項目を選んでください。前のチャットが見つからないときは「新しいAIで途中から始める」です。
-      </p>
+      <div className="border-t border-line pt-3">
+        <p className="mb-1.5 font-bold">ほかの項目を選ぶとき</p>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5">
+          {CHOICES.filter((p) => p.id in WHEN).map((p) => (
+            <li key={p.id}>
+              <strong className="block">{p.label}</strong>
+              <span className="text-quiet">{WHEN[p.id]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
