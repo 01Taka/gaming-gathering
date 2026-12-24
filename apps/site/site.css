@@ -209,7 +209,7 @@ h2 {
   height: 100%;
   background: var(--star);
   transform-origin: left;
-  animation: pickup-left 6s linear forwards;
+  animation: pickup-left 6s linear both;
 }
 @keyframes pickup-left {
   from {
@@ -219,12 +219,13 @@ h2 {
     transform: scaleX(0);
   }
 }
-.pickup:is(.is-held, .is-stopped, .is-away) .pickup-bar span,
+.pickup:is(.is-held, .is-away) .pickup-bar span,
 .pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
   animation-play-state: paused;
 }
-.pickup.is-stopped .pickup-bar span {
-  visibility: hidden;
+/* 自分で動かしたあとは、押さなくなって2秒たってから、バーが進み始める */
+.pickup.is-chosen .pickup-bar span {
+  animation-delay: 2s;
 }
 .pickup-controls {
   display: flex;
@@ -266,9 +267,6 @@ h2 {
   .pickup-bar span {
     animation: none;
     visibility: hidden;
-  }
-  .pickup-toggle {
-    display: none;
   }
 }
 

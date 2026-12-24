@@ -3,7 +3,7 @@
 //   ・カーソルを乗せている間、指で触れている間、キーボードで選んでいる間は止まる（押す瞬間に変わらないように）
 //   ・次の作品は、まだ出ていないものから抽選する。全部出たら、また全部から抽選する。
 //     出た作品の記録はこの画面の中だけに持つので、別のページへ移ると消える
-//   ・前へ・次へのボタンかスワイプで自分で動かしたら、もう自動では進めない
+//   ・前へ・次へのボタンかスワイプで自分で動かしたら、2秒待ってから、バーがまた進む
 //   ・動きを減らす設定の人には、自動で切り替えない（site.css）
 import { coverOf, el, keysOf, type SiteWork } from "./works.ts";
 
@@ -68,8 +68,6 @@ export function showPickup(
   root.append(slides);
 
   const bar = el("div", "pickup-bar");
-  const toggle = el("button", "pickup-toggle");
-  toggle.type = "button";
   const arrow = (label: string, text: string, step: 1 | -1) => {
     const button = el("button", "", text);
     button.type = "button";
@@ -108,33 +106,27 @@ export function showPickup(
     back.disabled = position === 0;
     bar.replaceChildren(el("span")); // 新しい要素にすると、バーが最初から始まる
   }
-  function setStopped(stopped: boolean) {
-    root.classList.toggle("is-stopped", stopped);
-    toggle.textContent = stopped ? "自動" : "❚❚";
-    toggle.title = stopped ? "自動で切り替える" : "切り替えを止める";
-    toggle.setAttribute("aria-label", toggle.title);
-    // 自分で選んだときだけ、読み上げソフトに新しい作品を伝える
-    slides.setAttribute("aria-live", stopped ? "polite" : "off");
-  }
   function choose(step: 1 | -1) {
     if (position + step < 0) return;
-    setStopped(true);
+    root.classList.add("is-chosen");
+    // 自分で動かしたときだけ、読み上げソフトに新しい作品を伝える
+    slides.setAttribute("aria-live", "polite");
     show(step);
   }
   const release = () => root.classList.remove("is-held");
 
   show(0);
   if (works.length === 1) return;
-  setStopped(false);
   const controls = el("div", "pickup-controls");
-  controls.append(back, toggle, forward);
+  controls.append(back, forward);
   root.append(bar, controls);
 
   bar.addEventListener("animationend", () => {
     changedAt = performance.now();
+    root.classList.remove("is-chosen");
+    slides.setAttribute("aria-live", "off");
     show(1);
   });
-  toggle.addEventListener("click", () => setStopped(!root.classList.contains("is-stopped")));
 
   // 指のときも、触れると enter、離すと leave が来る
   slides.addEventListener("pointerenter", () => root.classList.add("is-held"));

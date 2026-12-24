@@ -190,19 +190,26 @@ try {
   await away();
   assert.equal(await picked(), playing);
   assert.equal(await bar(), "running");
-  // 一時停止と再開。自分で動かしたあとは、進まない。戻ると、さっきの作品が出る
-  await page.click(".pickup-toggle");
-  assert.equal(await bar(), "paused");
-  await page.click(".pickup-toggle");
-  assert.equal(await bar(), "running");
+  // 自分で動かしたら、バーは2秒待ってから進む。押すたびに、待ち直す。戻ると、さっきの作品が出る
+  const wait = () =>
+    page.locator(".pickup-bar span").evaluate((e) => {
+      const [a] = e.getAnimations();
+      return a.effect.getTiming().delay - a.currentTime;
+    });
+  assert.ok((await wait()) <= 0);
   await page.click("[aria-label=次の作品]");
   const after = await picked();
   assert.notEqual(after, playing);
-  assert.equal(await bar(), "paused");
+  assert.ok((await wait()) > 1000);
+  await page.waitForTimeout(1200);
+  assert.ok((await wait()) < 1000);
   await page.click("[aria-label=前の作品]");
   assert.equal(await picked(), playing);
+  assert.ok((await wait()) > 1000, "押したら、待ち直す");
   await page.click("[aria-label=次の作品]");
   assert.equal(await picked(), after);
+  await next(after);
+  assert.ok((await wait()) <= 0, "自動で切り替わったあとは、待たない");
   // 動きを減らす設定なら、自動では切り替えない
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
@@ -275,9 +282,9 @@ try {
   await swipe(300, 100);
   const [swiped, swipedBar] = await state();
   assert.notEqual(swiped, works[0], "左へのスワイプで次へ");
-  assert.equal(swipedBar, "paused");
+  assert.equal(swipedBar, "running");
   await swipe(100, 300);
-  assert.deepEqual(await state(), [works[0], "paused"], "右へのスワイプで前へ");
+  assert.deepEqual(await state(), [works[0], "running"], "右へのスワイプで前へ");
   assert.ok(await swiper.isHidden("#player"));
   await swiper.close();
   assert.deepEqual(problems, []);
