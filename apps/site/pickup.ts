@@ -3,7 +3,7 @@
 //   ・カーソルを乗せている間、指で触れている間、キーボードで選んでいる間は止まる（押す瞬間に変わらないように）
 //   ・次の作品は、まだ出ていないものから抽選する。全部出たら、また全部から抽選する。
 //     出た作品の記録はこの画面の中だけに持つので、別のページへ移ると消える
-//   ・前へ・次へのボタンかスワイプで自分で動かすか、停止ボタンを押したら、「自動」を押すまで進めない
+//   ・前へ・次へのボタンかスワイプで自分で動かすか、停止ボタンを押したら、再生ボタンを押すまで進めない
 //   ・動きを減らす設定の人には、自動で切り替えない（site.css）
 import { coverOf, el, keysOf, type SiteWork } from "./works.ts";
 
@@ -78,8 +78,8 @@ export function showPickup(
     button.addEventListener("click", () => choose(step));
     return button;
   };
-  const back = arrow("前の作品", "◀", -1);
-  const forward = arrow("次の作品", "▶", 1);
+  const back = arrow("前の作品", "←", -1);
+  const forward = arrow("次の作品", "→", 1);
 
   const loaded = new Set<number>();
   function load(i: number) {
@@ -110,7 +110,8 @@ export function showPickup(
   }
   function setStopped(stopped: boolean) {
     root.classList.toggle("is-stopped", stopped);
-    toggle.textContent = stopped ? "自動" : "❚❚";
+    // \uFE0E がないと、iPhone では絵文字になる
+    toggle.textContent = stopped ? "▶\uFE0E" : "❚❚";
     toggle.title = stopped ? "自動で切り替える" : "切り替えを止める";
     toggle.setAttribute("aria-label", toggle.title);
     // 自動で切り替わっている間は、読み上げソフトに伝えない
@@ -127,7 +128,7 @@ export function showPickup(
   if (works.length === 1) return;
   setStopped(false);
   const controls = el("div", "pickup-controls");
-  controls.append(back, toggle, forward);
+  controls.append(toggle, back, forward);
   root.append(bar, controls);
 
   bar.addEventListener("animationend", () => {

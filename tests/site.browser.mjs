@@ -155,6 +155,14 @@ try {
     ];
     assert.ok(button.x + button.width <= controls.x, `幅 ${width}: 「遊ぶ」に重なっている`);
     assert.ok(controls.y + controls.height <= line.y, `幅 ${width}: バーより下にある`);
+    const text = await box("#pickup .is-on .pickup-text span:last-of-type");
+    assert.ok(text.y + text.height <= controls.y, `幅 ${width}: 操作の説明に重なっている`);
+    const [toggle, back, forward] = [
+      await box(".pickup-toggle"),
+      await box("[aria-label=前の作品]"),
+      await box("[aria-label=次の作品]"),
+    ];
+    assert.ok(toggle.y + toggle.height <= back.y && back.y === forward.y && back.x < forward.x);
   }
   const place = await top();
   // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）
@@ -208,7 +216,7 @@ try {
   await page.click(".pickup-toggle");
   assert.equal(await bar(), "running");
   assert.ok((await filled()) >= paused);
-  // 自分で動かしたら、「自動」を押すまで進まない。戻ると、さっきの作品が出る
+  // 自分で動かしたら、再生ボタンを押すまで進まない。戻ると、さっきの作品が出る
   await page.click("[aria-label=次の作品]");
   const after = await picked();
   assert.notEqual(after, playing);

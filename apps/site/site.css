@@ -221,21 +221,27 @@ h2 {
 .pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
   animation-play-state: paused;
 }
-/* 操作は枠の右下の角、バーのすぐ上に置く */
+/* 操作は枠の右下の角、バーのすぐ上に、2段で置く（上に再生・停止、下に前へ・次へ） */
 .pickup-controls {
   position: absolute;
   right: 12px;
-  bottom: 12px;
-  display: flex;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: 44px 44px;
+}
+.pickup-controls .pickup-toggle {
+  grid-column: 1 / -1;
+  justify-self: center;
 }
 .pickup-controls button {
   width: 44px;
-  height: 44px;
+  height: 40px;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
+  font-size: 18px;
   cursor: pointer;
 }
 .pickup-controls button:disabled {
