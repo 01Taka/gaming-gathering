@@ -162,15 +162,16 @@ function addStick(area: HTMLElement, all: number[], state: TouchState, options: 
       const half = box.width / 2;
       const x = (e.clientX - box.left) / half - 1;
       const y = (e.clientY - box.top) / half - 1;
-      set(pickAngle(angles, x, y, current));
+      const first = options.lock && angles.length === 4;
+      set(pickAngle(angles, x, y, current, first));
       if (current !== null) {
         const axis = current % 180;
-        if (options.lock && angles.length === 4) limit(all.filter((a) => a % 180 === axis));
+        if (first) limit(all.filter((a) => a % 180 === axis));
         const knobPlace = knobAt(angles, current, x, y);
         put(knobPlace.x, knobPlace.y, "snap");
         return;
       }
-      // 遊びの中では指についていく。使わない向きには、遊びの幅までしか動かさない
+      // 遊びの中では指についていく。使わない向きやななめには、遊びの幅までしか動かさない
       const scale = Math.min(1, 0.3 / (Math.hypot(x, y) || 1));
       put(x * scale, y * scale, "");
     },
