@@ -51,6 +51,9 @@ const KEY_MAP: Record<ButtonName, string[]> = {
 /** 0.4 までのボタン名。前に作った作品が動くように、読みかえる */
 const OLD_NAMES: Record<string, ButtonName> = { a: "space", b: "shift" };
 
+/** 始めるための操作の名前 */
+const startAction = () => (runtime.touch ? "タップ" : "スペース / クリック ");
+
 type Phase = "title" | "countdown" | "play" | "ending" | "result" | "error";
 
 interface Timer {
@@ -239,10 +242,14 @@ export class GGScene extends Phaser.Scene {
   private readInput() {
     const pilot = runtime.pilot;
     for (const name of BUTTON_NAMES) {
-      const isDown = pilot ? pilot.down.has(name) : this.keys[name].some((k) => k.isDown);
-      this.pressedNow[name] = isDown && !this.down[name];
+      const tapped = Boolean(runtime.touch?.pressed.has(name));
+      const isDown = pilot
+        ? pilot.down.has(name)
+        : tapped || Boolean(runtime.touch?.down.has(name)) || this.keys[name].some((k) => k.isDown);
+      this.pressedNow[name] = tapped || (isDown && !this.down[name]);
       this.down[name] = isDown;
     }
+    runtime.touch?.pressed.clear();
     const p = this.input.activePointer;
     this.pointer.x = p.worldX;
     this.pointer.y = p.worldY;
@@ -437,7 +444,7 @@ export class GGScene extends Phaser.Scene {
     }
     const author = this.uiText(authorX, 576, `作: ${runtime.meta.author}`, 22, "#cfd8dc");
     author.setOrigin(0, 0.5);
-    const start = this.uiText(WIDTH / 2, 647, "スペース / クリック でスタート", 32, INK);
+    const start = this.uiText(WIDTH / 2, 647, `${startAction()}でスタート`, 32, INK);
     this.uiPill(start, 34, 12, "#ffd54f");
   }
 
@@ -551,7 +558,7 @@ export class GGScene extends Phaser.Scene {
     this.starsShown = 0;
     for (let i = 0; i < 3; i++) this.uiStar(i, "#455a64");
     if (runtime.mode === "studio") {
-      this.uiText(WIDTH / 2, 560, "スペース / クリック でもう一度", 32, "#ffffff");
+      this.uiText(WIDTH / 2, 560, `${startAction()}でもう一度`, 32, "#ffffff");
     } else {
       runtime.post({
         source: "gg",

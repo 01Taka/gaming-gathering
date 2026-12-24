@@ -25,6 +25,7 @@
       生徒のコードはここでだけ動くので、制作ページの下書きなどには触れられない。
       ・制作ページとテストプレイから: postMessage で { type: "run", code, assets } が届く
       ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
+      ・ギャラリーとテストプレイは、スマホなら ?touch=1 を付ける
     -->
     <div id="gg-root"></div>
     <script src="../gg-font.js"></script>
@@ -34,6 +35,8 @@
         GG.config({ mode: "studio", font: window.__ggFont });
         var params = new URLSearchParams(location.search);
         var game = params.get("game");
+        // スマホ: 画面にスティックとボタンを出す
+        if (params.get("touch") === "1") GG.config({ touch: true });
 
         function load(src) {
           return new Promise(function (resolve) {
@@ -121,13 +124,6 @@
           }
           if (msg.type === "shotKey") {
             shotKey = msg.on === true;
-            return;
-          }
-          if (msg.type === "key") {
-            // テストプレイの画面のボタン（スマホ用）。キーボードのかわりにする
-            var key = new KeyboardEvent(msg.down ? "keydown" : "keyup", { code: msg.code });
-            Object.defineProperty(key, "keyCode", { value: msg.keyCode }); // Phaser が見る番号
-            window.dispatchEvent(key);
             return;
           }
           if (msg.type !== "run" || started) return;

@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ギャラリー | Gaming Gathering</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
@@ -33,6 +33,7 @@
     <script type="module">
       import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
       import { showPickup } from "./pickup.ts";
+      import { isTouch, playUrl } from "./touch.ts";
       import { el, fromToday, keysOf, workCard } from "./works.ts";
 
       const $ = (id) => document.getElementById(id);
@@ -47,8 +48,9 @@
         frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
         frame.setAttribute("allow", "autoplay; gamepad");
         frame.title = work.title;
-        frame.src = `studio/play.html?game=${encodeURIComponent(work.path)}`;
+        frame.src = playUrl({ game: work.path });
         frame.addEventListener("load", () => frame.focus());
+        $("player").classList.toggle("full", isTouch);
         $("player").hidden = false;
         $("pickup").hidden = true;
         $("stage").replaceChildren(frame);
