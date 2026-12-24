@@ -307,6 +307,11 @@ h2 {
 body:has(.player.full) {
   overflow: hidden;
 }
+/* ブラウザによっては、カメラの切り欠きの横にページの背景が見える */
+html:has(.player.full),
+body:has(.player.full) {
+  background: #10142b;
+}
 .player.full {
   position: fixed;
   inset: 0;
@@ -339,6 +344,8 @@ body:has(.player.full) {
 }
 .player.full .stage {
   flex: 1;
+  /* 100% のままだと、下の余白の分だけ右にはみ出す */
+  width: auto;
   min-height: 0;
   margin: 0;
   border-radius: 0;
@@ -350,6 +357,10 @@ body:has(.player.full) {
   margin-left: auto;
   padding-inline: 10px;
   font-size: 18px;
+}
+.player-bar button svg {
+  display: block;
+  margin: auto;
 }
 .player.full .player-bar .player-fullscreen {
   margin-left: auto;

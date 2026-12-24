@@ -405,6 +405,18 @@ try {
   await phone.click(".touch-settings[open] button");
   await phone.setViewportSize({ width: 390, height: 664 });
   if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "iphone-p.png") });
+  // カメラの切り欠きの余白がある iPhone の横持ちでも、右のボタンが画面の外に出ない（taka01 の写真で見つかった）
+  const insets = await phone.context().newCDPSession(phone);
+  await insets.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { left: 47, right: 47, bottom: 21 },
+  });
+  await phone.setViewportSize({ width: 844, height: 280 });
+  await phone.waitForTimeout(700);
+  const notch = await layout();
+  assert.ok(notch.stick.x >= 47, "スティックが切り欠きにかかる");
+  assert.ok(notch.space.x + notch.space.width <= 844 - 47, "ボタンが右にはみ出している");
+  assert.ok(Math.abs(notch.game.x + notch.game.width / 2 - 422) < 1, "ゲームがまん中にない");
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "notch.png") });
   const manifest = await (await phone.request.get(`${base}/gallery.webmanifest`)).json();
   for (const file of [manifest.start_url, ...manifest.icons.map((icon) => icon.src)])
     assert.equal((await phone.request.get(`${base}/${file}`)).status(), 200, file);
