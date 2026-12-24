@@ -42,14 +42,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: サムネイル・スマホの制作ページ（ブラウザ）
-            tests: cover studio-phone
-          - name: 素材・貼ったコード（ブラウザ）
-            tests: studio-code studio
-          - name: 使う操作・サイト（ブラウザ）
-            tests: studio-controls site
-          - name: 作品の流れ・記録・マージ前（ブラウザ）
-            tests: studio-flow play-record playtest
+          - name: サムネイル・素材（ブラウザ）
+            tests: cover studio
+          - name: 貼ったコード・スマホの制作ページ（ブラウザ）
+            tests: studio-code studio-phone
+          - name: 使う操作・サイト・作品の流れ（ブラウザ）
+            tests: studio-controls site studio-flow
+          - name: 記録・マージ前（ブラウザ）
+            tests: play-record playtest
           - name: 文化祭 1/2（ブラウザ）
             tests: festival:1/2
           - name: 文化祭 2/2（ブラウザ）
