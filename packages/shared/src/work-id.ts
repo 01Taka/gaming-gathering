@@ -42,3 +42,15 @@ export function sanitizeSlug(text: unknown): string {
 export function workFolderName(id: string, slug: unknown): string {
   return `${id}-${sanitizeSlug(slug)}`;
 }
+
+/**
+ * 遊ばれた統計で作品を見分ける印。フォルダ名の作品ID（安全な名前やメンバーID が変わっても同じ）。
+ * サンプルは samples/<名前>、作品ID のない古い作品はフォルダ名
+ */
+export function workKeyOf(path: string): string {
+  const [group, ...rest] = path.replace(/^games\//, "").split("/");
+  const folder = rest.at(-1) ?? "";
+  if (group === "samples") return `samples/${folder}`;
+  const id = folder.split("-")[0];
+  return GAME_ID_RE.test(id) ? id : folder;
+}

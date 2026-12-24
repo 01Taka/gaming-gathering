@@ -24,6 +24,7 @@ import {
   controlItems,
   readMeta,
   validateCatalog,
+  workKeyOf,
 } from "../packages/shared/src/index.ts";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
 import { dataUrl, libraryAssets } from "./library-assets.mjs";
@@ -38,9 +39,12 @@ const repo = process.env.GITHUB_REPOSITORY || "01Taka/gaming-gathering";
 const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
 // ワンクリック提出の中継（tools/submit-relay。改善案とは別の Apps Script）。リポジトリの変数 GG_SUBMIT_URL で設定する
 const submitUrl = (process.env.GG_SUBMIT_URL || "").trim();
+// 遊ばれた統計の受け口（tools/play-stats。これも別の Apps Script）。リポジトリの変数 GG_STATS_URL で設定する
+const statsUrl = (process.env.GG_STATS_URL || "").trim();
 for (const [name, url] of [
   ["GG_FEEDBACK_URL", feedbackUrl],
   ["GG_SUBMIT_URL", submitUrl],
+  ["GG_STATS_URL", statsUrl],
 ]) {
   if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
     console.error(
@@ -81,6 +85,8 @@ const games = listGameRefs(gamesDir).map((ref) => {
   return {
     ref,
     path,
+    key: workKeyOf(path),
+    ver: meta.ver,
     group: ref.split("/")[0],
     title: meta.title || path,
     author: meta.author,
@@ -287,8 +293,10 @@ writeFileSync(
     .replace(versionMarker, engineVersion),
 );
 
-const listed = games.map(({ path, group, title, author, controls, cover, favorite }) => ({
+const listed = games.map(({ path, key, ver, group, title, author, controls, cover, favorite }) => ({
   path,
+  key,
+  ver,
   group,
   title,
   author,
@@ -300,6 +308,7 @@ const config = {
   repo,
   feedbackUrl,
   submitUrl,
+  statsUrl,
   engineVersion,
   builtAt: Date.now(),
   samples: listed.filter((g) => g.group === "samples"),
@@ -309,6 +318,13 @@ writeFileSync(
   join(site, "config.js"),
   "// ビルド時に自動で作られるファイルです\n" +
     `window.GG_SITE = ${JSON.stringify(config, null, 2)};\n`,
+);
+// 遊ばれた統計の Apps Script が、作品の名前・作者・今の ver を知るために読む
+writeFileSync(
+  join(site, "works.json"),
+  JSON.stringify({
+    works: games.map(({ key, title, author, ver }) => ({ key, title, author, ver })),
+  }),
 );
 
 console.log("組み立て完了:");

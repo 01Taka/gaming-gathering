@@ -51,6 +51,7 @@
 | `library/`                                       | 素材ライブラリ（CC0 の素材、`catalog.json`、おすすめのサイト `sites.json`）                                                                                    |
 | `tools/feedback-sheet/`                          | 改善案のスプレッドシートに貼る Apps Script（`Code.gs`）と手順                                                                                                  |
 | `tools/submit-relay/`                            | ワンクリック提出の中継の Apps Script と手順（管理者だけのスプレッドシート）                                                                                    |
+| `tools/play-stats/`                              | ギャラリーで遊ばれた記録を受け取り、集計する Apps Script と手順（部員は閲覧者）                                                                                |
 | `tests/member-id.test.mjs`                       | メンバーIDの計算が変わっていないことの確認（`npm test`）                                                                                                       |
 | `.github/ISSUE_TEMPLATE/`                        | 提出フォーム `submit-game.yml`、相談フォーム `request-feature.yml`                                                                                             |
 
@@ -261,6 +262,15 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 - シートが本文を「ほしい機能」「妥協した点・作れない理由」「やりたいこと」「使い方の例」に分け、「要望の一覧」シートに対応が済んでいないものを新しい順に並べる（PR #52。前は「ほしい機能」の文が完全に同じものを数えていたが、ほとんど重ならず役に立たなかった）。
 - 送り先はリポジトリの変数 `GG_FEEDBACK_URL` → ビルドで `config.js` の `feedbackUrl`。未設定なら何も送らず、スイッチも出ない。
 - サークル専用の Google アカウントでシートを作ってある（taka01 が卒業しても引き継げるように）。
+
+### 遊ばれた統計（`apps/site/play-stats.ts`、`tools/play-stats`）
+
+- ギャラリーで1回遊ぶごとに、記録を1件送る。送り先はリポジトリの変数 `GG_STATS_URL` → `config.js` の `statsUrl`。未設定なら何も送らず、ページの下の知らせも出ない。
+- エンジンは `start`（「スタート！」が出た。文化祭では送らない）と `result`（結果の画面が出た。`timeUp` は時間切れ）を親ページに知らせる。時間はギャラリーが測り、画面が隠れている間は止める。
+- 作品の印（`workKeyOf`）は作品ID。安全な名前やメンバーID が変わっても、同じ作品として続く。
+- 画面が隠れたら「途中でやめた」と送っておき、続きを遊んだら同じ番号で送り直す（スマホでは、アプリを閉じた瞬間が分からないことがあるため）。送れたと分かるまで `localStorage` に残し、次に開いたときに送る。同じ番号の行は、集計で1件にする。
+- 作者が自分の作品を遊んだ分は送らない。制作ページの IndexedDB にあるメンバーIDと、作品のフォルダを比べる。
+- シートの Apps Script は、1時間ごとに `works.json`（ビルドが作る作品の一覧）を読み、「分析」と「詳細な分析」を作り直す。数え方は [tools/play-stats/README.md](../tools/play-stats/README.md)。
 
 ## 9. 提出（`submission.yml`、`scripts/submission.mjs`）
 

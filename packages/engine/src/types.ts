@@ -48,7 +48,11 @@ export type FestivalMessage =
       author: string;
       cleared: boolean;
       stars: number;
+      /** 制限時間で終わった */
+      timeUp: boolean;
     }
+  /** 「スタート！」が出て、遊び始めた（文化祭では送らない）。ギャラリーが、遊ばれた記録を取るのに使う */
+  | { source: "gg"; type: "start" }
   | {
       source: "gg";
       type: "error";
