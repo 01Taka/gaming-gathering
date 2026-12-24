@@ -1,19 +1,27 @@
 // ギャラリーで遊ばれた記録を、統計用のスプレッドシート（tools/play-stats/Code.gs）へ送る。
-//   ・1回遊ぶごとに1件。「スタート！」から数え、タイトル画面だけ見て閉じた分は送らない
+//   ・1回遊ぶごとに1件。いいねは、付けたときと取り消したときに1件ずつ。「スタート！」から数え、タイトル画面だけ見て閉じた分は送らない
 //   ・名前やメンバーID は送らない。端末の目印は作品ごとに変わるので、同じ人が何を遊んだかは分からない
 //   ・作者が自分の作品を遊んだ分は送らない（制作ページが覚えているメンバーID で見分ける）
 //   ・送れたと分かるまでブラウザに残し、次にギャラリーを開いたときに送り直す（同じ番号の記録は、集計で1件にする）
-import { isTouch } from "./touch.ts";
+import { iconButton, isTouch } from "./touch.ts";
+import { el } from "./works.ts";
 
 /** 遊ばれた作品（ビルドが作る config.js の games・samples） */
 type PlayedWork = { path: string; key: string; ver: number | null };
 
-/** 送る1件 */
-type PlayRecord = {
+/** 送る1件に、いつも入れるもの */
+type Common = {
   id: string;
-  kind: "play";
   work: string;
   ver: number | null;
+  device: "pc" | "phone";
+  mark: string;
+  /** 遊び始めた時刻、いいねを押した時刻 */
+  startedAt: number;
+};
+type LikeRecord = Common & { kind: "like" | "unlike" };
+type PlayRecord = Common & {
+  kind: "play";
   /** 最後まで・時間切れ・途中でやめた・エラー */
   end: "done" | "timeup" | "quit" | "error";
   cleared: boolean;
@@ -24,10 +32,8 @@ type PlayRecord = {
   round: number;
   /** この端末で、この作品を遊んだ通算の回数 */
   total: number;
-  device: "pc" | "phone";
-  mark: string;
-  startedAt: number;
 };
+type StatsRecord = PlayRecord | LikeRecord;
 
 /** 遊んでいる1回 */
 type Round = Pick<PlayRecord, "id" | "round" | "total" | "startedAt"> & {
@@ -47,6 +53,7 @@ type Opened = {
 };
 
 const DEVICE = "gg-play-device"; // この端末の乱数と、作品ごとに遊んだ回数
+const LIKES = "gg-likes"; // いいねを付けている作品
 const OUTBOX = "gg-play-outbox"; // まだ送れていない記録
 const MAX_OUTBOX = 100;
 const MAX_SEND = 20;
@@ -104,12 +111,12 @@ function studioMemberId(): Promise<string> {
   });
 }
 
-/** 遊ばれた記録を取る。url が空なら何もしない */
-export function watchPlays(url: string) {
+/** 遊ばれた記録を取り、「閉じる」の前にいいねボタンを足す。url が空なら何もしない */
+export function watchPlays(url: string, closeButton: HTMLElement) {
   let opened: Opened | null = null;
   if (!url) return { open() {}, close() {} };
 
-  async function send(records: PlayRecord[]) {
+  async function send(records: StatsRecord[]) {
     if (!records.length) return;
     try {
       const res = await fetch(url, {
@@ -125,39 +132,83 @@ export function watchPlays(url: string) {
       const sent = new Set(records.map((r) => JSON.stringify(r)));
       save(
         OUTBOX,
-        load<PlayRecord[]>(OUTBOX, []).filter((r) => !sent.has(JSON.stringify(r))),
+        load<StatsRecord[]>(OUTBOX, []).filter((r) => !sent.has(JSON.stringify(r))),
       );
     } catch {
       // ネットがないなど。次に開いたときに送り直す
     }
   }
 
+  /** 送れたと分かるまで残しておき、送る。同じ番号の古い記録は置きかえる */
+  function post(record: StatsRecord) {
+    const waiting = load<StatsRecord[]>(OUTBOX, []).filter((r) => r.id !== record.id);
+    save(OUTBOX, [...waiting, record].slice(-MAX_OUTBOX));
+    void send([record]);
+  }
+  const common = ({ work, mark }: Opened) => ({
+    work: work.key,
+    ver: work.ver,
+    device: isTouch ? ("phone" as const) : ("pc" as const),
+    mark,
+  });
+
   function report(
-    { work, mark, own }: Opened,
+    from: Opened,
     round: Round,
     end: PlayRecord["end"],
     result = { cleared: false, stars: 0 },
   ) {
-    if (own) return;
+    if (from.own) return;
     const { id, total, startedAt } = round;
-    const record: PlayRecord = {
+    post({
+      ...common(from),
       id,
       kind: "play",
-      work: work.key,
-      ver: work.ver,
       end,
       ...result,
       sec: Math.round(round.playedMs / 100) / 10,
       round: round.round,
       total,
-      device: isTouch ? "phone" : "pc",
-      mark,
       startedAt,
-    };
-    const waiting = load<PlayRecord[]>(OUTBOX, []).filter((r) => r.id !== id);
-    save(OUTBOX, [...waiting, record].slice(-MAX_OUTBOX));
-    void send([record]);
+    });
   }
+
+  // ---------------- いいね ----------------
+  // 作品の枠の外にあるので、作品のコードからは押せない
+  const likes = load<Record<string, true>>(LIKES, {});
+  const heart = iconButton("player-like", "heart");
+  heart.append(el("span", "", "いいね"));
+  heart.setAttribute("aria-label", "いいね");
+  heart.hidden = true;
+  closeButton.before(heart);
+
+  /** 遊ぶまでは押せない。作者には出さない */
+  function showLike() {
+    if (!opened) return;
+    const { key } = opened.work;
+    const liked = Boolean(likes[key]);
+    heart.hidden = opened.own || !opened.mark;
+    heart.disabled = !liked && !device.plays[key];
+    heart.title = heart.disabled ? "遊ぶと押せます" : liked ? "いいねを取り消す" : "いいねを付ける";
+    heart.setAttribute("aria-pressed", String(liked));
+    if (liked) heart.classList.remove("is-calling");
+  }
+  heart.addEventListener("click", () => {
+    if (!opened) return;
+    const { key } = opened.work;
+    if (likes[key]) delete likes[key];
+    else likes[key] = true;
+    save(LIKES, likes);
+    heart.classList.remove("is-calling");
+    showLike();
+    post({
+      ...common(opened),
+      id: randomId(),
+      kind: likes[key] ? "like" : "unlike",
+      startedAt: Date.now(),
+    });
+    opened.frame.focus(); // 続けてキーボードで遊べるように
+  });
 
   /** 時計を止める。もう止まっていれば false */
   function pause(round: Round) {
@@ -181,6 +232,7 @@ export function watchPlays(url: string) {
     if (!opened.own) {
       device.plays[key] = (device.plays[key] ?? 0) + 1;
       save(DEVICE, device);
+      showLike();
     }
     opened.rounds += 1;
     opened.round = {
@@ -207,6 +259,8 @@ export function watchPlays(url: string) {
         cleared: cleared === true,
         stars: Math.max(0, Math.min(3, Math.round(Number(stars) || 0))),
       });
+      // 遊び終わったら、いいねボタンを目立たせる
+      heart.classList.toggle("is-calling", !likes[opened.work.key]);
     } else if (type === "error") {
       finish("error");
     }
@@ -226,17 +280,20 @@ export function watchPlays(url: string) {
   window.addEventListener("pagehide", hide);
   window.addEventListener("pageshow", show);
 
-  void send(load<PlayRecord[]>(OUTBOX, []).slice(0, MAX_SEND));
+  void send(load<StatsRecord[]>(OUTBOX, []).slice(0, MAX_SEND));
 
   return {
     /** 作品を開いた */
     open(work: PlayedWork, frame: HTMLIFrameElement) {
       const now: Opened = { work, frame, mark: "", own: false, rounds: 0, round: null };
       opened = now;
+      heart.hidden = true;
+      heart.classList.remove("is-calling");
       // タイトル画面とカウントダウンの間に終わる
       void Promise.all([markOf(work.key), studioMemberId()]).then(([mark, member]) => {
         now.own = member !== "" && work.path.split("/")[2] === member;
         now.mark = mark;
+        if (opened === now) showLike();
       });
     },
     /** 作品を閉じた。遊んでいる途中なら「途中でやめた」 */

@@ -58,10 +58,13 @@ const ICONS = {
   settings:
     "M3 6h9M16 6h1M3 14h1M8 14h9M14 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4M6 12a2 2 0 1 0 0 4a2 2 0 1 0 0-4",
   fullscreen: "M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4",
+  heart:
+    "M10 17C4.5 12.8 2.5 10.2 2.5 7.3A3.9 3.9 0 0 1 10 5.8A3.9 3.9 0 0 1 17.5 7.3C17.5 10.2 15.5 12.8 10 17Z",
 };
-function iconButton(className: string, path: string) {
+export function iconButton(className: string, icon: keyof typeof ICONS) {
   const button = el("button", className);
-  button.innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  button.type = "button";
+  button.innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
   return button;
 }
 
@@ -129,8 +132,7 @@ export function addTouchSettings(closeButton: HTMLElement, frame: () => HTMLIFra
   });
   document.body.append(dialog);
 
-  const open = iconButton("player-settings", ICONS.settings);
-  open.type = "button";
+  const open = iconButton("player-settings", "settings");
   open.setAttribute("aria-label", "操作の設定");
   open.addEventListener("click", () => dialog.showModal());
   closeButton.before(open);
@@ -160,8 +162,7 @@ export function leaveFullscreen() {
 /** 遊ぶ画面に「全画面」のボタンを足す。全画面にできない iPhone では、ホーム画面から開く方法を出す */
 export function addFullscreenButton(before: HTMLElement, player: HTMLElement) {
   if (!isTouch) return;
-  const open = iconButton("player-fullscreen", ICONS.fullscreen);
-  open.type = "button";
+  const open = iconButton("player-fullscreen", "fullscreen");
   open.setAttribute("aria-label", "全画面にする");
   const update = () => (open.hidden = isBare());
   update();
