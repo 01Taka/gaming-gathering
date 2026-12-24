@@ -12,6 +12,7 @@ const reason = (files, refs = []) => manualReason({ files, memberId, gameId, ref
 const file = (filename, previous_filename) => ({ filename, previous_filename });
 
 assert.equal(reason([file(`${dir}/game.js`), file(`${dir}/cover.jpg`)]), "");
+assert.equal(reason([file(`${dir}/game.js`), file(`${dir}-b/favorite`, `${dir}/favorite`)]), "");
 // 安全な名前が変わったとき
 assert.equal(reason([file(`${dir}-fish/game.js`, `${dir}/game.js`)]), "");
 assert.ok(reason([]));

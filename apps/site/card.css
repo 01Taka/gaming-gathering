@@ -12,7 +12,19 @@
   height: 100%;
   object-fit: cover;
 }
+.favorite {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  background: var(--star);
+  color: var(--star-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 0;

@@ -29,8 +29,20 @@
         </div>
         <div class="stage" id="stage"></div>
       </section>
-      <div class="filter" id="filter" role="group" aria-label="使う操作">
-        <span>使う操作</span>
+      <div class="filters">
+        <div class="filter" id="filter" role="group" aria-label="使う操作">
+          <span>使う操作</span>
+        </div>
+        <button
+          type="button"
+          class="chip"
+          id="favorites-only"
+          title="作った人が選んだおすすめ"
+          aria-pressed="false"
+          hidden
+        >
+          ★ 自信作だけ
+        </button>
       </div>
       <p class="empty" id="filter-count" aria-live="polite"></p>
       <div id="groups"></div>
@@ -145,18 +157,29 @@
         return button;
       });
 
+      const favorites = $("favorites-only");
+      favorites.hidden = !games.some((g) => g.favorite);
+      favorites.addEventListener("click", () => {
+        favorites.setAttribute("aria-pressed", String(!isOn(favorites)));
+        filter();
+      });
+
       function filter() {
         const ok = buttons.filter(isOn).map((b) => b.value);
-        for (const e of entries)
-          e.card.hidden = !controlKinds(e.work.controls).every((k) => ok.includes(k));
+        const byKeys = ok.length < buttons.length;
+        const only = isOn(favorites);
+        for (const { work, card } of entries)
+          card.hidden =
+            (only && !work.favorite) || !controlKinds(work.controls).every((k) => ok.includes(k));
         const shown = entries.filter((e) => !e.card.hidden);
         for (const e of entries) e.section.hidden = !shown.some((s) => s.section === e.section);
+        const what = (byKeys ? "この操作だけで遊べる" : "") + (only ? "自信作" : "作品");
         $("filter-count").textContent =
-          ok.length === buttons.length
+          !byKeys && !only
             ? ""
             : shown.length
-              ? `この操作だけで遊べる作品: ${shown.length} 本（全 ${entries.length} 本）`
-              : "この操作だけで遊べる作品はありません";
+              ? `${what}: ${shown.length} 本（全 ${entries.length} 本）`
+              : `${what}はありません`;
       }
       filter();
 

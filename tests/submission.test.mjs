@@ -1,4 +1,4 @@
-// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱いと自動マージを確かめる。
+// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱い・自動マージ・自信作を確かめる。
 // 使い捨てのリポジトリと、にせの GitHub API の上で動かす（ネットにはつながない）
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -114,7 +114,13 @@ async function submit(payload) {
   git(work, "add", "submission.json");
   git(work, "commit", "-q", "-m", "inbox");
   git(work, "push", "-q", "origin", `HEAD:refs/heads/inbox/${ticket}`);
-  return run({ mode: "submit", ticket, member: MEMBER, game: GAME, from: "" });
+  return run({
+    mode: "submit",
+    ticket,
+    member: MEMBER,
+    game: payload.gameId ?? GAME,
+    from: "",
+  });
 }
 const dataUrl = (bytes) => `data:image/jpeg;base64,${bytes.toString("base64")}`;
 const cover = () => inBranch(`${folder}/cover.jpg`);
@@ -223,6 +229,63 @@ try {
     { cwd: origin },
   );
   assert.deepEqual(moved, jpeg(2));
+
+  // 自信作: main にある作品の数で上限が決まる。main に直接入れて、サイトを公開する
+  const ids = ["aaaaaaa2", "bbbbbbb2", "ccccccc2", "ddddddd2"];
+  const place = (id, y = year) => `games/${y}/${MEMBER}/${id}-cat`;
+  const addWork = (path) => {
+    mkdirSync(join(work, path), { recursive: true });
+    writeFileSync(join(work, path, "game.js"), code(1));
+  };
+  git(work, "checkout", "-q", "-f", "main");
+  for (const id of ids.slice(0, 3)) addWork(place(id));
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "works");
+  git(work, "push", "-q", "origin", "main");
+  const favorites = () =>
+    git(origin, "ls-tree", "-r", "--name-only", "main")
+      .split("\n")
+      .filter((f) => f.endsWith("/favorite"));
+  const mark = async (marks) => {
+    calls = [];
+    await run({
+      mode: "favorite",
+      ticket: "t000077",
+      member: MEMBER,
+      game: marks.slice(0, 8),
+      marks,
+    });
+    return calls.filter((c) => c.path.endsWith("/pages.yml/dispatches")).length;
+  };
+  assert.equal(await mark(`${ids[0]}:on`), 1);
+  assert.deepEqual(favorites(), [`${place(ids[0])}/favorite`]);
+  // 同じ指定なら何もしない。3本なら1つまで。公開されていない作品には付けられない
+  assert.equal(await mark(`${ids[0]}:on`), 0);
+  assert.equal(await mark(`${ids[1]}:on`), 0);
+  assert.equal(await mark(`${ids[0]}:off,${ids[3]}:on`), 0);
+  assert.deepEqual(favorites(), [`${place(ids[0])}/favorite`]);
+  // 付け替え。その間に main が進んでいても、やり直して入れる
+  const other = join(dir, "other");
+  git(dir, "clone", "-q", "-b", "main", `file://${origin}`, other);
+  git(other, "config", "user.name", "test");
+  git(other, "config", "user.email", "test@example.com");
+  mkdirSync(join(other, place(ids[3], year + 1)), { recursive: true });
+  writeFileSync(join(other, place(ids[3], year + 1), "game.js"), code(1));
+  git(other, "add", "-A");
+  git(other, "commit", "-q", "-m", "other");
+  git(other, "push", "-q", "origin", "main");
+  assert.equal(await mark(`${ids[0]}:off,${ids[1]}:on`), 1);
+  assert.deepEqual(favorites(), [`${place(ids[1])}/favorite`]);
+  // 年をまたいで4本になったので、2つ目も付けられる
+  assert.equal(await mark(`${ids[3]}:on`), 1);
+  assert.equal(favorites().length, 2);
+  // 出し直しても、名前が変わっても、自信作のまま
+  pr = null;
+  const again = code(9).replace(GAME, ids[1]).replace("cat-fish", "dog");
+  assert.equal((await submit({ gameId: ids[1], code: again })).state, "ok");
+  const tree = git(origin, "ls-tree", "-r", "--name-only", `submission/${MEMBER}/${ids[1]}`);
+  assert.ok(tree.includes(`${ids[1]}-dog/favorite`));
+  assert.ok(!tree.includes(`${ids[1]}-cat/`));
   console.log("submission: ok");
 } finally {
   api.close();

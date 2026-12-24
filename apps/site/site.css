@@ -276,12 +276,16 @@ h2 {
   max-width: max(320px, calc((100vh - 110px) * 16 / 9));
   margin: 0 auto;
 }
-/* ギャラリー: 操作の絞り込み */
+/* ギャラリー: 操作と自信作の絞り込み */
+.filters,
 .filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-s);
+}
+.filters {
+  gap: var(--gap-s) 24px;
   margin-top: 24px;
 }
 .filter > span {

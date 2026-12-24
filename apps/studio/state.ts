@@ -13,6 +13,7 @@ import {
   saveProject,
   setSetting,
 } from "./db.ts";
+import type { Favorites } from "./favorites.ts";
 
 /** 今開いている作品。ブラウザに自動保存される（学籍番号とメンバーID だけは、全作品共通の設定） */
 export type Draft = Omit<Project, "updatedAt"> & {
@@ -126,6 +127,12 @@ export type StudioState = {
   asking: Asking | null;
   /** クリップボードを読めないときの、貼り付け欄に貼った文章を渡す先（null なら閉じている） */
   pasteInto: ((text: string) => void) | null;
+  /** 自信作を選んでいる */
+  pickingFavorites: boolean;
+  /** 自信作の付け替えの結果を待っている */
+  savingFavorites: boolean;
+  /** このブラウザから変えた自信作 */
+  favorites: Favorites | null;
   /** 学籍番号を聞いている */
   askingId: boolean;
   /** 「新しく作る」の入力。作品はコードを貼ったときにできるので、作品には入れない */
@@ -193,6 +200,9 @@ export const useStudio = create<StudioState>()(() => ({
   saveStatus: "",
   asking: null,
   pasteInto: null,
+  pickingFavorites: false,
+  savingFavorites: false,
+  favorites: null,
   askingId: false,
   newForm: {},
   copiedForm: null,

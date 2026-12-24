@@ -1,6 +1,6 @@
-# 作品の提出を受け取り、チェックして PR を作る
+# 作品の提出を受け取り、チェックして PR を作る。自信作の付け替えは、PR を作らずに main に入れる
 #   ・Issue フォーム「[提出]」（ZIP を添付）
-#   ・制作ページの「🚀 提出する」と、学籍番号を直した人の作品の移動（中継の Apps Script が workflow_dispatch で呼ぶ）
+#   ・制作ページの「🚀 提出する」・学籍番号を直した人の作品の移動・自信作の付け替え（中継の Apps Script が workflow_dispatch で呼ぶ）
 name: 作品の提出
 
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: submit（提出）または move（作品の移動）
+        description: submit（提出）・move（作品の移動）・favorite（自信作の付け替え）
         required: true
       ticket:
         description: 中継の受付番号
@@ -24,15 +24,19 @@ on:
         description: 移動元のメンバーID（移動のときだけ）
         required: false
         default: ""
+      marks:
+        description: 自信作の印（favorite のときだけ。例 k7q2xm4p:on,m3q2xm4p:off）
+        required: false
+        default: ""
 
 permissions:
   contents: write
   pull-requests: write
   issues: write
 
-# 同じ作品の提出は1つずつ順番に動かす（Issue は Issue ごと）
+# 同じ作品の提出は1つずつ順番に動かす（Issue は Issue ごと、自信作の付け替えはメンバーごと）
 concurrency:
-  group: submission-${{ github.event.issue.number || format('{0}/{1}', inputs.member, inputs.game) }}
+  group: submission-${{ github.event.issue.number || format('{0}/{1}', inputs.member, inputs.mode == 'favorite' && 'favorite' || inputs.game) }}
   cancel-in-progress: false
 
 jobs:
@@ -76,7 +80,7 @@ jobs:
           echo "result=$result" >> "$GITHUB_OUTPUT"
 
   submit:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.issue.title, '[提出]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.mode != 'favorite') || startsWith(github.event.issue.title, '[提出]')
     runs-on: ubuntu-latest
     outputs:
       state: ${{ steps.check.outputs.state }}
@@ -100,6 +104,27 @@ jobs:
           GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
           GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
           GG_AUTO_MERGE: ${{ vars.GG_AUTO_MERGE }}
+
+  # 自信作の付け替え: 作品のフォルダに印のファイルを足すか消すだけ。main に直接入れて、サイトを公開する
+  favorite:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'favorite'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write # サイトの公開（pages.yml）を呼ぶ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 自信作の印を付け替える
+        run: node scripts/submission.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GG_RELAY_URL: ${{ vars.GG_SUBMIT_URL }}
+          GG_RELAY_SECRET: ${{ secrets.GG_RELAY_SECRET }}
 
   # 起動テストの結果を、PR（止まったらラベル）・Issue・中継に知らせる。中継の inbox ブランチもここで消す。
   # 変数 GG_AUTO_MERGE が on なら、通った提出（「🚀 提出する」から）を自動でマージして、サイトを公開する

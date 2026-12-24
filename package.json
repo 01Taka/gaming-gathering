@@ -8,7 +8,7 @@
     "dev": "npm run gg:build && vite preview --outDir dist/site --open /studio/",
     "build": "tsc -b && npm run gg:build",
     "lint": "eslint .",
-    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/own-assets.test.mjs && node tests/backup.test.mjs && node tests/loop-guard.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/auto-merge.test.mjs && node tests/submission.test.mjs && node tests/festival-config.test.mjs && node tests/controls.test.mjs && node tests/stick.test.mjs && node tests/hitbox.test.mjs && node tests/physics.test.mjs",
+    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/own-assets.test.mjs && node tests/backup.test.mjs && node tests/loop-guard.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/auto-merge.test.mjs && node tests/favorite.test.mjs && node tests/submission.test.mjs && node tests/festival-config.test.mjs && node tests/controls.test.mjs && node tests/stick.test.mjs && node tests/hitbox.test.mjs && node tests/physics.test.mjs",
     "test:browser": "npm run test:browser:studio && npm run test:browser:site && npm run test:launch",
     "test:browser:studio": "node tests/studio.browser.mjs && node tests/studio-flow.browser.mjs && node tests/studio-phone.browser.mjs && node tests/cover.browser.mjs",
     "test:browser:site": "node tests/site.browser.mjs && node tests/playtest.browser.mjs && node tests/festival.browser.mjs",

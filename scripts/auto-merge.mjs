@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { FAVORITE_FILE } from "../packages/shared/src/index.ts";
 import { readFestival } from "./festival-config.mjs";
 
 /** 今の文化祭のセット（festival/ のいちばん新しい年度。ビルドと同じ選び方）に入っている作品の場所 */
@@ -23,7 +24,9 @@ export function festivalRefs(root) {
  *   files は PR で変わったファイル（GitHub の API の形）、refs は文化祭のセットの作品
  */
 export function manualReason({ files, memberId, gameId, refs }) {
-  const own = new RegExp(`^games/\\d{4}/${memberId}/${gameId}-[a-z-]+/(game\\.js|cover\\.jpg)$`);
+  const own = new RegExp(
+    `^games/\\d{4}/${memberId}/${gameId}-[a-z-]+/(game\\.js|cover\\.jpg|${FAVORITE_FILE})$`,
+  );
   const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
   if (!paths.length) return "変わったファイルが分からないので、先輩が確かめてから載ります。";
   const inFestival = refs.some((ref) => {

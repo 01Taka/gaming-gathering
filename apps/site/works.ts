@@ -8,6 +8,8 @@ export type CardWork = {
   controls: unknown;
   /** サムネイルの画像の場所。なければ空 */
   image?: string;
+  /** 自信作（作者が選んだおすすめ） */
+  favorite?: boolean;
 };
 /** 公開されている作品（ビルドが作る config.js の games・samples） */
 export type SiteWork = Omit<CardWork, "image"> & { path: string; cover?: boolean };
@@ -64,6 +66,9 @@ export const keysOf = (work: Pick<CardWork, "controls">) =>
 export const workCard = <K extends "a" | "button">(work: SiteWork, tag: K) =>
   card(toCard(work), tag);
 
+/** 自信作の印 */
+export const FAVORITE = "★ 自信作";
+
 /** カードそのもの。押せない見本は div にする */
 export function card<K extends "a" | "button" | "div">(work: CardWork, tag: K) {
   const box = el(tag, "card");
@@ -74,5 +79,6 @@ export function card<K extends "a" | "button" | "div">(work: CardWork, tag: K) {
     el("span", "", keysOf(work)),
   );
   box.append(cover(work), text);
+  if (work.favorite) box.append(el("span", "favorite", FAVORITE));
   return box;
 }
