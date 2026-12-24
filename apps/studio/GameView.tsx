@@ -16,7 +16,6 @@ import { attachFrame, focusGame, gameFrame } from "./game-frame.ts";
 import { ONE_INPUT_TEXT } from "./game-texts.ts";
 import { InputHint } from "./InputHint.tsx";
 import { Box, Button, cx, InlineLabel } from "./kit.tsx";
-import { OpenAi } from "./OpenAi.tsx";
 import { closePlayer, openPlayer } from "./player.ts";
 import { type DebugMode, setStudio, useStudio } from "./state.ts";
 import { copyText, fresh, useNarrow } from "./ui.ts";
@@ -104,7 +103,6 @@ function Player({ stage }: StageRef) {
       {showError && (
         <div className={cx(full && "min-h-0 flex-1 overflow-auto bg-bg p-4 text-ink short:pt-14")}>
           <ErrorBox error={error} phone />
-          <OpenAi id="error-ai" className="mt-3 ml-auto w-fit" up right />
         </div>
       )}
       <Stage stage={stage} hidden={Boolean(showError)} />

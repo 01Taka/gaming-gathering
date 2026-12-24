@@ -44,6 +44,9 @@ export function DevEditor() {
   const values = formValues(purpose.id, state);
   const { text, missing, problems } = currentPrompt(state);
 
+  // 「AIを開く」は新しいチャットになる。説明書を送らない依頼をそこに送ると話が通じないので、新しく始めるときだけ出す
+  const newChat = purpose.id === "new" || purpose.id === "newai";
+
   // コピーしてから、答えを貼り付けるまで
   const copied = state.copiedForm?.key === state.draft.key && state.copiedForm.id === purpose.id;
 
@@ -166,10 +169,7 @@ export function DevEditor() {
         >
           📋 AIに送る文章をコピー
         </Button>
-        {/* 新しいチャットになるので、新しく始めるときだけ出す */}
-        {(purpose.id === "new" || purpose.id === "newai") && (
-          <OpenAi id="open-ai" className="max-lg:hidden" />
-        )}
+        {newChat && <OpenAi id="open-ai" className="max-lg:hidden" />}
         <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
@@ -183,7 +183,7 @@ export function DevEditor() {
         </pre>
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
-      <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
+      {newChat && <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />}
       {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
       {hasCode && !chat && (
         <InlineLabel className="text-[13px]" id="auto-clear-row">
@@ -220,7 +220,7 @@ function ChatGuide() {
         ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
       </p>
       <p className="text-quiet">
-        効果音などを入れたいときや、うまくいかないときは、「今どうしたい？」からほかの項目を選んでください。
+        効果音などを入れたいときや、うまくいかないときは、「今どうしたい？」からほかの項目を選んでください。前のチャットが見つからないときは「新しいAIで途中から始める」です。
       </p>
     </div>
   );

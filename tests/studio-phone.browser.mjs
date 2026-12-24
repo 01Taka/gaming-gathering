@@ -100,7 +100,7 @@ try {
   await page.tap("#picker-close");
   assert.ok(!(await shown("#asset-pending")), "変更が残らない");
 
-  // 「作る」の下には、次に押すボタンだけがある。「AIを開く」は中身のいちばん下で、いっしょに動く
+  // 「作る」の下には、次に押すボタンだけがある。「AIを開く」は、新しいチャットで始めるときだけ、中身のいちばん下に出る
   await nav("作る").tap();
   // 「変えたい・足したい」では、チャットの答えを貼り付けるだけ
   assert.equal(await page.inputValue("#phone-purpose"), "chat");
@@ -111,7 +111,11 @@ try {
   await until(async () => (await example()) === "敵を遅くして、ボスも出して", "1つめの例");
   await until(async () => /^敵を遅くし?て?$/.test(await example()), "消していく途中");
   await until(async () => (await example()) === "消えるブロックを、光らせて", "2つめの例");
-  await page.selectOption("#phone-purpose", "bug");
+  for (const id of ["chat", "assets", "bug", "unstable", "revert"]) {
+    await page.selectOption("#phone-purpose", id);
+    assert.ok(!(await shown("#phone-ai")), `${id} は、前のチャットの続きに送る`);
+  }
+  await page.selectOption("#phone-purpose", "newai");
   const place = async (id) => {
     const { x, y, width, height } = await page.locator(id).boundingBox();
     return [x, y, width, height].map(Math.round);
@@ -130,6 +134,7 @@ try {
   assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y + menu.height <= ai[1]);
   await page.tap("#phone-ai summary");
   await page.evaluate(() => window.scrollTo(0, 0));
+  await page.selectOption("#phone-purpose", "bug");
 
   // コピーの知らせは、数秒だけ、ボタンの上に出る。ほかのものは動かない
   await page.fill("#pf-bug-problem", "壁にめりこむ");
@@ -291,10 +296,6 @@ try {
   assert.ok(!(await shown("#error-paste")));
   await page.tap("#copy-error");
   assert.equal((await place("#error-paste"))[1], (await place("#copy-error"))[1]);
-  await page.tap("#error-ai summary");
-  const sites = await page.locator("#error-ai div").boundingBox();
-  assert.ok(sites.x >= 0 && sites.x + sites.width <= 390, "AIを開くの中身が切れない");
-  await page.tap("#error-ai summary");
   await shot("error-copied");
   await page.tap("#player-close");
   assert.ok((await shown("#error-paste")) && (await page.isDisabled("#paste-run")));

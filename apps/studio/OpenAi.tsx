@@ -7,17 +7,15 @@ const AI_SITES = [
   ["Claude", "https://claude.ai/new"],
 ];
 
-/** 「AIを開く」。選んだら閉じる（外を押したときも閉じる） */
+/** 「AIを開く」。新しいチャットが開くので、続きを頼む所には置かない。選んだら閉じる（外を押したときも閉じる） */
 export function OpenAi(props: {
   id: string;
   /** 上に開く */
   up?: boolean;
-  /** 右の端にそろえて開く */
-  right?: boolean;
   className?: string;
   buttonClassName?: string;
 }) {
-  const { id, up, right, className, buttonClassName } = props;
+  const { id, up, className, buttonClassName } = props;
   const menu = useCloseOutside();
   return (
     <details className={cx("relative", className)} id={id} ref={menu}>
@@ -33,8 +31,7 @@ export function OpenAi(props: {
       </summary>
       <div
         className={cx(
-          "absolute z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
-          right ? "right-0" : "left-0",
+          "absolute left-0 z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
           up ? "bottom-full mb-1" : "top-full mt-1",
         )}
       >
