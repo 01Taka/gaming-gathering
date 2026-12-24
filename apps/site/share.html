@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QRコード | Gaming Gathering</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="top"><a class="logo" href="./">Gaming Gathering</a><span>QRコード</span></header>
+    <main class="share">
+      <h1>カメラで読み取ってください</h1>
+      <div class="share-pages" id="pages" role="group" aria-label="開くページ">
+        <button class="chip" type="button" value="./" aria-pressed="true">トップページ</button>
+        <button class="chip" type="button" value="studio/" aria-pressed="false">作る</button>
+        <button class="chip" type="button" value="gallery.html" aria-pressed="false">遊ぶ</button>
+      </div>
+      <div class="share-code" id="code" role="img"></div>
+      <a class="share-url" id="url"></a>
+      <p class="tools">
+        <button type="button" id="copy">URLをコピー</button>
+        <span id="copied" role="status"></span>
+      </p>
+    </main>
+    <script type="module">
+      import { renderSVG } from "uqr";
+
+      const $ = (id) => document.getElementById(id);
+      const buttons = [...document.querySelectorAll("#pages button")];
+
+      function show(button) {
+        for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+        // 今開いているサイトの URL から作るので、サイトの場所が変わっても直さなくてよい
+        const url = new URL(button.value, location.href).href;
+        // 読み取りには、まわりに4マス分の白い余白がいる
+        $("code").innerHTML = renderSVG(url, { border: 4 });
+        $("code").setAttribute("aria-label", `${button.textContent}のQRコード`);
+        $("url").href = url;
+        $("url").textContent = url;
+        $("copied").textContent = "";
+      }
+      for (const button of buttons) button.addEventListener("click", () => show(button));
+      show(buttons[0]);
+
+      $("copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("url").href);
+          $("copied").textContent = "コピーしました";
+        } catch {
+          $("copied").textContent = "コピーできませんでした。URLを選んでコピーしてください";
+        }
+      });
+    </script>
+  </body>
+</html>
