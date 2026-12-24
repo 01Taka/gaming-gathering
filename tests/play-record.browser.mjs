@@ -65,7 +65,12 @@ async function open(code) {
     taken: () => until(async () => /自動で付けました/.test(await box.innerText()), "記録が付く"),
     async start() {
       await until(async () => (await state()).phase === "title", "タイトル");
-      await page.locator("#stage iframe").click();
+      // 描画が遅いと、1回のクリックでは始まらないことがある
+      await until(async () => {
+        if ((await state()).phase !== "title") return true;
+        await page.locator("#stage iframe").click();
+        return false;
+      }, "タイトルから進む");
       await until(async () => (await state()).phase === "play", "始まる", 40000);
     },
     time: (sec) => until(async () => (await state()).time >= sec, `${sec} 秒`, 40000),
