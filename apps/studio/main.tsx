@@ -84,8 +84,7 @@ document.addEventListener("keydown", (e) => {
   // ゲームの外を押していても、X キーで撮れるように（ゲームの中で押した分は play.html が受け取る）
   if (e.code !== "KeyX" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (e.target instanceof Element && e.target.closest("input, textarea, select, dialog")) return;
-  const { view, draft } = getStudio();
-  if (view === "game" && !draft.coverAuto) takeShot();
+  if (getStudio().view === "game") takeShot();
 });
 
 createRoot(document.getElementById("app")!).render(<App />);

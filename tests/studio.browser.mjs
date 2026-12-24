@@ -959,7 +959,7 @@ try {
   const started = (fn) => frameOf().waitForFunction(fn, null, { timeout: 40000 });
   await play(`controls: { move: "移動" }, update(g) { ${seen} }`);
   await started(() => window.testSeen);
-  assert.equal(await page.innerText("#keys"), "矢印・WASD: 移動");
+  assert.equal(await page.innerText("#keys"), "矢印・WASD: 移動、X: サムネイルを撮る");
   await press("ArrowUp", 4);
   await press("Space", 2);
   await page.locator("#stage iframe").click();

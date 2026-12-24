@@ -7,7 +7,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { askOk } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
-import { readCoverInput, readCovers, stopShooting } from "./cover.ts";
+import { readCovers } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
 import { runGame } from "./game.ts";
 import {
@@ -27,7 +27,6 @@ import { uniqueGameId } from "./work-ids.ts";
 /** 作品を開いて、そのまま動かす */
 export async function openProject(p: Partial<Project>) {
   await savePendingEdits();
-  stopShooting();
   const { updatedAt: _, ...saved } = p;
   const { studentId, memberId } = getStudio().draft;
   const draft: Draft = {
@@ -35,7 +34,6 @@ export async function openProject(p: Partial<Project>) {
     ...saved,
     wishes: readWishes(p.wishes),
     ...readCovers(p),
-    coverInput: readCoverInput(p.coverInput),
     studentId,
     memberId,
   };

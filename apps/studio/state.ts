@@ -94,8 +94,6 @@ export type StudioState = {
   titleChanged: boolean;
   /** AI の答えを貼り付ける前の、サムネイルの名前と説明（「貼り付ける前に戻す」で使う） */
   thumbUndo: { title: string; description: string } | null;
-  /** サムネイルを裏で撮っている作品（撮っていなければ ""） */
-  shootingKey: string;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
   /** そのエラーの修正依頼をコピーした */
@@ -151,7 +149,6 @@ export const emptyDraft: Draft = {
   wishes: readWishes(),
   cover: null,
   coverAuto: true,
-  coverInput: "random",
   coverPast: [],
   coverPins: [],
   coverNew: false,
@@ -180,7 +177,6 @@ export const useStudio = create<StudioState>()(() => ({
   lastRun: null,
   titleChanged: false,
   thumbUndo: null,
-  shootingKey: "",
   error: null,
   errorCopied: false,
   resumed: null,

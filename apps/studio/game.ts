@@ -11,7 +11,7 @@ import {
   readMeta,
 } from "../../packages/shared/src/index.ts";
 import { playAssets, warnUnknownAssets } from "./asset-state.ts";
-import { addPlayedShot, setHandShot } from "./cover.ts";
+import { addKeyShot, addPlayedShot } from "./cover.ts";
 import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
 import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
 import { setFormValues } from "./prompt-form.ts";
@@ -101,9 +101,9 @@ export function takeSnapshot() {
   postToGame({ type: "snapshot" });
 }
 
-/** 今の場面をサムネイルにする */
+/** 今の場面を、サムネイルの候補に足す（X キー） */
 export function takeShot() {
-  if (!gameFrame()) return toast("ゲームが始まってから押してください");
+  if (!gameFrame()) return;
   postToGame({ type: "shot" });
   focusGame();
 }
@@ -120,7 +120,7 @@ function debugOption() {
   return debug === "only" ? "only" : debug === "on";
 }
 
-// 「自動で撮る」がオンなら遊んだ場面が届き、オフなら X キーで撮れる。替わった絵は、タイトル画面にもすぐ出す
+// 「自動で撮る」がオンなら、遊んだ場面が届く。替わった絵は、タイトル画面にもすぐ出す
 useStudio.subscribe(({ draft }, before) => {
   const { key, cover, coverAuto } = draft;
   if (key !== before.draft.key) return; // 別の作品は、動かすときに渡す
@@ -158,7 +158,7 @@ window.addEventListener("message", (e) => {
   const msg = e.data || {};
   if (msg.source === "gg-play") {
     if (msg.type === "hello") sendRun(play.code);
-    else if (msg.type === "shot") setHandShot(msg.image);
+    else if (msg.type === "shot") addKeyShot(msg.image, play.code);
     else if (msg.type === "loop") stopLoop(msg);
   } else if (msg.source === "gg") {
     if (msg.type === "snapshot") takeSnapshotAnswer(msg.data);

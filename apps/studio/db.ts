@@ -63,8 +63,6 @@ export type Project = {
   cover: { image: string } | null;
   /** 遊んだ場面を、自動で撮る */
   coverAuto: boolean;
-  /** 裏で撮るときの動き */
-  coverInput: "random" | "none";
   /** サムネイルの候補（新しい順）。古いものから消える。今のサムネイルがここにあれば、いつも先頭 */
   coverPast: string[];
   /** ピン留めした絵。消えない */

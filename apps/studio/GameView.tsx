@@ -10,9 +10,8 @@ import {
   leaveFullscreen,
   touchParams,
 } from "../site/touch.ts";
-import { COVER_LOCKED } from "./CoverArea.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
-import { setDebug, takeShot } from "./game.ts";
+import { setDebug } from "./game.ts";
 import { attachFrame, focusGame, gameFrame } from "./game-frame.ts";
 import { ONE_INPUT_TEXT } from "./game-texts.ts";
 import { InputHint } from "./InputHint.tsx";
@@ -34,7 +33,10 @@ export function GameView() {
       <Player stage={stage} />
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3">
         <p className="note" id="keys">
-          {!isTouch && controlsText(readMeta(code).controls)}
+          {!isTouch &&
+            [controlsText(readMeta(code).controls), "X: サムネイルを撮る"]
+              .filter(Boolean)
+              .join("、")}
         </p>
         <InputHint />
       </div>
@@ -57,7 +59,6 @@ type StageRef = { stage: RefObject<HTMLDivElement | null> };
 
 function Tools({ stage }: StageRef) {
   const debug = useStudio((s) => s.debug);
-  const coverAuto = useStudio((s) => s.draft.coverAuto);
   return (
     <div className="row">
       {!isTouch && (
@@ -68,14 +69,6 @@ function Tools({ stage }: StageRef) {
           大きく表示
         </Button>
       )}
-      <Button
-        id="cover-shot"
-        disabled={coverAuto}
-        title={coverAuto ? COVER_LOCKED : ""}
-        onClick={takeShot}
-      >
-        {isTouch ? "📷 サムネイルを撮る" : "📷 サムネイルを撮る（X）"}
-      </Button>
       <InlineLabel className="ml-auto">
         当たり判定{" "}
         <select
