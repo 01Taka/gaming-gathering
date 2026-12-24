@@ -133,7 +133,8 @@ const near = (color, want, what) =>
 const OWN = "icon-mine-a2b3c4";
 /**
  * 真ん中に大きなオリジナル画像（代わりは緑）がある作品。
- * n で絵の回る速さが変わる。3秒で死ぬ。左上の四角は、2.25〜2.75秒（死ぬ0.5秒前のあたり）だけ白い。
+ * n で絵の回る速さが変わる。3秒で死ぬ。左上の四角は、2〜2.75秒（死ぬ0.5秒前のあたり）だけ白い。
+ * 絵は0.25秒おきに残すので、重い機械（1コマ0.05秒）では2.2秒ごろの絵が選ばれる。その分も白くしておく。
  * 右下の四角は、何か押すと青から黄色になる。左下の四角は、遊ぶたびに色が変わる
  */
 const game = (n) => `GG.defineGame({
@@ -153,7 +154,7 @@ const game = (n) => `GG.defineGame({
   },
   update(g, dt) {
     this.pic.angle += ${n * 17} * dt;
-    this.mark.color = g.time >= 2.25 && g.time < 2.75 ? "#ffffff" : "#0000ff";
+    this.mark.color = g.time >= 2 && g.time < 2.75 ? "#ffffff" : "#0000ff";
     if (["left", "right", "up", "down"].some((k) => g.input.isDown(k))) this.used.color = "#ffff00";
     if (g.time >= 3) g.end({ cleared: false, stars: 0 });
   },
