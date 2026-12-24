@@ -3,7 +3,7 @@ import { dropSetup, parseRequest, parseSetup, readMeta } from "../../packages/sh
 import { runGame, showRequest } from "./game.ts";
 import { madeByStudio, warnPasteMistake } from "./paste.ts";
 import { placePastedCode } from "./place-code.ts";
-import { clearSentForm, currentPurpose, selectPurpose } from "./prompt-form.ts";
+import { clearSentForm } from "./prompt-form.ts";
 import { getStudio, setStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 import { showTab, showView } from "./views.ts";
@@ -90,15 +90,14 @@ async function takePasted(text: string): Promise<boolean> {
   const code = extractCode(text);
   // ほかの作品を開いたまま、「新しく作る」の答えを貼ることもある
   const forNew = !draft.code.trim() || readMeta(code).id === pendingId;
-  // 「新しく作る」で作ったコードをはじめて貼ったら、次は効果音などを入れることが多いので「素材に関する依頼」を開く
-  const first = currentPurpose().id === "new";
   const placed = await placePastedCode(dropSetup(code), parseSetup(text) ?? {});
   if (!placed) return false;
-  clearSentForm({ key: draft.key, created: forNew && getStudio().draft.key !== draft.key });
-  if (first) {
-    selectPurpose("assets");
+  const created = forNew && getStudio().draft.key !== draft.key;
+  clearSentForm({ key: draft.key, created });
+  if (created) {
+    // 「変えたい・足したい」が出る
     showTab("prompt");
-    toast("動いたら、次は「素材に関する依頼」で効果音を入れてみましょう");
+    toast("変えたいところは、同じチャットに続けて書けば直してもらえます", 5000);
   }
   return true;
 }

@@ -11,10 +11,10 @@ export const SYNC_FORM = "sync";
 /** サムネイルのタブの「どう直したい？」も同じ */
 export const THUMB_FORM = "thumb";
 
-/** 今選んでいる状況。コードがないあいだは「新しく作る」だけ */
+/** 今選んでいる状況。コードがないあいだは「新しく作る」だけで、できたあとは、その代わりに「変えたい・足したい」がある */
 export function currentPurpose({ draft } = getStudio()): Purpose {
   if (!draft.code.trim()) return purposeById("new");
-  return purposeById(draft.purpose || "bug");
+  return purposeById(!draft.purpose || draft.purpose === "new" ? "chat" : draft.purpose);
 }
 
 export function selectPurpose(purpose: string) {

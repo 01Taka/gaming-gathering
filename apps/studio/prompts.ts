@@ -25,7 +25,7 @@ export type Field = {
 };
 
 export type Purpose = {
-  id: "new" | "assets" | "bug" | "unstable" | "revert" | "newai";
+  id: "new" | "chat" | "assets" | "bug" | "unstable" | "revert" | "newai";
   label: string;
   hint: string;
   detail: string;
@@ -84,6 +84,15 @@ export const PURPOSES: Purpose[] = [
           "例: ねこが空から落ちてくる魚を集めるゲーム。爆弾にさわったら失敗。だんだん速くなる。",
       },
     ],
+  },
+  // 文章は作らず、作ったときのチャットに続けて書けばよいことを伝える（DevEditor.tsx の ChatGuide）
+  {
+    id: "chat",
+    label: "変えたい・足したい",
+    hint: "作ったときのチャットに続けて書く",
+    detail:
+      "文章をコピーしなくても、作ったときのチャットに、変えたいところを続けて書けば直してもらえます",
+    fields: [],
   },
   {
     id: "assets",
