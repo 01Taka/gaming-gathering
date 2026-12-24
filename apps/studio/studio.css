@@ -154,35 +154,41 @@ html:has(.player.full) {
   font-display: swap;
 }
 
-/* 「変えたい・足したい」の例（DevEditor.tsx の ChatExample）。同じ場所に重ね、4秒ずつ順番に、1文字ずつ打ち込んで見せる */
+/* 「変えたい・足したい」の例（DevEditor.tsx の ChatExample）。同じ場所に重ね、4秒ずつ順番に、1文字ずつ打ち込んで消す。
+   透明度は変えない（文字が別の層で描かれて、にじむことがある） */
 .chat-example {
   box-sizing: content-box;
   grid-area: 1 / 1;
   justify-self: start;
   overflow: hidden;
   border-right: 2px solid var(--accent);
-  padding-right: 2px;
+  letter-spacing: 0.03em; /* 文字の右はしが、線で欠けないように */
   white-space: nowrap;
-  opacity: 0;
+  visibility: hidden;
   animation: chat-example 12s infinite;
 }
+/* 打ち込む 1.3秒 → 止めて見せる 2.2秒 → 消す 0.5秒 */
 @keyframes chat-example {
   0% {
     max-width: 0;
-    opacity: 1;
+    visibility: visible;
     animation-timing-function: steps(13);
   }
   11% {
-    max-width: 13em;
-    opacity: 1;
+    max-width: 13.39em; /* 1.03em × 13文字 */
   }
-  30% {
-    opacity: 1;
+  29% {
+    max-width: 13.39em; /* 1.03em × 13文字 */
+    animation-timing-function: steps(13);
   }
-  33%,
+  33.33% {
+    max-width: 0;
+    visibility: visible;
+  }
+  33.34%,
   100% {
-    max-width: 13em;
-    opacity: 0;
+    max-width: 0;
+    visibility: hidden;
   }
 }
 /* 動きを減らす設定の人には、最初の例だけを出す */
@@ -192,6 +198,6 @@ html:has(.player.full) {
     animation: none;
   }
   .chat-example:first-child {
-    opacity: 1;
+    visibility: visible;
   }
 }

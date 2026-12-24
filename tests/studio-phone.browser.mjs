@@ -110,7 +110,7 @@ try {
   const examples = () =>
     page
       .locator(".chat-example")
-      .evaluateAll((all) => all.map((el) => getComputedStyle(el).opacity > 0));
+      .evaluateAll((all) => all.map((el) => getComputedStyle(el).visibility === "visible"));
   await until(async () => (await examples())[0], "1つめの例");
   await until(async () => (await examples())[1], "2つめの例");
   assert.equal((await examples()).filter(Boolean).length, 1);
