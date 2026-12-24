@@ -2,7 +2,6 @@
 // 自作の音（assets.js）はデコードして同じ仕組みで鳴らす。
 
 import { playBuiltin } from "./builtin-sounds.js";
-import { runtime } from "./runtime";
 
 let audioCtx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -11,7 +10,6 @@ let musicSource: AudioBufferSourceNode | null = null;
 let musicGain: GainNode | null = null;
 
 export function getAudioContext(): AudioContext | null {
-  if (runtime.capture) return null; // 見えないところで撮っているあいだは、音を出さない
   if (audioCtx) return audioCtx;
   const Ctor =
     window.AudioContext ||

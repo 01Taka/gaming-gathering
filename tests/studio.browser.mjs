@@ -890,9 +890,7 @@ try {
   console.log("1作品の ZIP: OK");
 
   // 終わらないくり返し: 途中で起きても、止めて行番号を出す
-  // サムネイルを裏で撮る枠（name="cover"）ではないほう
-  const frameOf = () =>
-    page.frames().find((f) => f.url().includes("play.html") && f.name() !== "cover");
+  const frameOf = () => page.frames().find((f) => f.url().includes("play.html"));
   const play = async (body) => {
     await page.click('[data-tab="projects"]');
     await page.click("#new-project");
@@ -1150,7 +1148,7 @@ try {
     () =>
       page
         .frames()
-        .find((f) => f.url().includes("play.html") && f.name() !== "cover")
+        .find((f) => f.url().includes("play.html"))
         ?.evaluate(() => [...document.fonts].some((f) => f.status === "loaded")),
     "見出しの書体",
   );

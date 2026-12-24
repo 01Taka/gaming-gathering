@@ -139,7 +139,6 @@ export class GGScene extends Phaser.Scene {
   private pressedNow = {} as Record<ButtonName, boolean>;
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
-  private pilotMouse = false;
   /**
    * 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない。
    * スマホでは指を離している間の位置が分からないので、マウスでも、押していない間は位置を変えない
@@ -244,12 +243,10 @@ export class GGScene extends Phaser.Scene {
 
   // ---------- 入力 ----------
   private readInput() {
-    const pilot = runtime.pilot;
     for (const name of BUTTON_NAMES) {
       const tapped = Boolean(runtime.touch?.pressed.has(name));
-      const isDown = pilot
-        ? pilot.down.has(name)
-        : tapped || Boolean(runtime.touch?.down.has(name)) || this.keys[name].some((k) => k.isDown);
+      const isDown =
+        tapped || Boolean(runtime.touch?.down.has(name)) || this.keys[name].some((k) => k.isDown);
       this.pressedNow[name] = tapped || (isDown && !this.down[name]);
       this.down[name] = isDown;
     }
@@ -260,11 +257,6 @@ export class GGScene extends Phaser.Scene {
     this.pointer.isDown = p.isDown;
     this.pointer.pressed = this.pointerClicked;
     this.pointerClicked = false;
-    if (pilot) {
-      const pressed = pilot.mouse && !this.pilotMouse;
-      this.pilotMouse = pilot.mouse;
-      Object.assign(this.pointer, { x: pilot.x, y: pilot.y, isDown: pilot.mouse, pressed });
-    }
     if (this.mouseAllowed() && (this.pointer.isDown || this.pointer.pressed)) {
       this.gamePointer.x = this.pointer.x;
       this.gamePointer.y = this.pointer.y;
@@ -356,7 +348,7 @@ export class GGScene extends Phaser.Scene {
 
   /** 出てくるときに弾ませる。from は最初の大きさ */
   private popIn(target: Phaser.GameObjects.Text, from: number) {
-    if (REDUCED_MOTION || runtime.capture) return;
+    if (REDUCED_MOTION) return;
     this.tweens.add({
       targets: target,
       scale: { from, to: 1 },
@@ -629,16 +621,9 @@ export class GGScene extends Phaser.Scene {
   }
 
   // ---------- サムネイルを撮る ----------
-  /** 自動で遊ぶ側（capture.ts）が見る様子 */
+  /** 撮る側（capture.ts）が見る様子 */
   progress() {
-    return {
-      phase: this.phase,
-      elapsed: this.elapsed,
-      allowed: this.allowed,
-      /** 押す場所の候補 */
-      points: () =>
-        this.objects.filter((o) => o.alive && o.layer >= 0).map((o) => ({ x: o.x, y: o.y })),
-    };
+    return { phase: this.phase, elapsed: this.elapsed };
   }
 
   /**

@@ -16,7 +16,7 @@ import {
   resumeAudio,
   unlockAudioOnFirstInput,
 } from "./audio";
-import { recordPlay, startCapture } from "./capture";
+import { recordPlay } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
@@ -24,7 +24,7 @@ import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.16.0";
+const ENGINE_VERSION = "0.16.1";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -48,7 +48,6 @@ function config(opts: {
   speed?: number;
   cover?: string;
   font?: string;
-  capture?: "random" | "none";
   record?: boolean;
   touch?: boolean;
   pad?: Partial<PadOptions>;
@@ -62,7 +61,6 @@ function config(opts: {
     setCover(opts.cover);
   if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
     runtime.fontUrl = opts.font;
-  if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
   if (typeof opts.record === "boolean") runtime.record = opts.record;
   if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
   if (opts.pad) {
@@ -149,9 +147,9 @@ function loadTitle(def: GameDefinition): Promise<void> {
   });
 }
 
-/** 見出しの書体を読み込む。読めなければ、ふつうの太字になる。撮るだけのときは使わない */
+/** 見出しの書体を読み込む。読めなければ、ふつうの太字になる */
 async function loadFont(): Promise<void> {
-  if (!runtime.fontUrl || runtime.capture) return;
+  if (!runtime.fontUrl) return;
   try {
     // 太さを 700 として登録する。ブラウザが、太い書体をさらに太らせないように
     const font = new FontFace(HEADING_FONT, `url(${runtime.fontUrl})`, { weight: "700" });
@@ -274,7 +272,6 @@ async function boot() {
   // ゲームの画面の大きさが決まるように、先に置く
   if (runtime.touch) createTouchPad(root, controlItems(def.controls), runtime.touch, runtime.pad);
 
-  if (runtime.capture) runtime.skipTitleOnce = true;
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: root,
@@ -292,11 +289,6 @@ async function boot() {
     input: { windowEvents: !runtime.touch },
     scene: [GGScene],
   });
-  if (runtime.capture) {
-    startCapture(game, runtime.capture === "random");
-    return;
-  }
-
   const closed = recordPlay(game);
   runtime.pause = (on) => {
     if (on) {

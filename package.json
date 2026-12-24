@@ -13,7 +13,6 @@
     "test:browser:studio": "node tests/studio.browser.mjs && node tests/studio-flow.browser.mjs && node tests/studio-phone.browser.mjs && node tests/cover.browser.mjs",
     "test:browser:site": "node tests/site.browser.mjs && node tests/playtest.browser.mjs && node tests/festival.browser.mjs",
     "test:launch": "node tests/launch-test.browser.mjs",
-    "covers": "node scripts/shoot-cover.mjs",
     "test:games": "node scripts/launch-all.mjs",
     "format": "prettier --write .",
     "gg:engine": "vite build --config packages/engine/vite.config.ts",
