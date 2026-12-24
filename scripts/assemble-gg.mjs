@@ -248,6 +248,7 @@ writeFileSync(player, bust(readFileSync(player, "utf8")));
 await bundlePage("site", "index.html", "top", site);
 await bundlePage("site", "gallery.html", "gallery", site);
 await bundlePage("site", "playtest.html", "playtest", site);
+await bundlePage("site", "share.html", "share", site);
 // ホーム画面に追加したときの名前とアイコン
 for (const name of ["gallery.webmanifest", "home-icon-180.png", "home-icon-512.png"])
   cpSync(join(root, "apps", "site", name), join(site, name));

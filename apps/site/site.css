@@ -317,6 +317,44 @@ h2 {
   }
 }
 
+/* QRコードのページ。はなれた所からも読み取れるよう、スクロールせずに見える範囲で大きく出す */
+.share {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap);
+  text-align: center;
+}
+.share h1,
+.share .tools {
+  margin: 0;
+}
+.share-pages,
+.share .tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-s);
+}
+.share .tools {
+  flex-direction: column;
+}
+.share-code {
+  width: min(100%, max(240px, 100vh - 340px));
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: #fff;
+  overflow: hidden;
+}
+.share-code svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.share-url {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
 /* ゲームの画面 */
 .stage {
   position: relative;

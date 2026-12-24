@@ -324,6 +324,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 
 - 作品のカード（サムネイル・名前・作者・操作）は、2つのページと制作ページの「公開されたときの見え方」で同じもの（`works.ts` と `card.css`）。サムネイルがなければ紺色。
 - トップページは「作る」「遊ぶ」「文化祭」の3つの入り口と、作品のカード（8本まで。今日の作品から順に）。カードを押すと、ギャラリーでその作品が開く（`gallery.html?play=<場所>`。一覧にある作品だけ）。
+- 「QRコード」のページ（`share.html`、トップページの右上から）は、トップページ・作る・遊ぶの URL を QR コードで大きく出す。QR コードは、開いているサイトの URL からブラウザの中で作る（uqr）ので、サイトの場所が変わっても直さなくてよい。
 - ギャラリーの「ピックアップ」（`pickup.ts`）は、作品を6秒ずつ、次の作品までのバー（左から右へ満ちる）を付けて見せる。次の作品は、まだ出ていないものから抽選し、全部出たらまた全部から抽選する。出た作品の記録はページを移ると消える。最初に出す作品は日本時間の日付で決まる（`fromToday`）。毎日1つずつ進む。
 - ピックアップは、カーソルを乗せている間・指で触れている間・キーボードで選んでいる間は止まる。前へ・次へのボタンかスワイプで自分で動かすか、停止ボタンを押すと、再生ボタンを押すまで進めない。止まっている間は、どの理由でもボタンが再生（▶）になる。カーソルを乗せたまま再生を押すと、離れてもう一度乗せるまでは進む。動きを減らす設定の人には、自動で進めない。
 - 遊ぶ画面は、作品を選んだときだけ、ピックアップと入れ替わりに開く。閉じるとゲームも止まる。
@@ -337,7 +338,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 | `npm test`      | `tests/` の member-id・library・rules（作品ID・安全な名前・書き戻し）・hitbox・physics                                                  |
 | `npm run dev`   | ビルドして制作ページを開く                                                                                                              |
 
-- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、サイトの4つのページを1つずつ Vite でまとめて（`bundlePage`）URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
+- `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、サイトの5つのページを1つずつ Vite でまとめて（`bundlePage`）URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
 - `check.yml`: PR ごとに、テスト・lint・書式・ビルドと、ブラウザのテスト（`test:browser:studio` と `test:browser:site` の2つに分けて同時に）。生徒の作品だけを変える PR では動かさない（承認待ちのまま自動マージされると「失敗」と残るため）。エンジン・ライブラリ・依存を変えた PR では、起動テストそのものの確認（`npm run test:launch`）と、全作品の起動テスト（`npm run test:games`。終わりまで遊ぶ）も。生徒の提出は `submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。

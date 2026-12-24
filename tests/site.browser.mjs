@@ -284,6 +284,33 @@ try {
   assert.deepEqual(await titles(), all);
   console.log("絞り込み: OK");
 
+  // QRコード: 選んだページの URL が出て、QRコードも変わる
+  await page.goto(`${base}/`);
+  await page.click('.top a[href="share.html"]');
+  await page.waitForURL(/share\.html$/);
+  const codes = new Set();
+  for (const [name, path] of [
+    ["トップページ", "/"],
+    ["作る", "/studio/"],
+    ["遊ぶ", "/gallery.html"],
+  ]) {
+    await page.locator("#pages button", { hasText: name }).click();
+    assert.equal(await page.innerText("#url"), base + path);
+    codes.add(await page.innerHTML("#code"));
+    for (const [width, height] of [
+      [1280, 800],
+      [375, 667],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const box = await page.locator("#code").boundingBox();
+      assert.ok(box.width >= 240 && box.y + box.height <= height, "QRコードが画面に収まらない");
+      await noOverflow();
+      await shot(`share-${width}`);
+    }
+  }
+  assert.equal(codes.size, 3);
+  console.log("QRコード: OK");
+
   // 自信作: 印と「自信作だけ」。1つもなければ、ボタンも出さない
   /** 自信作を、はじめの count 本にする */
   const setFavorites = (count) =>
