@@ -60,10 +60,10 @@ function WorkNames() {
   const field = useCommit(slug, (text) => editNames({ slug: sanitizeSlug(text) }));
   const noCode = !draft.code.trim();
   return (
-    <div className="grid grid-cols-[6em_1fr] items-center gap-x-3 gap-y-2">
+    <div className="grid grid-cols-[6em_1fr] items-center max-lg:grid-cols-[6em_minmax(0,1fr)] gap-x-3 gap-y-2">
       <span>メンバーID</span>
-      <div className="row">
-        <code className="font-mono" id="member-id">
+      <div className="row max-lg:flex-nowrap">
+        <code className="min-w-0 font-mono" id="member-id">
           {identityLabel(draft)}
         </code>
         <Tip>
@@ -75,9 +75,10 @@ function WorkNames() {
         安全な名前
       </label>
       <div>
-        <div className="row">
+        <div className="row max-lg:flex-nowrap">
           <input
             id="game-slug"
+            className="max-lg:min-w-0 max-lg:flex-1"
             autoComplete="off"
             placeholder="例: cat-fish"
             disabled={noCode}

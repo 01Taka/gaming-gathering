@@ -94,10 +94,10 @@ body:has(.player.full) {
   .player.full .player-bar .player-fullscreen:not([hidden]) + .player-settings {
     margin-left: 0;
   }
-  .player.full .player-bar .player-bug {
+  .player.full .player-bar .player-make {
     margin-left: auto;
   }
-  .player.full .player-bar .player-bug ~ button {
+  .player.full .player-bar .player-make ~ button {
     margin-left: 0;
   }
 }
@@ -199,12 +199,12 @@ body:has(.player.full) {
     margin-left: auto;
   }
   /* 制作ページだけにある。「設定」の下に置く */
-  .player.full .player-bar .player-bug {
+  .player.full .player-bar .player-make {
     position: absolute;
     top: 46px;
     right: 0;
   }
-  .player.full .player-bug span,
+  .player.full .player-make span,
   .player.full #player-close span {
     display: none;
   }

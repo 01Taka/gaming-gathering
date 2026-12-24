@@ -14,7 +14,7 @@ function playToShoot() {
   backToGame();
   if (isTouch) {
     openPlayer();
-    toast("撮りたい場面で「閉じる」を押し、「サムネイルを撮る」を押してください", 5000);
+    toast("撮りたい場面で右上の ✕ を押し、「サムネイルを撮る」を押してください", 5000);
   } else toast("遊びながら、好きな場面で X キーを押してください", 5000);
 }
 

@@ -12,14 +12,16 @@ import {
 } from "../site/touch.ts";
 import { COVER_LOCKED } from "./CoverArea.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
-import { setDebug, takeShot, takeSnapshot } from "./game.ts";
+import { setDebug, takeShot } from "./game.ts";
 import { attachFrame, focusGame, gameFrame } from "./game-frame.ts";
 import { ONE_INPUT_TEXT } from "./game-texts.ts";
 import { InputHint } from "./InputHint.tsx";
 import { Box, Button, cx, InlineLabel } from "./kit.tsx";
+import { OpenAi } from "./OpenAi.tsx";
 import { closePlayer, openPlayer } from "./player.ts";
 import { type DebugMode, setStudio, useStudio } from "./state.ts";
 import { copyText, fresh, useNarrow } from "./ui.ts";
+import { showTab } from "./views.ts";
 
 export function GameView() {
   const stage = useRef<HTMLDivElement>(null);
@@ -109,6 +111,7 @@ function Player({ stage }: StageRef) {
       {showError && (
         <div className={cx(full && "min-h-0 flex-1 overflow-auto bg-bg p-4 text-ink short:pt-14")}>
           <ErrorBox error={error} phone />
+          <OpenAi id="error-ai" className="mt-3 ml-auto w-fit" up right />
         </div>
       )}
       <Stage stage={stage} hidden={Boolean(showError)} />
@@ -133,12 +136,12 @@ function PlayerBar({ player }: { player: RefObject<HTMLDivElement | null> }) {
         <strong>{title}</strong>
         <button
           type="button"
-          className="player-bug"
-          id="player-bug"
-          aria-label="この場面のバグを直す"
-          onClick={takeSnapshot}
+          className="player-make"
+          id="player-make"
+          aria-label="作るに移る"
+          onClick={() => showTab("prompt")}
         >
-          🐞<span> バグ</span>
+          🛠<span> 作る</span>
         </button>
         <button
           type="button"
@@ -147,7 +150,7 @@ function PlayerBar({ player }: { player: RefObject<HTMLDivElement | null> }) {
           ref={close}
           onClick={closePlayer}
         >
-          ✕<span> 閉じる</span>
+          ✕
         </button>
       </div>
     </div>

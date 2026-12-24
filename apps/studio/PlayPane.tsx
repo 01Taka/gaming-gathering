@@ -13,6 +13,7 @@ import { pasteAndRun } from "./paste-run.ts";
 import { openPlayer } from "./player.ts";
 import { setStudio, useStudio, type ViewName } from "./state.ts";
 import { ThumbTab } from "./ThumbTab.tsx";
+import { useNarrow } from "./ui.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showView } from "./views.ts";
 
@@ -39,11 +40,19 @@ export function PlayPane({ className }: { className: string }) {
 }
 
 function PlayBar() {
-  const { draft, versions, playSeq, playStatus } = useStudio();
+  const { draft, versions, playSeq, playStatus, error, view } = useStudio();
   const { ver } = readMeta(draft.code);
+  // エラーの所にも「貼り付けて実行」が出るので、どちらを押すか迷わないように、こちらは押せなくする
+  const narrow = useNarrow();
+  const atError = narrow && Boolean(error) && view === "game";
   return (
     <div className="row">
-      <Button look="primary" id="paste-run" onClick={() => readPasted(pasteAndRun)}>
+      <Button
+        look="primary"
+        id="paste-run"
+        disabled={atError}
+        onClick={() => readPasted(pasteAndRun)}
+      >
         📋 貼り付けて実行
       </Button>
       <Button id="run" disabled={!draft.code.trim()} onClick={restart}>

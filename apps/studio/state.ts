@@ -98,6 +98,8 @@ export type StudioState = {
   shootingKey: string;
   /** 動かしたゲームが止まったわけ */
   error: GameError | null;
+  /** そのエラーの修正依頼をコピーした */
+  errorCopied: boolean;
   /** 左側に出しているもの（まだ決めていなければ ""） */
   tab: TabName | "";
   /** スマホの幅で出している側（左側の作業か、右側の遊ぶ画面か）。PC では両方出す */
@@ -177,6 +179,7 @@ export const useStudio = create<StudioState>()(() => ({
   thumbUndo: null,
   shootingKey: "",
   error: null,
+  errorCopied: false,
   tab: "",
   pane: "work",
   full: false,

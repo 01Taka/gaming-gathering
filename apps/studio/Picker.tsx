@@ -38,7 +38,7 @@ import {
   usePicker,
 } from "./picker-state.ts";
 import { useStudio } from "./state.ts";
-import { toast } from "./ui.ts";
+import { toast, useNarrow } from "./ui.ts";
 import { importAsset, setStandIn, swapAsset } from "./wishes.ts";
 
 export function Picker() {
@@ -63,6 +63,7 @@ const SOURCES = [
 
 function PickerBody({ target }: { target: PickTarget }) {
   const { mode, id } = target;
+  const narrow = useNarrow();
   const genre = usePicker((s) => s.genre);
   const source = usePicker((s) => s.source);
   // 「取り込み済み」は開いている作品、並べる素材は読み込んだ素材で決まる
@@ -74,8 +75,13 @@ function PickerBody({ target }: { target: PickTarget }) {
       <div className="row">
         <h2 id="picker-title">{TITLES[mode](id)}</h2>
         <span className="flex-1" />
-        <Button id="picker-close" onClick={closePicker}>
-          閉じる
+        <Button
+          id="picker-close"
+          className={cx(narrow && ICON)}
+          aria-label="閉じる"
+          onClick={closePicker}
+        >
+          {narrow ? "✕" : "閉じる"}
         </Button>
       </div>
       <div
@@ -128,6 +134,25 @@ function PickerBody({ target }: { target: PickTarget }) {
   );
 }
 
+/** スマホの幅では、素材の名前が読めるように、記号だけのボタンにする */
+const ICON = "size-10 flex-none px-0! text-lg/none";
+
+function ImportButton({ id, done }: { id: string; done: boolean }) {
+  const narrow = useNarrow();
+  const label = done ? "取り込み済み" : "この作品に取り込む";
+  return (
+    <Button
+      look={done ? "plain" : "primary"}
+      className={cx(narrow && ICON)}
+      aria-label={label}
+      disabled={done}
+      onClick={() => importAsset(id)}
+    >
+      {narrow ? (done ? "✓" : "＋") : label}
+    </Button>
+  );
+}
+
 /** 行の右のボタンを作る関数 */
 function actionFor(target: PickTarget): (id: string) => ReactNode {
   const off = (text: string) => <Button disabled>{text}</Button>;
@@ -139,8 +164,7 @@ function actionFor(target: PickTarget): (id: string) => ReactNode {
   const { mode } = target;
   if (mode === "import") {
     const { now } = current();
-    return (id) =>
-      isImported(now, id) ? off("取り込み済み") : on("この作品に取り込む", () => importAsset(id));
+    return (id) => <ImportButton id={id} done={isImported(now, id)} />;
   }
   if (mode === "swap")
     return (id) => {

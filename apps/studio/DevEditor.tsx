@@ -129,21 +129,6 @@ export function DevEditor() {
         ))}
       </div>
       <div className="row">
-        {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
-        {hasCode && (
-          <InlineLabel className="text-[13px]" id="auto-clear-row">
-            <input
-              type="checkbox"
-              id="auto-clear"
-              checked={state.autoClear}
-              onChange={(e) => {
-                setStudio({ autoClear: e.target.checked });
-                remember("autoClearForm", e.target.checked);
-              }}
-            />{" "}
-            貼り付けて実行したら、送った文章を自動で消す
-          </InlineLabel>
-        )}
         <span className="flex-1" />
         <Button
           look="link"
@@ -194,6 +179,21 @@ export function DevEditor() {
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
       <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
+      {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
+      {hasCode && (
+        <InlineLabel className="text-[13px]" id="auto-clear-row">
+          <input
+            type="checkbox"
+            id="auto-clear"
+            checked={state.autoClear}
+            onChange={(e) => {
+              setStudio({ autoClear: e.target.checked });
+              remember("autoClearForm", e.target.checked);
+            }}
+          />{" "}
+          貼り付けて実行したら、送った文章を自動で消す
+        </InlineLabel>
+      )}
       <PhoneActions copy={copy} canCopy={!problems.length} copied={copied} />
     </>
   );

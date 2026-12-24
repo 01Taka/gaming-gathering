@@ -12,10 +12,12 @@ export function OpenAi(props: {
   id: string;
   /** 上に開く */
   up?: boolean;
+  /** 右の端にそろえて開く */
+  right?: boolean;
   className?: string;
   buttonClassName?: string;
 }) {
-  const { id, up, className, buttonClassName } = props;
+  const { id, up, right, className, buttonClassName } = props;
   const menu = useCloseOutside();
   return (
     <details className={cx("relative", className)} id={id} ref={menu}>
@@ -31,7 +33,8 @@ export function OpenAi(props: {
       </summary>
       <div
         className={cx(
-          "absolute left-0 z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
+          "absolute z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
+          right ? "right-0" : "left-0",
           up ? "bottom-full mb-1" : "top-full mt-1",
         )}
       >

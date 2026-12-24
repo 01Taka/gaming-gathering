@@ -1,6 +1,5 @@
 import { currentErrorText } from "./game.ts";
-import { Box, Button } from "./kit.tsx";
-import { OpenAi } from "./OpenAi.tsx";
+import { Box, Button, cx } from "./kit.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
 import { type GameError, setStudio, useStudio } from "./state.ts";
@@ -16,7 +15,7 @@ const LEADS = {
 /** ゲームが止まったときに、開発エディタの上（スマホでは、ゲームのあった所）に出す */
 export function ErrorBox({ error, phone }: { error: GameError; phone?: boolean }) {
   const { line } = error;
-  const full = useStudio((s) => s.full);
+  const copied = useStudio((s) => s.errorCopied);
   const code = error.code === 400 ? 400 : 500;
   return (
     <Box tone="danger" id="error-box" className="border-2 text-center">
@@ -26,25 +25,24 @@ export function ErrorBox({ error, phone }: { error: GameError; phone?: boolean }
       <p className="my-2.5" id="error-lead">
         {error.lead ?? LEADS[code]}
       </p>
-      <div className="row justify-center">
+      {/* スマホでは、「作る」の下のボタンと同じ順に出す。コピーするまでは、貼り付けるものがない */}
+      <div
+        className={cx("row justify-center", phone && "flex-nowrap *:min-h-12 *:flex-1 *:px-1.5!")}
+      >
         <Button
-          look="primary"
+          look={phone && copied ? "plain" : "primary"}
           id="copy-error"
-          onClick={() => copyText(currentErrorText(), "error")}
+          onClick={() => {
+            copyText(currentErrorText(), "error");
+            setStudio({ errorCopied: true });
+          }}
         >
-          修正依頼をコピー
+          {phone && copied ? "もう一度コピー" : "修正依頼をコピー"}
         </Button>
-        {/* スマホでは「作る」に戻らなくても、直して試すところまでできるように */}
-        {phone && (
-          <>
-            <OpenAi id="error-ai" />
-            {/* 閉じているときは、上に同じボタンがある */}
-            {full && (
-              <Button look="primary" id="error-paste" onClick={() => readPasted(pasteAndRun)}>
-                貼り付けて実行
-              </Button>
-            )}
-          </>
+        {phone && copied && (
+          <Button look="primary" id="error-paste" onClick={() => readPasted(pasteAndRun)}>
+            📋 貼り付けて実行
+          </Button>
         )}
       </div>
       <details className="mt-2 text-left">

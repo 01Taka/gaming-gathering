@@ -86,26 +86,35 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
       onClick={() => open(project)}
     >
       <Cover image={project.cover?.image} />
-      <div className="min-w-0 flex-1">
-        <strong className="block truncate">
-          {title || (project.code.trim() ? "（タイトルなし）" : "（まだコードがありません）")}
-        </strong>
-        <span className="note">{facts.filter(Boolean).join("・")}</span>
-      </div>
-      <div className="flex flex-none gap-1.5">
-        <Button size="small" look={current ? "plain" : "primary"}>
-          {current ? "編集中" : "開く"}
-        </Button>
-        <Button
-          size="small"
-          className="text-danger"
-          onClick={(e) => {
-            e.stopPropagation();
-            removeProject(project);
-          }}
-        >
-          削除
-        </Button>
+      {/* スマホの幅では、名前の右に「削除」、その下に説明と「開く」を並べ、文字の入る幅を広げる */}
+      <div className="flex min-w-0 flex-1 items-center gap-3 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:gap-x-1.5 max-lg:gap-y-0">
+        <div className="min-w-0 flex-1 max-lg:contents">
+          <strong className="block truncate">
+            {title || (project.code.trim() ? "（タイトルなし）" : "（まだコードがありません）")}
+          </strong>
+          <span className="note max-lg:order-1">{facts.filter(Boolean).join("・")}</span>
+        </div>
+        <div className="flex flex-none gap-1.5 max-lg:contents">
+          <Button
+            size="small"
+            look={current ? "plain" : "primary"}
+            className={cx("max-lg:order-1 max-lg:self-end", current && "max-lg:hidden")}
+          >
+            {current ? "編集中" : "開く"}
+          </Button>
+          <Button
+            size="small"
+            className="text-danger max-lg:flex max-lg:size-10 max-lg:items-center max-lg:justify-center max-lg:justify-self-end max-lg:border-0 max-lg:bg-transparent max-lg:p-0"
+            aria-label={`${title || "作品"}を削除`}
+            onClick={(e) => {
+              e.stopPropagation();
+              removeProject(project);
+            }}
+          >
+            <TrashIcon className="lg:hidden" />
+            <span className="max-lg:hidden">削除</span>
+          </Button>
+        </div>
       </div>
     </li>
   );
@@ -117,3 +126,20 @@ function Cover({ image }: { image?: string }) {
   if (image) return <img className={cx(shape, "object-cover")} src={image} alt="" />;
   return <div className={cx(shape, "bg-linear-to-b from-(--cover-top) to-(--cover-bottom)")} />;
 }
+
+const TrashIcon = ({ className }: { className: string }) => (
+  <svg
+    className={className}
+    viewBox="0 0 20 20"
+    width="20"
+    height="20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 5.5h14M8 5.5V3h4v2.5M5 5.5l.8 11.5h8.4L15 5.5M8.3 9v5M11.7 9v5" />
+  </svg>
+);

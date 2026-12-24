@@ -14,7 +14,7 @@ import { playAssets, warnUnknownAssets } from "./asset-state.ts";
 import { ensureCover, setHandShot } from "./cover.ts";
 import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
 import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
-import { selectPurpose, setFormValues } from "./prompt-form.ts";
+import { setFormValues } from "./prompt-form.ts";
 import { recordRequest } from "./requests.ts";
 import {
   type AiRequest,
@@ -134,7 +134,7 @@ export function currentErrorText(): string {
 
 function showError(error: GameError) {
   clearTimeout(startTimer);
-  setStudio({ error, lastRun: "error", playStatus: "エラーで止まりました" });
+  setStudio({ error, errorCopied: false, lastRun: "error", playStatus: "エラーで止まりました" });
   // スマホの幅では、「作る」に急に出てくるものを増やさないよう、ゲームのあった所に出す
   if (isNarrow()) {
     if (!getStudio().full) showView("game");
@@ -216,11 +216,6 @@ function takeSnapshotAnswer(data?: Snapshot) {
   if (!data || data.phase === "title" || data.phase === "countdown")
     return toast("ゲームが始まってから押してください");
   setFormValues("bug", { snapshot: snapshotText(data) });
-  // 遊ぶ画面の「バグ」から来たときは、すぐ続きを書けるように
-  if (getStudio().full) {
-    selectPurpose("bug");
-    showTab("prompt");
-  }
   toast("画面の状態を取り込みました");
 }
 

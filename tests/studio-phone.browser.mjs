@@ -118,10 +118,6 @@ try {
   await page.waitForTimeout(500);
   await shot("title");
 
-  // タイトルでは「バグ」を押しても移らない。始めてから押すと、場面が「ゲームがバグった」に入る
-  await page.tap("#player-bug");
-  await page.locator("[data-ui=toast]", { hasText: "始まってから" }).waitFor();
-  assert.ok(await full());
   const frame = await (await page.locator("#stage iframe").elementHandle()).contentFrame();
   const state = () => frame.evaluate(() => window.GG.snapshot());
   await canvas.tap();
@@ -132,10 +128,13 @@ try {
   await page.waitForTimeout(500);
   await shot("play-land");
   await page.setViewportSize(PHONE.viewport);
-  await page.tap("#player-bug");
+  // 「作る」に移っても、止まった場面を「今の画面の状態を取り込む」で取り込める
+  await page.tap("#player-make");
   await until(async () => /作る/.test(await now()), "作るに移る");
   assert.ok(!(await full()));
-  assert.equal(await page.inputValue("#phone-purpose"), "bug");
+  await page.selectOption("#phone-purpose", "bug");
+  await page.getByText("今の画面の状態を取り込む").tap();
+  await page.locator("[data-ui=toast]", { hasText: "取り込みました" }).waitFor();
   assert.match(await page.textContent("#prompt-preview"), /残り|時間|画面/);
 
   // 閉じているあいだは止まり、開くと同じ場面から続く
@@ -178,14 +177,24 @@ try {
   await page.tap("#run"); // 大きい画面で遊んでいる途中でも、同じものが出る
   await page.locator("#player.full #copy-error").waitFor();
   await shot("error");
+  // コピーすると、貼り付けが横に出る。閉じても同じで、上の「貼り付けて実行」は押せない
+  assert.ok(!(await shown("#error-paste")));
+  await page.tap("#copy-error");
+  assert.equal((await place("#error-paste"))[1], (await place("#copy-error"))[1]);
+  await page.tap("#error-ai summary");
+  const sites = await page.locator("#error-ai div").boundingBox();
+  assert.ok(sites.x >= 0 && sites.x + sites.width <= 390, "AIを開くの中身が切れない");
+  await page.tap("#error-ai summary");
+  await shot("error-copied");
   await page.tap("#player-close");
-  await page.locator("#copy-error").waitFor();
+  assert.ok((await shown("#error-paste")) && (await page.isDisabled("#paste-run")));
   await shot("error-closed");
   await nav("作る").tap();
   assert.ok(!(await shown("#error-box")));
   await nav("遊ぶ").tap();
-  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#paste-run");
+  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#error-paste");
   await studio.playing();
+  assert.ok(await page.isEnabled("#paste-run"));
   assert.ok((await shown("#play-open")) && !(await shown("#error-box")));
   await nav("作る").tap();
 
