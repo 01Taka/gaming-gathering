@@ -53,6 +53,11 @@ const WORKS = {
     "update(g) { const p = g.input.pointer; window.testPointer = p.isDown ? [p.x, p.y, g.input.isDown('right')] : null; }",
     'move: "移動", drag: "ねらう"',
   ),
+  r3q2xm4p: define(
+    "分かれた",
+    'update(g) { window.testNow = ["up", "down", "left", "right"].filter((k) => g.input.isDown(k)).join(); }',
+    'move: { horizontal: "動かす", vertical: "回す" }',
+  ),
   n3q2xm4p: define("くり返し", "\nupdate(g) { while (true) {} }"),
 };
 const pathOf = (id) => `games/2026/2026-maple-otter/${id}-test`;
@@ -241,6 +246,48 @@ try {
   assert.ok(Math.abs(x - 320) < 8 && Math.abs(y - 360) < 8, `ねらった場所: ${x}, ${y}`);
   await both.close();
   console.log("スティックと画面を同時にさわる: OK");
+
+  // 左右と上下で役割が違う作品: 指を離すまで、先に入れた向きだけになる。設定で変えられる
+  const apart = await open(pathOf("r3q2xm4p"));
+  const apartFrame = await gameFrame(apart);
+  await startGame(apart, () => apartFrame.evaluate(() => window.testNow !== undefined));
+  const base4 = await apart.frameLocator("#stage iframe").locator(".gg-stick").boundingBox();
+  const cdp3 = await context.newCDPSession(apart);
+  const slide = async (type, x, y, wanted) => {
+    const point = {
+      x: base4.x + (base4.width / 2) * (1 + x),
+      y: base4.y + (base4.height / 2) * (1 + y),
+    };
+    const touchPoints = type === "touchEnd" ? [] : [point];
+    await cdp3.send("Input.dispatchTouchEvent", { type, touchPoints });
+    // 前の答えと同じになることもあるので少し待ち、コマが遅いときは追いつくまで待つ
+    await apart.waitForTimeout(150);
+    await apartFrame
+      .waitForFunction((w) => window.testNow === w, wanted, { timeout: 3000 })
+      .catch(async () => {
+        const now = await apartFrame.evaluate(() => window.testNow);
+        assert.equal(now, wanted, `${type} ${x},${y}`);
+      });
+  };
+  await slide("touchStart", 0.8, 0, "right");
+  await slide("touchMove", 0, -0.8, "");
+  await slide("touchMove", -0.2, -0.8, "left");
+  await slide("touchEnd", 0, 0, "");
+  await slide("touchStart", 0, -0.8, "up");
+  await slide("touchMove", 0.8, 0.2, "down");
+  await slide("touchEnd", 0, 0, "");
+  await apart.click(".player-settings");
+  await apart.uncheck('.touch-settings [name="lock"]');
+  if (process.env.SHOTS) await apart.screenshot({ path: join(process.env.SHOTS, "settings.png") });
+  await apart.click(".touch-settings button");
+  await apart.waitForTimeout(500); // 閉じた直後の一瞬は、テストのタッチがまだ枠に届かない
+  await slide("touchStart", 0.8, 0, "right");
+  await slide("touchMove", 0, -0.8, "up");
+  await slide("touchEnd", 0, 0, "");
+  await apart.reload();
+  await apart.locator('iframe[src*="lock=0"]').waitFor();
+  await apart.close();
+  console.log("上下か左右に固定する・設定を覚える: OK");
 } catch (err) {
   console.error(err);
   if (process.env.SHOTS)

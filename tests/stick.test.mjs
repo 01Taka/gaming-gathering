@@ -1,7 +1,13 @@
 // スマホのスティックとボタンの計算（packages/engine/src/stick.ts）のテスト
 import assert from "node:assert/strict";
 
-import { buttonLabel, buttonsAt, pickAngle, stickAngles } from "../packages/engine/src/stick.ts";
+import {
+  buttonLabel,
+  buttonsAt,
+  knobAt,
+  pickAngle,
+  stickAngles,
+} from "../packages/engine/src/stick.ts";
 import { controlItems } from "../packages/shared/src/index.ts";
 
 const angles = (controls) => stickAngles(controlItems(controls));
@@ -36,11 +42,21 @@ assert.equal(at(eight, -32, 0.8, 0), 315);
 // 4方向では、ななめに入らない
 assert.equal(at(four, 40), 0);
 assert.equal(at(four, 50), 90);
-// 左右だけなら、指が上下にずれても効く。真上や真下では入らない
+// 左右だけなら、指が上下にずれても効く。真上や真下では入らないが、そこから少し横へずらすと入る
 assert.equal(at(sides, 60), 0);
 assert.equal(at(sides, 120), 180);
 assert.equal(at(sides, 90), null);
 assert.equal(at(upDown, 300), 270);
+assert.equal(pickAngle(sides, 0.12, -0.8, null), 0);
+assert.equal(pickAngle(sides, -0.12, -0.8, 0), 180);
+assert.equal(pickAngle(sides, 0.01, -0.8, 0), null);
+assert.equal(pickAngle(sides, 0.12, 0, null), null); // 中心の近くでは、今までどおり遊びがある
+assert.equal(pickAngle(upDown, 0.8, 0.12, null), 90);
+
+// つまみ: ふだんは溝の上。2方向では、使わない向きにも少し動くが、入った側にある
+assert.deepEqual(knobAt(four, 0, 0.8, 0.3), { x: 0.5, y: 0 });
+const knob = knobAt(sides, 180, -0.1, -0.9);
+assert.ok(knob.x < -0.3 && knob.y < -0.3 && Math.hypot(knob.x, knob.y) < 0.51);
 
 assert.deepEqual(
   eight.map((a) => buttonsAt(a).join("+")),

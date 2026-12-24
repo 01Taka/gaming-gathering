@@ -1,5 +1,5 @@
 import type { titleLayout } from "../../shared/src/title-screen.ts";
-import type { TouchState } from "./touch-pad";
+import type { PadOptions, TouchState } from "./touch-pad";
 import type { ButtonName, EngineMode, FestivalMessage, GameDefinition, GameMeta } from "./types";
 
 export interface Pilot {
@@ -39,6 +39,7 @@ export const runtime = {
   pilot: null as Pilot | null,
   /** スマホの画面のボタン。出していないときは null */
   touch: null as TouchState | null,
+  pad: { overlay: true, lock: true } as PadOptions,
   /** 今の場面を撮る。今動いているシーンが入れる。遊んでいる途中でなければ null を返す */
   takeShot: null as ((into?: HTMLCanvasElement) => HTMLCanvasElement | null) | null,
   /** 状態の書き出し用。今動いているシーンが入れる */

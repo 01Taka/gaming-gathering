@@ -14,11 +14,11 @@ import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
-import { createTouchPad } from "./touch-pad";
+import { applyPadOptions, createTouchPad, type PadOptions } from "./touch-pad";
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.11.0";
+const ENGINE_VERSION = "0.12.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -44,6 +44,7 @@ function config(opts: {
   font?: string;
   capture?: "random" | "none";
   touch?: boolean;
+  pad?: Partial<PadOptions>;
 }) {
   if (opts.mode) runtime.mode = opts.mode;
   // 起動テスト用。1〜4倍だけ受け付ける
@@ -56,6 +57,11 @@ function config(opts: {
     runtime.fontUrl = opts.font;
   if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
   if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
+  if (opts.pad) {
+    if (typeof opts.pad.overlay === "boolean") runtime.pad.overlay = opts.pad.overlay;
+    if (typeof opts.pad.lock === "boolean") runtime.pad.lock = opts.pad.lock;
+    if (booted && runtime.touch) applyPadOptions(runtime.pad);
+  }
 }
 
 /** assets.js から呼ばれる。{ 名前: "data:..." } の形で素材を登録する */
@@ -244,7 +250,7 @@ async function boot() {
   }
 
   // ゲームの画面の大きさが決まるように、先に置く
-  if (runtime.touch) createTouchPad(root, controlItems(def.controls), runtime.touch);
+  if (runtime.touch) createTouchPad(root, controlItems(def.controls), runtime.touch, runtime.pad);
 
   if (runtime.capture) runtime.skipTitleOnce = true;
   const game = new Phaser.Game({

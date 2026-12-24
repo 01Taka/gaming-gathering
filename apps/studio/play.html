@@ -36,7 +36,22 @@
         var params = new URLSearchParams(location.search);
         var game = params.get("game");
         // スマホ: 画面にスティックとボタンを出す
-        if (params.get("touch") === "1") GG.config({ touch: true });
+        if (params.get("touch") === "1") {
+          GG.config({
+            touch: true,
+            pad: { overlay: params.get("overlay") !== "0", lock: params.get("lock") !== "0" },
+          });
+          // 遊んでいる途中で、操作の設定を変えた
+          window.addEventListener("message", function (e) {
+            if (
+              e.source === parent &&
+              e.data &&
+              e.data.source === "gg-studio" &&
+              e.data.type === "pad"
+            )
+              GG.config({ pad: e.data.pad });
+          });
+        }
 
         function load(src) {
           return new Promise(function (resolve) {
