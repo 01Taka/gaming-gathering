@@ -1,5 +1,6 @@
 // 全作品・これまでのバージョン・オリジナル素材を、1つの ZIP で保存する・読み込む。中身の作り方は backup.ts
 import { formatSize, makeSmallZip, type ZipFile } from "../../packages/shared/src/index.ts";
+import { isTouch } from "../site/touch.ts";
 import { notify } from "./ask.ts";
 import { refreshOwnAssets } from "./asset-store.ts";
 import { backupDue, backupFiles, planRestore, readBackup } from "./backup.ts";
@@ -48,7 +49,7 @@ export async function refreshBackupInfo() {
         own: own.length,
         size: own.reduce((n, a) => n + a.size, 0) + text / 10,
         lastAt: last?.at ?? null,
-        due: backupDue(history, { lastAt: last?.at, laterAt }),
+        due: backupDue(history, { lastAt: last?.at, laterAt, phone: isTouch }),
       },
     });
   } catch (err) {

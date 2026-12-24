@@ -135,10 +135,14 @@ export function currentErrorText(): string {
 function showError(error: GameError) {
   clearTimeout(startTimer);
   setStudio({ error, errorCopied: false, lastRun: "error", playStatus: "エラーで止まりました" });
-  // スマホの幅では、「作る」に急に出てくるものを増やさないよう、ゲームのあった所に出す
-  if (isNarrow()) {
-    if (!getStudio().full) showView("game");
-  } else if (!getStudio().full) showTab("prompt");
+  const { resumed, play, full } = getStudio();
+  if (resumed && resumed.playId === play?.id) {
+    // 見ていた画面に戻ったところなので、移らない。修正依頼をコピーしてあれば、続きの貼り付けから
+    setStudio({ errorCopied: resumed.copiedError === currentErrorText() });
+  } else if (isNarrow()) {
+    // スマホの幅では、「作る」に急に出てくるものを増やさないよう、ゲームのあった所に出す
+    if (!full) showView("game");
+  } else if (!full) showTab("prompt");
   // ゲーム画面のエラー表示の「修正依頼をコピー」でも、同じ文章をコピーできるようにする
   postToGame({ type: "error-text", text: currentErrorText() });
 }

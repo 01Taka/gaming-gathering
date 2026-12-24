@@ -145,5 +145,11 @@ assert.equal(backupDue(versions(1, now - 8 * DAY), { now }), 1);
 assert.equal(backupDue(versions(20, now - 8 * DAY), { now, lastAt: now - DAY }), 0);
 assert.equal(backupDue(versions(1, now - DAY), { now, lastAt: now - 8 * DAY }), 1);
 assert.equal(backupDue(versions(10, now - DAY), { now, laterAt: now - 2 * DAY }), 0);
+// スマホでは早めにすすめる
+const phone = true;
+assert.equal(backupDue(versions(4, now - DAY), { now, phone }), 0);
+assert.equal(backupDue(versions(5, now - DAY), { now, phone }), 5);
+assert.equal(backupDue(versions(1, now - 2 * DAY), { now, phone }), 1);
+assert.equal(backupDue(versions(5, now - DAY), { now, phone, laterAt: now - 2 * DAY }), 0);
 
 console.log("バックアップ: OK");
