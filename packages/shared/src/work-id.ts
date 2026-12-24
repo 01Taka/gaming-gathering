@@ -24,7 +24,7 @@ function defaultRandom(): number {
   return a[0] / 2 ** 32;
 }
 
-/** 安全な名前: 英小文字と - だけ、2〜21 文字。フォルダ名は <作品ID>-<安全な名前>（全体で 30 文字以内） */
+/** 安全な名前: 英小文字と - だけ、2〜21 文字。フォルダ名は <安全な名前>-<作品ID>（全体で 30 文字以内） */
 export const SLUG_RE = /^[a-z](?:[a-z]|-(?=[a-z])){1,20}$/;
 
 /** AI や人が書いた名前を、安全な名前の形に直す。直せないときは "game" */
@@ -38,9 +38,17 @@ export function sanitizeSlug(text: unknown): string {
   return SLUG_RE.test(s) ? s : "game";
 }
 
-/** 作品のフォルダ名 <作品ID>-<安全な名前> */
+/** 作品のフォルダ名 <安全な名前>-<作品ID>（人が一覧で見つけやすいよう、名前を先にする） */
 export function workFolderName(id: string, slug: unknown): string {
-  return `${id}-${sanitizeSlug(slug)}`;
+  return `${sanitizeSlug(slug)}-${id}`;
+}
+
+/**
+ * フォルダ名の作品ID。なければ空の文字（サンプルと、作品ID のない古い作品）。
+ * 安全な名前に数字は入らないので、どこにあっても見分けられる（前の形 <作品ID>-<安全な名前> のリンクも読める）
+ */
+export function gameIdOf(folder: string): string {
+  return folder.split("-").find((part) => GAME_ID_RE.test(part)) ?? "";
 }
 
 /**
@@ -51,6 +59,5 @@ export function workKeyOf(path: string): string {
   const [group, ...rest] = path.replace(/^games\//, "").split("/");
   const folder = rest.at(-1) ?? "";
   if (group === "samples") return `samples/${folder}`;
-  const id = folder.split("-")[0];
-  return GAME_ID_RE.test(id) ? id : folder;
+  return gameIdOf(folder) || folder;
 }

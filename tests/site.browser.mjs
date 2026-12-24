@@ -101,6 +101,13 @@ try {
   assert.equal(await page.innerText("#player-title"), today);
   await page.reload();
   assert.equal(await page.innerText("#player-title"), today, "開き直しても同じ作品");
+  // フォルダの名前（ID が先だった前の形）や作者が変わる前のリンク
+  const moved = await page.evaluate(() => {
+    const { key, title } = window.GG_SITE.games.find((g) => /\d/.test(g.key));
+    return { key, title };
+  });
+  await page.goto(`${base}/gallery.html?play=games/2026/x-old-member-1/${moved.key}-old-name`);
+  assert.equal(await page.innerText("#player-title"), moved.title, "前のリンクでも同じ作品");
   await page.goto(`${base}/gallery.html?play=games/none`);
   assert.ok(await page.isVisible("#pickup"), "ない作品のリンクなら、いつもの画面");
   console.log("ギャラリーで遊ぶ・閉じる: OK");

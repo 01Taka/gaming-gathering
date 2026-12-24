@@ -9,19 +9,20 @@ import { festivalRefs, manualReason, moveReason } from "../scripts/auto-merge.mj
 
 const memberId = "2026-maple-otter";
 const gameId = "k7q2xm4p";
-const dir = `games/2026/${memberId}/${gameId}-cat`;
+const dir = `games/2026/${memberId}/cat-${gameId}`;
+const renamed = `games/2026/${memberId}/cat-fish-${gameId}`;
 const reason = (files, refs = []) => manualReason({ files, memberId, gameId, refs });
 const file = (filename, previous_filename) => ({ filename, previous_filename });
 
 assert.equal(reason([file(`${dir}/game.js`), file(`${dir}/cover.jpg`)]), "");
-assert.equal(reason([file(`${dir}/game.js`), file(`${dir}-b/favorite`, `${dir}/favorite`)]), "");
+assert.equal(reason([file(`${dir}/game.js`), file(`${renamed}/favorite`, `${dir}/favorite`)]), "");
 // 安全な名前が変わったとき
-assert.equal(reason([file(`${dir}-fish/game.js`, `${dir}/game.js`)]), "");
+assert.equal(reason([file(`${renamed}/game.js`, `${dir}/game.js`)]), "");
 assert.ok(reason([]));
 // ほかの人・ほかの作品・ほかのファイルが変わるもの
 for (const other of [
-  `games/2026/2026-kind-gull/${gameId}-cat/game.js`,
-  `games/2026/${memberId}/a1b2c3d4-cat/game.js`,
+  `games/2026/2026-kind-gull/cat-${gameId}/game.js`,
+  `games/2026/${memberId}/cat-a1b2c3d4/game.js`,
   `${dir}/other.js`,
   ".github/workflows/check.yml",
 ]) {
@@ -29,8 +30,8 @@ for (const other of [
   assert.ok(reason([file(`${dir}/game.js`, other)]), other);
 }
 // 文化祭のセットに入っている作品
-assert.match(reason([file(`${dir}/game.js`)], [`2026/${memberId}/${gameId}-cat`]), /文化祭/);
-assert.match(reason([file(`${dir}-b/game.js`)], [`2025/${memberId}/${gameId}-cat`]), /文化祭/);
+assert.match(reason([file(`${dir}/game.js`)], [`2026/${memberId}/cat-${gameId}`]), /文化祭/);
+assert.match(reason([file(`${renamed}/game.js`)], [`2025/${memberId}/cat-${gameId}`]), /文化祭/);
 assert.equal(reason([file(`${dir}/game.js`)], ["samples/apple-catch"]), "");
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");

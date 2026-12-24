@@ -525,7 +525,7 @@ const scenes = [
           [NEW, "作品さん", false],
           ["other234", "別のPCの作品", false],
         ].map(([id, title, favorite]) => ({
-          path: `games/2026/${OLD_ID}/${id}-test`,
+          path: `games/2026/${OLD_ID}/test-${id}`,
           title,
           favorite,
         })),
