@@ -16,6 +16,7 @@ import {
   sanitizeSlug,
   setMetaFields,
   SLUG_RE,
+  gameIdOf,
   workFolderName,
 } from "../packages/shared/src/index.ts";
 
@@ -51,9 +52,12 @@ for (const [input, want] of Object.entries(slugs)) {
 }
 
 // フォルダ名: いつも ID-安全な名前（安全な名前がなければ game）
-assert.equal(workFolderName("k7q2xm4p", "cat-fish"), "k7q2xm4p-cat-fish");
-assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "k7q2xm4p-cat-fish");
-assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p-game");
+assert.equal(workFolderName("k7q2xm4p", "cat-fish"), "cat-fish-k7q2xm4p");
+assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "cat-fish-k7q2xm4p");
+assert.equal(workFolderName("k7q2xm4p", ""), "game-k7q2xm4p");
+assert.equal(gameIdOf("cat-fish-k7q2xm4p"), "k7q2xm4p");
+assert.equal(gameIdOf("k7q2xm4p-cat-fish"), "k7q2xm4p", "前の形");
+assert.equal(gameIdOf("ink-battle-arena"), "", "作品ID のない古い作品");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
 // コードへの書き戻し: あれば書き換え、なければ足す（gameId は api の下、ほかは gameId の下の meta）。メモの中はさわらない

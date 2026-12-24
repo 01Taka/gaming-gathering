@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COVER_FILE, FAVORITE_FILE } from "../packages/shared/src/index.ts";
+import { COVER_FILE, FAVORITE_FILE, gameIdOf } from "../packages/shared/src/index.ts";
 import { readFestival } from "./festival-config.mjs";
 
 /** 今の文化祭のセット（festival/ のいちばん新しい年度。ビルドと同じ選び方）に入っている作品の場所 */
@@ -26,16 +26,16 @@ export function festivalRefs(root) {
  */
 export function manualReason({ files, memberId, gameId, refs }) {
   const own = new RegExp(
-    `^games/\\d{4}/${memberId}/${gameId}-[a-z-]+/(game\\.js|cover\\.jpg|${FAVORITE_FILE})$`,
+    `^games/\\d{4}/${memberId}/([a-z0-9-]+)/(?:game\\.js|cover\\.jpg|${FAVORITE_FILE})$`,
   );
   const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
   if (!paths.length) return "変わったファイルが分からないので、先輩が確かめてから載ります。";
   const inFestival = refs.some((ref) => {
     const [, member, name = ""] = ref.split("/");
-    return member === memberId && name.startsWith(`${gameId}-`);
+    return member === memberId && gameIdOf(name) === gameId;
   });
   if (inFestival) return "文化祭のセットに入っている作品なので、先輩が確かめてから載ります。";
-  if (!paths.every((p) => own.test(p)))
+  if (!paths.every((p) => gameIdOf(own.exec(p)?.[1] ?? "") === gameId))
     return "この作品のフォルダ以外も変わるので、先輩が確かめてから載ります。";
   return "";
 }

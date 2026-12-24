@@ -20,7 +20,7 @@ if (!existsSync(join(dist, "gallery.html")) || !executablePath) {
   process.exit(1);
 }
 const AUTHOR = "2026-maple-otter";
-const DIR = `games/2026/${AUTHOR}/k7q2xm4p-test`;
+const DIR = `games/2026/${AUTHOR}/test-k7q2xm4p`;
 const work = {
   path: DIR,
   key: "k7q2xm4p",

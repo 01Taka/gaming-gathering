@@ -6,6 +6,7 @@ import {
   FAVORITE_FILE,
   favoriteLimit,
   GAME_ID_RE,
+  gameIdOf,
   readMeta,
 } from "../packages/shared/src/index.ts";
 import { listGameRefs } from "./festival-config.mjs";
@@ -59,7 +60,7 @@ export function applyFavorites(root, memberId, marks) {
   }));
   const errors = [];
   for (const { gameId, on } of marks) {
-    const work = works.find((w) => w.ref.split("/")[2].startsWith(`${gameId}-`));
+    const work = works.find((w) => gameIdOf(w.ref.split("/")[2]) === gameId);
     if (work) work.after = on;
     else if (on)
       errors.push(

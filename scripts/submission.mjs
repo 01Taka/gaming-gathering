@@ -25,6 +25,7 @@ import {
   coverBytes,
   FAVORITE_FILE,
   GAME_ID_RE,
+  gameIdOf,
   LIMITS,
   MEMBER_ID_RE,
   readMeta,
@@ -85,7 +86,7 @@ function jstYear() {
 }
 
 /**
- * 作品のフォルダ（games/<年>/<メンバーID>/<作品ID>-<安全な名前>）を、年を問わず探す。今の作業ツリーの中で。
+ * 作品のフォルダ（games/<年>/<メンバーID>/<安全な名前>-<作品ID>）を、年を問わず探す。今の作業ツリーの中で。
  * 安全な名前は変わることがあるので、作品ID の部分で照合する
  */
 function findWorkFolder(memberId, gameId) {
@@ -96,7 +97,7 @@ function findWorkFolder(memberId, gameId) {
     const dir = join(gamesDir, year, memberId);
     if (!existsSync(dir)) continue;
     const name = readdirSync(dir).find(
-      (n) => n.startsWith(`${gameId}-`) && existsSync(join(dir, n, "game.js")),
+      (n) => gameIdOf(n) === gameId && existsSync(join(dir, n, "game.js")),
     );
     if (name) return `games/${year}/${memberId}/${name}`;
   }
@@ -559,19 +560,19 @@ async function moveWork({ from, to, gameId, ticket }) {
   const earlier = [];
   if (fromPr) {
     const files = await api("GET", `/repos/${repo}/pulls/${fromPr.number}/files?per_page=100`);
-    const gameRe = new RegExp(`^(games/\\d{4}/[^/]+/${gameId}-[a-z-]+)/game\\.js$`);
+    const gameRe = /^(games\/\d{4}\/[^/]+\/([a-z0-9-]+))\/game\.js$/;
     for (const f of files) {
       const gone =
         f.status === "removed" ? f.filename : f.status === "renamed" ? f.previous_filename : "";
       const m = gameRe.exec(gone ?? "");
-      if (m) earlier.push(m[1]);
+      if (m && gameIdOf(m[2]) === gameId) earlier.push(m[1]);
     }
 
     git("fetch", "--depth=1", "origin", `refs/heads/${fromBranch}`);
-    const re = new RegExp(`^games/\\d{4}/${from}/(${gameId}-[a-z-]+)/game\\.js$`);
+    const re = new RegExp(`^games/\\d{4}/${from}/([a-z0-9-]+)/game\\.js$`);
     const path = git("ls-tree", "-r", "--name-only", "FETCH_HEAD", "--", "games")
       .split("\n")
-      .find((f) => re.test(f));
+      .find((f) => gameIdOf(re.exec(f)?.[1] ?? "") === gameId);
     // 中身はそのまま使うので、git() のように前後の空白を削らない
     if (path) {
       pending = execFileSync("git", ["show", `FETCH_HEAD:${path}`], { cwd: root });

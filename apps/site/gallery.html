@@ -48,7 +48,7 @@
     </main>
     <script vite-ignore src="config.js"></script>
     <script type="module">
-      import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
+      import { CONTROL_KINDS, controlKinds, workKeyOf } from "../../packages/shared/src/index.ts";
       import { showPickup } from "./pickup.ts";
       import { watchPlays } from "./play-stats.ts";
       import {
@@ -192,8 +192,11 @@
       filter();
 
       // トップページのカードや、送られたリンクから来たとき
-      const wanted = new URLSearchParams(location.search).get("play");
-      const found = entries.find((e) => e.work.path === wanted);
+      const wanted = new URLSearchParams(location.search).get("play") ?? "";
+      // フォルダの名前や作者が変わる前のリンクでも開けるよう、場所で見つからなければ作品の印で探す
+      const found =
+        entries.find((e) => e.work.path === wanted) ??
+        entries.find((e) => workKeyOf(e.work.path) === workKeyOf(wanted));
       if (found) play(found.work, found.card);
     </script>
   </body>

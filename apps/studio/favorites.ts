@@ -1,5 +1,5 @@
 // 自信作（作者が選ぶおすすめ）。公開されている作品から選び、中継に頼んで印を付け替える。画面は FavoriteDialog.tsx
-import { GAME_ID_RE, readMeta } from "../../packages/shared/src/index.ts";
+import { gameIdOf, readMeta } from "../../packages/shared/src/index.ts";
 import { notify } from "./ask.ts";
 import { getStudio, remember, setStudio, type StudioState } from "./state.ts";
 import { sendFavorite, submitStage, waitResult } from "./submit.ts";
@@ -37,8 +37,7 @@ export function postedWorks({ projects, draft, favorites }: Source): PostedWork[
   const works = games
     .filter((g) => g.path.split("/")[2] === memberId)
     .map((g): PostedWork => {
-      const id = g.path.split("/")[3].split("-")[0];
-      const gameId = GAME_ID_RE.test(id) ? id : g.path; // 作品ID ができる前の作品は、数だけ数える
+      const gameId = gameIdOf(g.path.split("/")[3]) || g.path; // 作品ID ができる前の作品は、数だけ数える
       return {
         gameId,
         title: g.title,

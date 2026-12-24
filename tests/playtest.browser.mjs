@@ -60,7 +60,7 @@ const WORKS = {
   ),
   n3q2xm4p: define("くり返し", "\nupdate(g) { while (true) {} }"),
 };
-const pathOf = (id) => `games/2026/2026-maple-otter/${id}-test`;
+const pathOf = (id) => `games/2026/2026-maple-otter/test-${id}`;
 
 const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
 // 画面の倍率（deviceScaleFactor）は変えない。別のプロセスで動く sandbox の枠には正しく伝わらず、作品がずれて表示される
@@ -202,8 +202,8 @@ try {
   for (const bad of [
     "",
     "games/samples/apple-catch",
-    "games/2026/2026-maple-otter/../../x/k7q2xm4p-test",
-    "https://example.com/k7q2xm4p-test",
+    "games/2026/2026-maple-otter/../../x/test-k7q2xm4p",
+    "https://example.com/test-k7q2xm4p",
     `${pathOf("k7q2xm4p")}?x`,
   ]) {
     const p = await open(bad);

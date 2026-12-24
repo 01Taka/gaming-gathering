@@ -17,7 +17,7 @@ const MEMBER = "2026-maple-otter";
 const GAME = "k7q2xm4p";
 const BRANCH = `submission/${MEMBER}/${GAME}`;
 const year = new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear();
-const folder = `games/${year}/${MEMBER}/${GAME}-cat-fish`;
+const folder = `games/${year}/${MEMBER}/cat-fish-${GAME}`;
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -232,7 +232,7 @@ try {
 
   // 自信作: main にある作品の数で上限が決まる。main に直接入れて、サイトを公開する
   const ids = ["aaaaaaa2", "bbbbbbb2", "ccccccc2", "ddddddd2"];
-  const place = (id, y = year) => `games/${y}/${MEMBER}/${id}-cat`;
+  const place = (id, y = year) => `games/${y}/${MEMBER}/cat-${id}`;
   const addWork = (path) => {
     mkdirSync(join(work, path), { recursive: true });
     writeFileSync(join(work, path, "game.js"), code(1));
@@ -355,8 +355,8 @@ try {
   const again = code(9).replace(GAME, ids[1]).replace("cat-fish", "dog");
   assert.equal((await submit({ gameId: ids[1], code: again })).state, "ok");
   const tree = git(origin, "ls-tree", "-r", "--name-only", `submission/${MEMBER}/${ids[1]}`);
-  assert.ok(tree.includes(`${ids[1]}-dog/favorite`));
-  assert.ok(!tree.includes(`${ids[1]}-cat/`));
+  assert.ok(tree.includes(`dog-${ids[1]}/favorite`));
+  assert.ok(!tree.includes(`cat-${ids[1]}/`));
   console.log("submission: ok");
 } finally {
   api.close();

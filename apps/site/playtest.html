@@ -12,7 +12,7 @@
   </head>
   <body>
     <!--
-      マージ前の提出を、PR のリンクから遊ぶページ。?game=games/<年>/<メンバーID>/<作品ID>-<安全な名前>
+      マージ前の提出を、PR のリンクから遊ぶページ。?game=games/<年>/<メンバーID>/<安全な名前>-<作品ID>
       提出用のブランチ（submission/…）にある game.js を GitHub から読み、ギャラリーと同じ sandbox の中で動かす。
     -->
     <header class="top">
@@ -42,13 +42,12 @@
         COVER_FILE,
         coverBytes,
         extOf,
-        GAME_ID_RE,
+        gameIdOf,
         guardLoops,
         libraryIdsIn,
         loopMessage,
         MEMBER_ID_RE,
         readMeta,
-        SLUG_RE,
       } from "../../packages/shared/src/index.ts";
       import {
         addFullscreenButton,
@@ -67,10 +66,10 @@
       /** ?game= から、作品の場所と提出用のブランチを決める。決まった形のもの以外は開かない */
       function target() {
         const path = new URLSearchParams(location.search).get("game") || "";
-        const m = /^games\/\d{4}\/([a-z0-9-]+)\/([a-z0-9]+)-([a-z-]+)$/.exec(path);
-        if (!m || !MEMBER_ID_RE.test(m[1]) || !GAME_ID_RE.test(m[2]) || !SLUG_RE.test(m[3]))
-          return null;
-        return { path, member: m[1], branch: `submission/${m[1]}/${m[2]}` };
+        const m = /^games\/\d{4}\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path);
+        const gameId = gameIdOf(m?.[2] ?? "");
+        if (!gameId || !MEMBER_ID_RE.test(m[1])) return null;
+        return { path, member: m[1], branch: `submission/${m[1]}/${gameId}` };
       }
 
       function stop(text) {
