@@ -144,6 +144,8 @@ export class GGScene extends Phaser.Scene {
   private elapsed = 0;
   private timeLimit = DEFAULT_TIME_LIMIT;
   private result: GameResult | null = null;
+  /** 制限時間で終わった */
+  private timeUp = false;
   private keys = {} as Record<ButtonName, Phaser.Input.Keyboard.Key[]>;
   private down = {} as Record<ButtonName, boolean>;
   private pressedNow = {} as Record<ButtonName, boolean>;
@@ -183,6 +185,7 @@ export class GGScene extends Phaser.Scene {
     this.elapsed = 0;
     this.log = runtime.log ? new PlayLog() : null;
     this.result = null;
+    this.timeUp = false;
     this.ui = [];
     this.timeBar = undefined;
     this.countdownShown = -1;
@@ -518,6 +521,7 @@ export class GGScene extends Phaser.Scene {
 
   private startPlay() {
     this.setPhase("play");
+    if (runtime.mode === "studio") runtime.post({ source: "gg", type: "start" });
     this.timeBar = this.add.rectangle(0, 0, WIDTH, 10, 0x4fc3f7).setOrigin(0, 0).setDepth(UI_DEPTH);
     // 「スタート！」は少しだけ残して消す
     const startText = this.ui[this.ui.length - 1];
@@ -558,6 +562,7 @@ export class GGScene extends Phaser.Scene {
       this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
     }
     if (left <= 0) {
+      this.timeUp = true;
       this.log?.add("制限時間になった");
       if (this.def.onTimeUp) {
         this.safely(() => this.def.onTimeUp!.call(this.def, this.api));
@@ -609,18 +614,17 @@ export class GGScene extends Phaser.Scene {
     if (r.cleared) this.popIn(heading, 0.5);
     this.starsShown = 0;
     for (let i = 0; i < 3; i++) this.uiStar(i, "#455a64");
-    if (runtime.mode === "studio") {
+    if (runtime.mode === "studio")
       this.uiText(WIDTH / 2, 560, `${startAction()}でもう一度`, 32, "#ffffff");
-    } else {
-      runtime.post({
-        source: "gg",
-        type: "result",
-        title: runtime.meta.title,
-        author: runtime.meta.author,
-        cleared: r.cleared,
-        stars: r.stars,
-      });
-    }
+    runtime.post({
+      source: "gg",
+      type: "result",
+      title: runtime.meta.title,
+      author: runtime.meta.author,
+      cleared: r.cleared,
+      stars: r.stars,
+      timeUp: this.timeUp,
+    });
   }
 
   private uiStar(i: number, color: string) {
