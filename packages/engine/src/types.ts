@@ -1,13 +1,23 @@
 // 生徒の game.js が GG.defineGame() に渡すオブジェクトの型
-export interface GameDefinition {
-  api: number;
+import type { ControlInput, Controls } from "../../shared/src/controls.ts";
+
+/** 作品の情報。制作ページが管理し、AI には見せない（ver と slug はエンジンでは使わない） */
+export interface GameMeta {
   title: string;
   author: string;
-  howToPlay?: string;
+  /** ゲームの内容（めざすこと・気をつけること）。操作は controls に書く */
+  description?: string;
+}
+
+export interface GameDefinition {
+  api: number;
+  meta: GameMeta;
   timeLimit?: number;
-  /** 使う操作のテンプレート（controls.ts） */
-  controls?: string;
+  /** 使う操作と、その説明 */
+  controls: Controls;
   background?: string;
+  /** オリジナル素材のファイルがないとき（提出した作品など）に、代わりに使う素材 { オリジナル素材の ID: 素材ID か、背景なら色、アイコンなら色か絵文字。音は、鳴らさないなら null } */
+  standIns?: Record<string, string | null>;
   setup?: (this: GameDefinition, g: unknown) => void;
   update?: (this: GameDefinition, g: unknown, dt: number) => void;
   onTimeUp?: (this: GameDefinition, g: unknown) => void;
@@ -24,6 +34,9 @@ export type EngineMode = "studio" | "festival";
 export type ButtonName = "up" | "down" | "left" | "right" | "space" | "shift";
 
 export const BUTTON_NAMES: ButtonName[] = ["up", "down", "left", "right", "space", "shift"];
+
+/** 文化祭プレイヤー（親ページ）から届く「始めて」 */
+export type StartMessage = { source: "gg-festival"; type: "start" };
 
 // 文化祭プレイヤー（親ページ）へ送るメッセージ
 export type FestivalMessage =
@@ -48,11 +61,15 @@ export type FestivalMessage =
     }
   /** 動いている合図（文化祭だけ。1秒ごと）。途切れたら、文化祭プレイヤーが固まったとみなして飛ばす */
   | { source: "gg"; type: "alive" }
-  /** 効かない操作を何度も押した（制作ページだけ。種類ごとに1回）。used は作品のコードがその操作を見ているか */
+  /** 人が遊び終わる0.5秒前か、途中で閉じたときの場面（制作ページだけ。640×360 の JPEG の data URL） */
+  | { source: "gg"; type: "played"; image: string }
+  /** ゲームから離れたか遊び終わった瞬間の、直前10秒の記録（制作ページだけ） */
+  | { source: "gg"; type: "play-record"; data: unknown }
+  /** 効かない操作を何度も押した（制作ページだけ。操作ごとに1回）。used は作品のコードがその操作を見ているか */
   | {
       source: "gg";
       type: "blocked-input";
-      kind: "move" | "space" | "shift" | "mouse";
+      input: ControlInput;
       used: boolean;
     }
   | { source: "gg"; type: "admin"; action: "skip" | "lobby" };

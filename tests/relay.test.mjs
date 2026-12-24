@@ -175,6 +175,7 @@ function startRelay({ props = {}, github = fakeGitHub() } = {}) {
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     SpreadsheetApp: {
+      flush: () => {},
       getActiveSpreadsheet: () => ({
         getSheetByName: (name) => sheets[name] || null,
         insertSheet: (name) => (sheets[name] = fakeSheet()),
@@ -250,6 +251,16 @@ const names = (github) => github.calls.map((c) => c.name.replace(`/repos/${REPO}
   assert.equal(github.calls.at(-1).body.inputs.mode, "move");
   post({ action: "report", secret: "s3cret", ticket: moved.ticket, state: "ok" });
   assert.equal(sheets["作品の鍵"].rows[1][0], "2026-bold-bear");
+
+  // 自信作の付け替え
+  const mark = (key) => ({
+    action: "favorite",
+    memberId: "2026-bold-bear",
+    works: [{ gameId: WORK.gameId, key, on: true }],
+  });
+  assert.equal(post(mark("b".repeat(64))).code, "key");
+  assert.equal(post(mark(KEY)).ok, true);
+  assert.equal(github.calls.at(-1).body.inputs.marks, `${WORK.gameId}:on`);
   // トークンは使い回す
   assert.equal(github.issued(), 1);
 }
@@ -285,12 +296,20 @@ for (const [how, pem] of Object.entries({
   assert.match(log.at(-1), /^OK/, how);
 }
 
-// checkGitHub は、設定の間違いごとに直し方を言う（書き込みはしない）
+// checkGitHub は、書き込みを試したブランチを消し、作品の提出は動かさない
 {
   const { relay, github } = startRelay();
   relay.checkGitHub();
-  assert.ok(names(github).every((n) => n.startsWith("get ") || n.endsWith("/access_tokens")));
+  const writes = github.calls.filter(
+    (c) => !c.name.startsWith("get ") && !c.name.endsWith("/access_tokens"),
+  );
+  assert.equal(writes.length, 3);
+  const branch = writes[0].body.ref.replace("refs/heads/", "");
+  assert.match(branch, /^inbox\/check-/);
+  assert.equal(writes[1].body.branch, branch);
+  assert.equal(writes[2].name, `delete /repos/${REPO}/git/refs/heads/${branch}`);
 }
+// checkGitHub は、設定の間違いごとに直し方を言う
 const checkFails = (options, message) =>
   assert.throws(() => startRelay(options).relay.checkGitHub(), { message });
 checkFails({ props: { GITHUB_APP_ID: "" } }, /入れてください/);
@@ -316,10 +335,11 @@ checkFails(
 }
 
 // 途中で失敗したら、置いたブランチを消し、鍵も記録も残さない
-{
-  const github = fakeGitHub({
-    [`post /repos/${REPO}/actions/workflows/submission.yml/dispatches`]: [500, {}],
-  });
+for (const failing of [
+  "put /contents/submission.json",
+  "post /actions/workflows/submission.yml/dispatches",
+]) {
+  const github = fakeGitHub({ [failing.replace(" ", ` /repos/${REPO}`)]: [500, {}] });
   const { post, sheets } = startRelay({ github });
   assert.equal(post(WORK).code, "server");
   assert.match(github.calls.at(-1).name, /^delete .*\/git\/refs\/heads\/inbox\//);

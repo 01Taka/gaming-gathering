@@ -6,10 +6,10 @@ import { defineConfig } from "vite";
 // ES Modules を使わないので、index.html をダブルクリックで開いても動く。
 export default defineConfig({
   build: {
-    outDir: resolve(__dirname, "../../dist/engine"),
+    outDir: resolve(import.meta.dirname, "../../dist/engine"),
     emptyOutDir: true,
     lib: {
-      entry: resolve(__dirname, "src/index.ts"),
+      entry: resolve(import.meta.dirname, "src/index.ts"),
       name: "GGEngine",
       formats: ["iife"],
       fileName: () => "gg-engine.js",

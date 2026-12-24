@@ -1,0 +1,36 @@
+/* 色・余白・角の丸みの決まり。トップページ・ギャラリー・テストプレイ・制作ページで使う */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --ink: #1d2430;
+  --quiet: #5b6576;
+  --line: #d8dde5;
+  /* 押すところ・選んでいるもの */
+  --accent: #2f6fde;
+  --accent-ink: #ffffff;
+  /* いちばん押してほしいもの・星 */
+  --star: #ffd54f;
+  --star-ink: #1d2430;
+  /* 濃い背景（上の帯・大きな見出し） */
+  --night: #1d2430;
+  --night-ink: #ffffff;
+  --night-quiet: #b6bfcc;
+  /* サムネイルのない作品の背景（上・下）。エンジンの color.ts の TITLE_COLORS を暗くしたもの */
+  --cover-top: #19324b;
+  --cover-bottom: #090f1a;
+  --danger: #c62828;
+  --ok: #2e7d32;
+  --warn: #b26a00;
+
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 20px;
+
+  --gap-s: 8px;
+  --gap: 16px;
+  --gap-l: 32px;
+
+  --font: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace;
+  color-scheme: light;
+}

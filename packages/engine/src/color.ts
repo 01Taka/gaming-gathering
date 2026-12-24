@@ -31,3 +31,6 @@ export function toCssColor(color: string | number | undefined, fallback = "#ffff
   if (typeof color === "number") return "#" + color.toString(16).padStart(6, "0");
   return color;
 }
+
+/** サムネイルがまだない作品のタイトル画面（上・下）。制作ページの見本（studio.css）とギャラリーのカード（site.css）も同じ色にする */
+export const TITLE_COLORS: [string, string] = ["#24476b", "#0d1626"];

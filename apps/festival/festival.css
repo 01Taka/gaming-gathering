@@ -1,0 +1,436 @@
+/* 文化祭プレイヤーの見た目。遠くから見える大きさにするため、大きさは画面の高さ（vh）で決める。
+   動かすのは位置・大きさ・透明度だけ（遅い PC でも重くしない） */
+@font-face {
+  font-family: "Dela Gothic One";
+  src: url("fonts/dela-gothic-one.woff2") format("woff2");
+  font-display: swap;
+}
+:root {
+  --night: #0d1b2a;
+  --panel: #1b3046;
+  --quiet: #b0bec5;
+  --star: #ffd54f;
+  --off: #455a64;
+  /* だれの番かの色。1人で遊ぶときは星の色 */
+  --player: var(--star);
+  --heading: "Dela Gothic One", system-ui, "Yu Gothic UI", Meiryo, sans-serif;
+}
+[data-player="1"] {
+  --player: #4fc3f7;
+}
+[data-player="2"] {
+  --player: #f2705a;
+}
+[data-player="3"] {
+  --player: #8bd450;
+}
+[data-player="4"] {
+  --player: #c9a2ff;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--night);
+  color: #fff;
+  overflow: hidden;
+  font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+}
+.screen {
+  position: fixed;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2.4vh;
+}
+.screen.active {
+  display: flex;
+}
+h1 {
+  font: 400 10vh/1.15 var(--heading);
+  margin: 0;
+}
+.mid {
+  font-size: 4vh;
+}
+.small {
+  font-size: 3vh;
+  color: var(--quiet);
+}
+.row {
+  display: flex;
+  gap: 1.5vw;
+  align-items: center;
+  justify-content: center;
+}
+kbd {
+  display: inline-block;
+  min-width: 3vh;
+  padding: 0.8vh 2.2vh;
+  border-radius: 1vh;
+  background: #fff;
+  color: var(--night);
+  box-shadow: 0 0.8vh 0 #90a4ae;
+  font-family: inherit;
+  font-size: 3.4vh;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+kbd.next {
+  animation: press 1.6s ease-in-out infinite;
+}
+@keyframes press {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  85% {
+    transform: translateY(0.6vh);
+  }
+}
+/* サムネイル。ないときは、タイトル画面と同じ紺色 */
+.cover {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 1.2vh;
+  background: linear-gradient(#19324b, #090f1a);
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.stars {
+  color: var(--star);
+  letter-spacing: 0.3vw;
+}
+.stars .empty {
+  color: var(--off);
+}
+#frame {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  display: block;
+  background: #000;
+}
+
+/* ---------- 待機画面 ---------- */
+#wall {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0.22;
+}
+.wall-row {
+  display: flex;
+  width: max-content;
+  animation: drift 90s linear infinite;
+}
+.wall-row:nth-child(even) {
+  animation-direction: reverse;
+}
+.wall-row .cover {
+  width: 56vh;
+  margin-right: 2vh;
+}
+/* 同じ並びを2回置いてあるので、半分動くと元の見た目に戻る */
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+#set-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4vh;
+}
+.set {
+  padding: 1vh 2.4vh;
+  border: 0.6vh solid transparent;
+  border-radius: 2vh;
+  background: var(--panel);
+  font-size: 3.4vh;
+}
+.set .small {
+  margin-left: 1.5vh;
+}
+.set-covers {
+  display: none;
+  gap: 1.4vh;
+  margin: 1vh 0;
+}
+.set-covers .cover {
+  width: 27vh;
+}
+.set.selected {
+  border-color: var(--star);
+  font-size: 4.4vh;
+  font-weight: 700;
+  animation: pop 0.2s ease-out;
+}
+.set.selected .set-covers {
+  display: flex;
+  justify-content: center;
+}
+.set .small {
+  font-weight: 400;
+}
+.player {
+  padding: 1vh 3.4vh;
+  border-radius: 1.6vh;
+  background: var(--panel);
+  font-size: 4vh;
+}
+.player.selected {
+  background: var(--star);
+  color: var(--night);
+  font-weight: 700;
+  animation: pop 0.2s ease-out;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.94);
+  }
+}
+
+/* ---------- 準備画面（次の人への交代と、ゲームのタイトル画面を兼ねる） ---------- */
+/* 1280×720 の画面での大きさ（--u の何倍か）で決め、画面に入るように全体を同じ割合で変える */
+#swap {
+  --u: min(calc(100vw / 1280), calc(100vh / 720));
+  /* 裏で読み込んでいるゲームを隠す */
+  z-index: 1;
+  background: var(--night);
+  justify-content: flex-start;
+  text-align: left;
+  gap: 0;
+  font-weight: 700;
+}
+/* ぼかして暗くした、次のゲームのサムネイル */
+#swap-back {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.28;
+}
+#swap-band {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--u) * 150);
+  padding-inline: max(calc(var(--u) * 56), calc(50vw - var(--u) * 584));
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 24);
+  background: var(--player);
+  color: var(--night);
+  white-space: nowrap;
+  animation: slide 0.35s ease-out;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+}
+#swap-number {
+  width: calc(var(--u) * 104);
+  border-radius: 50%;
+  background: var(--night);
+  color: var(--player);
+  font: 400 calc(var(--u) * 64) / calc(var(--u) * 104) var(--heading);
+  text-align: center;
+}
+#swap-number:empty {
+  display: none;
+}
+#swap-turn {
+  font: 400 calc(var(--u) * 62) / 1.2 var(--heading);
+}
+#swap-hint {
+  font-size: calc(var(--u) * 26);
+}
+#swap-set {
+  margin-left: auto;
+  text-align: right;
+}
+#swap-progress {
+  font-size: calc(var(--u) * 32);
+}
+#swap-total {
+  margin-top: calc(var(--u) * 8);
+  padding: calc(var(--u) * 4) calc(var(--u) * 18);
+  border-radius: 99vh;
+  background: var(--night);
+  color: #fff;
+  font-size: calc(var(--u) * 20);
+}
+/* 本数の多いセットでも、帯に入るように縮める */
+#swap-stars {
+  font-size: calc(var(--u) * min(20, 260 / var(--total)));
+  letter-spacing: 0.15em;
+}
+#swap-game {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 44);
+  height: calc(var(--u) * 360);
+  margin-block: calc(var(--u) * 42) calc(var(--u) * 54);
+}
+#swap-cover {
+  flex: none;
+  width: calc(var(--u) * 640);
+  border-radius: calc(var(--u) * 14);
+  box-shadow: 0 0 0 calc(var(--u) * 4) #fff;
+}
+#swap-info {
+  width: calc(var(--u) * 490);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 18);
+}
+/* --size は fitText（festival.ts）が決める */
+#swap-title,
+#swap-description {
+  font-size: calc(var(--u) * var(--size));
+  white-space: pre;
+}
+#swap-title {
+  font-family: var(--heading);
+  font-weight: 400;
+  line-height: 1.2;
+}
+#swap-author {
+  margin-top: calc(var(--u) * -10);
+  color: var(--quiet);
+  font-size: calc(var(--u) * 20);
+}
+#swap-description {
+  line-height: 1.4;
+}
+#swap-info > :empty {
+  display: none;
+}
+#swap-controls {
+  display: grid;
+  justify-content: start;
+  gap: calc(var(--u) * 10) calc(var(--u) * 18);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: calc(var(--u) * 27);
+  line-height: 1.2;
+  word-break: auto-phrase;
+}
+#swap-controls li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+}
+#swap-controls img {
+  height: calc(var(--u) * 64);
+}
+/* 3つ以上は、小さくして2列に */
+#swap-controls:has(:nth-child(3)) {
+  grid-template-columns: auto auto;
+  font-size: calc(var(--u) * 21);
+}
+#swap-controls:has(:nth-child(3)) img {
+  height: calc(var(--u) * 46);
+}
+#swap-start {
+  padding: calc(var(--u) * 12) calc(var(--u) * 34);
+  border-radius: 99vh;
+  background: var(--star);
+  color: var(--night);
+  font-size: calc(var(--u) * 32);
+  line-height: 1.4;
+}
+
+/* ---------- 最終結果 ---------- */
+#final-table {
+  font-size: 3.6vh;
+  border-spacing: 0;
+  text-align: left;
+}
+#final-table td {
+  padding: 1vh 1.6vw;
+  border-bottom: 1px solid rgb(255 255 255 / 15%);
+}
+#final-table tr.waiting {
+  opacity: 0;
+}
+.badge {
+  display: inline-block;
+  width: 5vh;
+  border-radius: 50%;
+  background: var(--player);
+  color: var(--night);
+  font-weight: 700;
+  line-height: 5vh;
+  text-align: center;
+}
+#final-table .stars {
+  font-size: 5vh;
+}
+#final-table .stars span {
+  display: inline-block;
+  animation: star 0.3s ease-out backwards;
+}
+#final-table .stars span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+#final-table .stars span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+#final-table tr.waiting span {
+  animation: none;
+}
+@keyframes star {
+  from {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.35);
+  }
+}
+#final-stars {
+  color: var(--star);
+  font: 400 10vh/1.2 var(--heading);
+}
+#final.done #final-stars {
+  animation: total 0.5s ease-out;
+}
+@keyframes total {
+  40% {
+    transform: scale(1.3);
+  }
+}
+#final-next {
+  visibility: hidden;
+}
+#final.done #final-next {
+  visibility: visible;
+}
+
+/* 動きを減らす設定の人には動かさない */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  #final.done #final-stars,
+  #final-table .stars span {
+    animation: none !important;
+  }
+}

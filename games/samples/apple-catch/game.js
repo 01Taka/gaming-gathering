@@ -8,14 +8,18 @@
 GG.defineGame({
   api: 1,
   gameId: "ee7qz2nt",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "りんごキャッチ",
+    slug: "apple-catch",
+    description: "落ちてくる りんごを集めよう。ばくだんに注意！",
+  },
 
-  title: "りんごキャッチ",
-  slug: "apple-catch",
-  controls: "move",
-  howToPlay: "← → でカゴを動かして りんごを集めよう。ばくだんに注意！",
+  controls: { move: { horizontal: "カゴを動かす" } },
   timeLimit: 30,
   background: "#87ceeb",
+  imports: [],
+  standIns: {},
 
   setup(g) {
     this.basket = g.add.emoji({

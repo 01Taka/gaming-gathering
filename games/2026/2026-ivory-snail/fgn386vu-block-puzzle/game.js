@@ -15,14 +15,16 @@ GG.defineGame({
   // ---- ここから変えない（そのまま写す） ----
   api: 1,
   gameId: "fgn386vu",
-  ver: 1,
-  author: "2026-ivory-snail",
+  meta: {
+    ver: 1,
+    author: "2026-ivory-snail",
+    title: "ブロックパズル",
+    slug: "block-puzzle",
+    description: "ブロックをすき間なくならべて、横1列をそろえて消そう！",
+  },
 
   // ---- ここから変えてよい ----
-  title: "ブロックパズル",
-  slug: "block-puzzle",
-  controls: "move-space-shift",
-  howToPlay: "← → で移動、↑かスペースで回転、↓ で早送り、シフトで一気に落として横1列そろえよう",
+  controls: { move: { horizontal: "ブロックを動かす", vertical: "↑回す ↓早く落とす" }, space: "回す", shift: "一気に落とす" },
   timeLimit: 90,
   background: "#16213e",
 

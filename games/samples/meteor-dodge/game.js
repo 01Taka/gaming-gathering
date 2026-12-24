@@ -2,12 +2,14 @@
 GG.defineGame({
   api: 1,
   gameId: "jv69h9c2",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "いん石よけ",
+    slug: "meteor-dodge",
+    description: "飛んでくる いん石をよけきろう！",
+  },
 
-  title: "いん石よけ",
-  slug: "meteor-dodge",
-  controls: "move",
-  howToPlay: "↑ ↓ ← → でロケットを動かして、いん石をよけきろう！",
+  controls: { move: "ロケットを動かす" },
   timeLimit: 30,
   background: "#0b1026",
 

@@ -1,6 +1,6 @@
 // ワンクリック提出の中継（Google Apps Script のウェブアプリ）。
-// 制作ページの「🚀 提出する」と作品の移動を受け、作品の鍵を確かめてから、
-// GitHub に作品を置き、GitHub Actions の「作品の提出」を動かす（action: submit / move / status / report）。
+// 制作ページの「🚀 提出する」・作品の移動・自信作の付け替えを受け、作品の鍵を確かめてから、
+// GitHub に作品を置き、GitHub Actions の「作品の提出」を動かす（action: submit / move / favorite / status / report）。
 // GitHub には GitHub App として入る。その秘密鍵を持つので、改善案のシート（tools/feedback-sheet）とは別の、管理者だけが開けるスプレッドシートに付ける。
 // 使い方は同じフォルダの README.md を見てください。
 
@@ -39,11 +39,16 @@ const LAUNCH_LABELS = {
 };
 const MAX_TEXT = 4000;
 
-// 提出の決まり（apps/studio/member-id.js・rules.js と同じ）
+// 提出の決まり（packages/shared/src と同じ）
 const MEMBER_ID_RE = /^(?=.*-)[a-z0-9][a-z0-9-]{2,39}$/;
 const GAME_ID_RE = /^[a-z](?=[a-z0-9]*\d)[a-z0-9]{7}$/;
 const KEY_RE = /^[0-9a-f]{64}$/;
 const MAX_CODE = 200 * 1024;
+// サムネイル（JPEG の data URL。300 KB まで）。中身は GitHub Actions が確かめる
+const COVER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+const MAX_COVER = 420 * 1024;
+// 自信作の付け替えで、1回に送れる作品の数（5本を全部入れ替えると10）
+const MAX_MARKS = 20;
 // 送りすぎ防止（1時間あたり）
 const RATE_PER_MEMBER = 12;
 const RATE_ALL = 120;
@@ -76,7 +81,14 @@ function doPost(e) {
     return json(fail("invalid", "JSON ではありません"));
   }
   // 結果の問い合わせは読むだけなので、順番待ちをしない
-  if (body.action === "status") return json(handleStatus(body));
+  if (body.action === "status") {
+    try {
+      return json(handleStatus(body));
+    } catch (err) {
+      console.error(err);
+      return json(fail("server", "結果を調べられませんでした"));
+    }
+  }
 
   const lock = LockService.getScriptLock();
   try {
@@ -85,6 +97,7 @@ function doPost(e) {
       return json(fail("busy", "混み合っています。少し待ってから、もう一度試してください。"));
     if (body.action === "submit") return json(handleSubmit(body));
     if (body.action === "move") return json(handleMove(body));
+    if (body.action === "favorite") return json(handleFavorite(body));
     if (body.action === "report") return json(handleReport(body));
     if (body.action === "launch") return json(handleLaunch(body));
     return json(fail("invalid", "知らない action です"));
@@ -94,6 +107,8 @@ function doPost(e) {
       fail("server", "受け付けの途中で問題が起きました。しばらくしてからもう一度試してください。"),
     );
   } finally {
+    // シートへの書き込みを済ませてから、次の人に順番をゆずる（次の人が古い行を読まないように）
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
 }
@@ -101,7 +116,7 @@ function doPost(e) {
 // ---------------- ワンクリック提出 ----------------
 
 /**
- * 提出: { action: "submit", passphrase, memberId, gameId, key, title, code }
+ * 提出: { action: "submit", ticket?, passphrase, memberId, gameId, key, title, code, cover? }
  * はじめての メンバーID＋作品ID なら鍵を登録し、2回目からは鍵が合わないと断る。
  */
 function handleSubmit(body) {
@@ -121,6 +136,9 @@ function handleSubmit(body) {
   if (!code.trim() || !/GG\s*\.\s*defineGame\s*\(/.test(code))
     return fail("invalid", "game.js に GG.defineGame( がありません");
   if (code.length > MAX_CODE) return fail("invalid", "game.js が大きすぎます");
+  // おかしなサムネイルは、ないのと同じにする
+  const sent = typeof body.cover === "string" ? body.cover : "";
+  const cover = sent.length <= MAX_COVER && COVER_RE.test(sent) ? sent : "";
   const limited = rateLimit(memberId);
   if (limited) return limited;
 
@@ -137,30 +155,21 @@ function handleSubmit(body) {
     );
   }
 
-  const ticket = newTicket();
+  const ticket = takeTicket(body.ticket);
   const branch = `inbox/${ticket}`;
   const payload = {
     memberId,
     gameId,
     title: clean(body.title, 100),
     code,
+    ...(cover ? { cover } : {}),
   };
   const base = defaultBranch(conf);
-  const sha = gh(conf, "get", `/git/ref/heads/${base}`).object.sha;
-  gh(conf, "post", "/git/refs", { ref: `refs/heads/${branch}`, sha });
+  putInbox(conf, base, branch, `提出の受け付け ${ticket}`, payload);
   try {
-    gh(conf, "put", "/contents/submission.json", {
-      message: `提出の受け付け ${ticket}`,
-      content: Utilities.base64Encode(JSON.stringify(payload), Utilities.Charset.UTF_8),
-      branch,
-    });
     dispatch(conf, base, { mode: "submit", ticket, member: memberId, game: gameId, from: "" });
   } catch (err) {
-    try {
-      gh(conf, "delete", `/git/refs/heads/${branch}`);
-    } catch (_e) {
-      // 消せなくても受付の失敗として返す
-    }
+    dropBranch(conf, branch);
     throw err;
   }
 
@@ -183,12 +192,12 @@ function handleSubmit(body) {
     "",
     clean(body.title, 100),
   ]);
-  return { ok: true, ticket, first };
+  return { ok: true, ticket, first, cover: Boolean(cover) };
 }
 
 /**
  * 作品の移動（学籍番号を直したとき）:
- * { action: "move", passphrase, fromMemberId, memberId, gameId, key, title }
+ * { action: "move", ticket?, passphrase, fromMemberId, memberId, gameId, key, title }
  * 前のIDの鍵が合えば、GitHub Actions で作品のフォルダを新しいIDへ移す。鍵は結果が届いたときに移す。
  */
 function handleMove(body) {
@@ -215,7 +224,7 @@ function handleMove(body) {
   const toRow = findKeyRow(keys, to, gameId);
   // もう移してある（結果を受け取る前にページを閉じた、など）: 移さずに「変更なし」で返す
   if (!fromRow && toRow && toRow.hash === hash) {
-    const ticket = newTicket();
+    const ticket = takeTicket(body.ticket);
     logSheet().appendRow([
       new Date(),
       ticket,
@@ -250,7 +259,7 @@ function handleMove(body) {
       `メンバーID ${to} には、もう同じ作品ID「${gameId}」の作品があります。部員に相談してください。`,
     );
 
-  const ticket = newTicket();
+  const ticket = takeTicket(body.ticket);
   dispatch(conf, defaultBranch(conf), { mode: "move", ticket, member: to, game: gameId, from });
   logSheet().appendRow([
     new Date(),
@@ -264,6 +273,65 @@ function handleMove(body) {
     "",
     "",
     clean(body.title, 100),
+  ]);
+  return { ok: true, ticket };
+}
+
+/**
+ * 自信作の付け替え: { action: "favorite", ticket?, passphrase, memberId, works: [{ gameId, key, on }] }
+ * works は変える作品だけ。どの作品も鍵が合うときだけ受け付ける。何本まで付けられるかは GitHub Actions が確かめる
+ */
+function handleFavorite(body) {
+  const conf = config();
+  if (!conf.ready)
+    return fail("setup", "ワンクリック提出の準備ができていません（部員に知らせてください）");
+  const bad = checkPassphrase(conf, body.passphrase);
+  if (bad) return bad;
+
+  const memberId = String(body.memberId || "");
+  if (!MEMBER_ID_RE.test(memberId)) return fail("invalid", "メンバーIDが正しくありません");
+  const works = Array.isArray(body.works) ? body.works : [];
+  if (!works.length || works.length > MAX_MARKS)
+    return fail("invalid", "自信作の指定が正しくありません");
+  const keys = keySheet();
+  const marks = [];
+  for (const work of works) {
+    const gameId = String((work && work.gameId) || "");
+    const key = String((work && work.key) || "");
+    if (!GAME_ID_RE.test(gameId) || !KEY_RE.test(key))
+      return fail("invalid", "自信作の指定が正しくありません");
+    const row = findKeyRow(keys, memberId, gameId);
+    if (!row || row.hash !== sha256(key))
+      return fail(
+        "key",
+        `作品「${gameId}」は、このブラウザから提出した作品ではないので変えられません。`,
+      );
+    marks.push(`${gameId}:${work.on === true ? "on" : "off"}`);
+  }
+  const limited = rateLimit(memberId);
+  if (limited) return limited;
+
+  const ticket = takeTicket(body.ticket);
+  dispatch(conf, defaultBranch(conf), {
+    mode: "favorite",
+    ticket,
+    member: memberId,
+    game: String(works[0].gameId),
+    from: "",
+    marks: marks.join(","),
+  });
+  logSheet().appendRow([
+    new Date(),
+    ticket,
+    "自信作",
+    memberId,
+    marks.join(","),
+    "",
+    "受付",
+    "",
+    "",
+    "",
+    "",
   ]);
   return { ok: true, ticket };
 }
@@ -391,7 +459,8 @@ function rateLimit(memberId) {
 const GITHUB_API = "https://api.github.com";
 
 /**
- * 設定を確かめる: Apps Script のエディタで選んで「実行」し、実行ログを見る（GitHub には何も書き込まない）。
+ * 設定を確かめる: Apps Script のエディタで選んで「実行」し、実行ログを見る。
+ * 本物の提出と同じように inbox/ のブランチにファイルを置いてみて、すぐ消す（作品や main は変えない）。
  * スクリプト プロパティを入れたあと・変えたあとに使う
  */
 function checkGitHub() {
@@ -408,6 +477,10 @@ function checkGitHub() {
   console.log(`リポジトリ: ${repo.full_name}（既定のブランチ: ${repo.default_branch}）`);
   gh(conf, "get", "/actions/workflows/submission.yml");
   console.log("ワークフロー「作品の提出」: 見つかりました");
+  const branch = `inbox/check-${newTicket()}`;
+  putInbox(conf, repo.default_branch, branch, "設定の確認", {});
+  gh(conf, "delete", `/git/refs/heads/${branch}`);
+  console.log("ファイルの書き込み: できました（確認用のブランチは消しました）");
   if (!conf.secret)
     throw new Error("RELAY_SECRET が空です。このままだと、チェックの結果を受け取れません");
   console.log("OK: 提出を受け付けられます");
@@ -550,6 +623,31 @@ function defaultBranch(conf) {
   return name;
 }
 
+/** 受け付けた中身を、base から作った branch に submission.json として置く。失敗したらブランチを残さない */
+function putInbox(conf, base, branch, message, payload) {
+  const sha = gh(conf, "get", `/git/ref/heads/${base}`).object.sha;
+  gh(conf, "post", "/git/refs", { ref: `refs/heads/${branch}`, sha });
+  try {
+    gh(conf, "put", "/contents/submission.json", {
+      message,
+      content: Utilities.base64Encode(JSON.stringify(payload), Utilities.Charset.UTF_8),
+      branch,
+    });
+  } catch (err) {
+    dropBranch(conf, branch);
+    throw err;
+  }
+}
+
+/** 失敗のあとかたづけ。消せなくても、もとの失敗のほうを知らせる */
+function dropBranch(conf, branch) {
+  try {
+    gh(conf, "delete", `/git/refs/heads/${branch}`);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 function dispatch(conf, ref, inputs) {
   gh(conf, "post", "/actions/workflows/submission.yml/dispatches", { ref, inputs });
 }
@@ -610,6 +708,16 @@ function waitingSubmit(memberId, gameId) {
       String(r[6]) === "受付" &&
       new Date(r[0]).getTime() > since,
   );
+}
+
+/**
+ * 制作ページが決めた受付番号を使う（返事が届かなかったとき、その番号で受け付けられたかを聞けるように）。
+ * 形が違う・もう使われている・送られてこない（前の制作ページ）ときは、ここで作る
+ */
+function takeTicket(asked) {
+  const ticket = String(asked || "");
+  if (/^t[0-9a-z]{6,20}$/.test(ticket) && !findLogRow(logSheet(), ticket)) return ticket;
+  return newTicket();
 }
 
 function newTicket() {

@@ -1,19 +1,26 @@
 import Phaser from "phaser";
 
-import { playMusic, playSound, stopMusic } from "./audio";
-import { toColorNumber, toCssColor } from "./color";
-import { type ControlKind, kindOfButton, kindsOf } from "./controls";
+import { type ControlInput, controlInputs } from "../../shared/src/controls.ts";
+import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
+import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
+import { LINE_HEIGHT, TITLE_SHOT } from "../../shared/src/title-screen.ts";
+import { hasSound, playMusic, playSound, stopMusic } from "./audio";
+import { hasBuiltin } from "./builtin-sounds.js";
+import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
+import { inputOfButton } from "./controls";
 import { DebugView, describeObjects } from "./debug";
 import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
 import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
 import { isTouching, stepPhysics } from "./physics";
+import { PlayLog } from "./play-log";
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
-/** オリジナル素材の ID（icon-mine-1 など。ライブラリにない、部員が仮に入れる素材）。効果音・BGM はファイルがなければ鳴らないだけ */
-const OWN_SLOT_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
-const BLANK = "__gg-blank";
+/** オリジナル素材の ID（icon-mine-k7q2xm など。部員が用意した素材）。効果音・BGM はファイルも代わりの素材もなければ鳴らないだけ */
+const OWN_ID_RE = /^(icon|bg)-mine-[a-z0-9][a-z0-9-]*$/;
+const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
 
 export const WIDTH = 1280;
 export const HEIGHT = 720;
@@ -22,19 +29,40 @@ export const DEFAULT_TIME_LIMIT = 30;
 
 const FONT =
   'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+/** 見出しの書体の名前（index.ts が読み込む） */
+export const HEADING_FONT = "GG Heading";
 const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 const UI_DEPTH = 10000;
+/** タイトル画面の、文字のふちやボタンの文字の色 */
+const INK = "#0d1b2a";
+/** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
+const FIRST_STAR_SEC = 0.4;
+const NEXT_STAR_SEC = 0.35;
+const CONFETTI_COLORS = [0xffd54f, 0x4fc3f7, 0xf2705a, 0x8bd450, 0xc9a2ff];
+/** 動きを減らす設定の人には、画面の動きを付けない */
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const KEY_MAP: Record<ButtonName, string[]> = {
   up: ["UP", "W"],
   down: ["DOWN", "S"],
   left: ["LEFT", "A"],
   right: ["RIGHT", "D"],
-  space: ["SPACE", "Z", "ENTER"],
-  shift: ["SHIFT", "X"],
+  space: ["SPACE"],
+  shift: ["SHIFT"],
+};
+const BUTTON_LABELS: Record<ButtonName, string> = {
+  up: "上",
+  down: "下",
+  left: "左",
+  right: "右",
+  space: "スペース",
+  shift: "シフト",
 };
 /** 0.4 までのボタン名。前に作った作品が動くように、読みかえる */
 const OLD_NAMES: Record<string, ButtonName> = { a: "space", b: "shift" };
+
+/** 始めるための操作の名前 */
+const startAction = () => (runtime.touch ? "タップ" : "スペース / クリック ");
 
 type Phase = "title" | "countdown" | "play" | "ending" | "result" | "error";
 
@@ -70,6 +98,43 @@ interface PointerState {
 /** 効かない操作をこれだけ押したら、制作ページに知らせる（1〜2回は押しまちがいとみなす） */
 const BLOCKED_PRESSES = 3;
 
+/** タイトル画面の背景の絵の名前 */
+const TITLE_KEY = "__gg-title";
+
+/**
+ * サムネイルをぼかした小さな絵。画面いっぱいに引きのばして使う。
+ * Safari では canvas の filter が使えないので、まわりの点との平均を自分で計算する
+ */
+function blurred(image: HTMLImageElement): HTMLCanvasElement {
+  const width = 160;
+  const height = 90;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d")!;
+  context.drawImage(image, 0, 0, width, height);
+  const picture = context.getImageData(0, 0, width, height);
+  const { data } = picture;
+  /** step は次の点までの間、length は1列の点の数 */
+  const smooth = (start: number, step: number, length: number) => {
+    const line = Array.from({ length }, (_, i) => data[start + i * step]);
+    for (let i = 0; i < length; i++) {
+      let sum = 0;
+      for (let d = -3; d <= 3; d++) sum += line[Math.max(0, Math.min(length - 1, i + d))];
+      data[start + i * step] = Math.round(sum / 7);
+    }
+  };
+  // 1回だと四角い跡が残るので、2回くり返す
+  for (let pass = 0; pass < 2; pass++) {
+    for (let color = 0; color < 3; color++) {
+      for (let y = 0; y < height; y++) smooth(y * width * 4 + color, 4, width);
+      for (let x = 0; x < width; x++) smooth(x * 4 + color, width * 4, height);
+    }
+  }
+  context.putImageData(picture, 0, 0);
+  return canvas;
+}
+
 export class GGScene extends Phaser.Scene {
   private def!: GameDefinition;
   private phase: Phase = "title";
@@ -84,17 +149,24 @@ export class GGScene extends Phaser.Scene {
   private pressedNow = {} as Record<ButtonName, boolean>;
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
-  /** 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない */
-  private gamePointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
-  private allowed: ReadonlySet<ControlKind> = new Set();
+  /**
+   * 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない。
+   * スマホでは指を離している間の位置が分からないので、マウスでも、押していない間は位置を変えない
+   */
+  private gamePointer = this.buildPointer();
+  private allowed: ReadonlySet<ControlInput> = new Set();
   /** 作品のコードが見た操作 */
-  private usedKinds = new Set<ControlKind>();
-  private blockedPresses = new Map<ControlKind, number>();
+  private usedInputs = new Set<ControlInput>();
+  private blockedPresses = new Map<ControlInput, number>();
   private ui: Phaser.GameObjects.GameObject[] = [];
   private timeBar?: Phaser.GameObjects.Rectangle;
   private countdownShown = -1;
+  /** 結果の画面で、もう出した星の数 */
+  private starsShown = 0;
   private api!: ReturnType<GGScene["buildApi"]>;
   private debugView?: DebugView;
+  /** 直前の記録（制作ページだけ） */
+  private log: PlayLog | null = null;
 
   constructor() {
     super("gg");
@@ -103,11 +175,13 @@ export class GGScene extends Phaser.Scene {
   create() {
     this.def = runtime.definition!;
     this.timeLimit = clampTimeLimit(this.def.timeLimit);
-    this.allowed = kindsOf(this.def.controls);
-    this.usedKinds.clear();
+    this.allowed = controlInputs(this.def.controls);
+    this.usedInputs.clear();
+    Object.assign(this.gamePointer, { x: WIDTH / 2, y: HEIGHT / 2 });
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
+    this.log = runtime.log ? new PlayLog() : null;
     this.result = null;
     this.ui = [];
     this.timeBar = undefined;
@@ -135,10 +209,18 @@ export class GGScene extends Phaser.Scene {
       objects: describeObjects(this, this.objects),
     });
 
+    runtime.playRecord = () =>
+      this.log && (this.phase === "play" || this.phase === "ending")
+        ? { ...this.log.record(), objects: describeObjects(this, this.objects) }
+        : null;
+    runtime.takeShot = (into) => this.takeShot(into);
+    runtime.redrawTitle = () => this.redrawTitle();
+
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
       this.startCountdown();
-    } else {
+    } else if (runtime.mode === "studio") {
+      // 文化祭では、文化祭プレイヤーの準備画面がタイトル画面を兼ねる
       this.showTitle();
     }
   }
@@ -151,11 +233,12 @@ export class GGScene extends Phaser.Scene {
 
     switch (this.phase) {
       case "title":
-        if (this.pressedNow.space || this.pointer.pressed) {
+        if (
+          runtime.mode === "festival"
+            ? runtime.startRequested
+            : this.pressedNow.space || this.pointer.pressed
+        )
           this.startCountdown();
-        } else if (runtime.mode === "festival" && this.phaseTime > 6) {
-          this.startCountdown();
-        }
         break;
       case "countdown":
         this.updateCountdown();
@@ -178,44 +261,94 @@ export class GGScene extends Phaser.Scene {
   // ---------- 入力 ----------
   private readInput() {
     for (const name of BUTTON_NAMES) {
-      const isDown = this.keys[name].some((k) => k.isDown);
-      this.pressedNow[name] = isDown && !this.down[name];
+      const tapped = Boolean(runtime.touch?.pressed.has(name));
+      const isDown =
+        tapped || Boolean(runtime.touch?.down.has(name)) || this.keys[name].some((k) => k.isDown);
+      this.pressedNow[name] = tapped || (isDown && !this.down[name]);
       this.down[name] = isDown;
     }
+    runtime.touch?.pressed.clear();
     const p = this.input.activePointer;
     this.pointer.x = p.worldX;
     this.pointer.y = p.worldY;
     this.pointer.isDown = p.isDown;
     this.pointer.pressed = this.pointerClicked;
     this.pointerClicked = false;
-    Object.assign(
-      this.gamePointer,
-      this.allowed.has("mouse")
-        ? this.pointer
-        : { x: WIDTH / 2, y: HEIGHT / 2, isDown: false, pressed: false },
-    );
+    if (this.mouseAllowed() && (this.pointer.isDown || this.pointer.pressed)) {
+      this.gamePointer.x = this.pointer.x;
+      this.gamePointer.y = this.pointer.y;
+    }
     if (runtime.mode === "studio" && this.phase === "play") this.countBlocked();
+    if (this.log && this.phase === "play") this.logInput(this.log);
   }
 
-  /** controls にない操作を何度も押していたら、制作ページに知らせる。種類ごとに1回だけ */
+  private mouseAllowed() {
+    return this.allowed.has("click") || this.allowed.has("drag");
+  }
+
+  private buildPointer(): PointerState {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const scene = this;
+    return {
+      x: WIDTH / 2,
+      y: HEIGHT / 2,
+      get isDown() {
+        scene.usedInputs.add("drag");
+        return scene.allowed.has("drag") && scene.pointer.isDown;
+      },
+      // ドラッグの始まり（つかむ瞬間）にも使うので、drag だけの作品でも効く
+      get pressed() {
+        return scene.mouseAllowed() && scene.pointer.pressed;
+      },
+    };
+  }
+
+  /** controls にない操作を何度も押していたら、制作ページに知らせる。操作ごとに1回だけ */
   private countBlocked() {
-    const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(kindOfButton));
-    if (this.pointer.pressed) pressed.add("mouse");
-    for (const kind of pressed) {
-      if (this.allowed.has(kind)) continue;
-      const count = (this.blockedPresses.get(kind) ?? 0) + 1;
-      this.blockedPresses.set(kind, count);
-      if (count !== BLOCKED_PRESSES) continue;
-      runtime.post({ source: "gg", type: "blocked-input", kind, used: this.usedKinds.has(kind) });
+    const pressed = new Set(BUTTON_NAMES.filter((n) => this.pressedNow[n]).map(inputOfButton));
+    if (this.pointer.pressed) {
+      // クリックだけの作品で長押ししても困らないので、ドラッグは、コードが使おうとしているときだけ数える
+      if (this.usedInputs.has("drag")) pressed.add("drag");
+      else if (!this.mouseAllowed()) pressed.add("click");
     }
+    for (const input of pressed) {
+      if (this.allowed.has(input)) continue;
+      const count = (this.blockedPresses.get(input) ?? 0) + 1;
+      this.blockedPresses.set(input, count);
+      if (count !== BLOCKED_PRESSES) continue;
+      const used = this.usedInputs.has(input);
+      runtime.post({ source: "gg", type: "blocked-input", input, used });
+    }
+  }
+
+  private logInput(log: PlayLog) {
+    for (const name of BUTTON_NAMES)
+      if (this.pressedNow[name]) log.add(`${BUTTON_LABELS[name]}を押した`);
+    if (this.pointer.pressed && this.mouseAllowed()) {
+      const { x, y } = this.pointer;
+      log.add(`画面を押した 位置(${Math.round(x)}, ${Math.round(y)})`);
+    }
+  }
+
+  /** 止めているあいだは、記録の実際の時間に数えない */
+  skipPause() {
+    this.log?.skipPause();
+  }
+
+  /** 音を鳴らす前に残す。name はコードに書いてある名前、found はその音があるか */
+  private logSound(kind: string, name: string, found: boolean) {
+    this.log?.add(`${kind}「${name}」${found ? "を鳴らした" : "（鳴っていない）"}`);
+    // 「無音」を選んだ素材（代わりが null）は、わざと鳴らしていない
+    if (!found && this.def.standIns?.[name] !== null)
+      this.log?.notice(`${kind}「${name}」は、その名前の音がないので鳴っていません`);
   }
 
   /** 作品のコードがボタンを見たとき。controls にない操作なら、いつも押されていないことにする */
   private button(name: string, state: Record<ButtonName, boolean>) {
     const button = buttonName(name);
-    const kind = kindOfButton(button);
-    this.usedKinds.add(kind);
-    return this.allowed.has(kind) && state[button];
+    const input = inputOfButton(button);
+    this.usedInputs.add(input);
+    return this.allowed.has(input) && state[button];
   }
 
   // ---------- 画面の流れ ----------
@@ -239,13 +372,29 @@ export class GGScene extends Phaser.Scene {
         fontStyle: "bold",
         stroke: "#000000",
         strokeThickness: Math.max(2, Math.round(size / 10)),
-        wordWrap: { width: WIDTH - 160, useAdvancedWrap: true },
+        wordWrap: { width: WIDTH - 140, useAdvancedWrap: true },
       })
       .setOrigin(0.5)
       .setDepth(UI_DEPTH + 1)
       .setResolution(2);
     this.ui.push(t);
     return t;
+  }
+
+  /** 大きな見出し（作品の名前・カウントダウン・結果） */
+  private uiHeading(x: number, y: number, text: string, size: number, color = "#ffffff") {
+    return this.uiText(x, y, text, size, color).setFontFamily(`"${HEADING_FONT}", ${FONT}`);
+  }
+
+  /** 出てくるときに弾ませる。from は最初の大きさ */
+  private popIn(target: Phaser.GameObjects.Text, from: number) {
+    if (REDUCED_MOTION) return;
+    this.tweens.add({
+      targets: target,
+      scale: { from, to: 1 },
+      duration: 260,
+      ease: "Back.easeOut",
+    });
   }
 
   private uiDim(alpha = 0.7) {
@@ -256,19 +405,91 @@ export class GGScene extends Phaser.Scene {
     return r;
   }
 
+  /**
+   * タイトル画面の絵: ぼかして暗くしたサムネイルの上に、そのままのサムネイルを小さく出す。なければ決まった2色のグラデーション。
+   * 絵を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に1枚の絵にしておく
+   */
+  private titleBackground() {
+    const key = TITLE_KEY;
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, WIDTH, HEIGHT);
+      if (!texture) return;
+      const { context } = texture;
+      if (runtime.cover) {
+        context.drawImage(blurred(runtime.cover), 0, 0, WIDTH, HEIGHT);
+        context.fillStyle = "rgb(8 16 30 / 72%)";
+        context.fillRect(0, 0, WIDTH, HEIGHT);
+        const { x, y, width, height } = TITLE_SHOT;
+        context.beginPath();
+        context.roundRect(x - 4, y - 4, width + 8, height + 8, 18);
+        context.fillStyle = "#ffffff";
+        context.fill();
+        context.beginPath();
+        context.roundRect(x, y, width, height, 14);
+        context.clip();
+        context.drawImage(runtime.cover, x, y, width, height);
+      } else {
+        const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
+        TITLE_COLORS.forEach((color, i) => gradient.addColorStop(i, color));
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, WIDTH, HEIGHT);
+        context.fillStyle = "rgb(0 0 0 / 30%)";
+        context.fillRect(0, 0, WIDTH, HEIGHT);
+      }
+      texture.refresh();
+    }
+    this.ui.push(this.add.image(WIDTH / 2, HEIGHT / 2, key).setDepth(UI_DEPTH));
+  }
+
+  /** 文字の後ろに、角の丸い札を敷く */
+  private uiPill(text: Phaser.GameObjects.Text, padX: number, padY: number, color: string) {
+    const { x, y, width, height } = text.setStroke(INK, 0).getBounds();
+    const pill = this.add.graphics().setDepth(UI_DEPTH);
+    const h = height + padY * 2;
+    pill.fillStyle(toColorNumber(color));
+    pill.fillRoundedRect(x - padX, y - padY, width + padX * 2, h, h / 2);
+    this.ui.push(pill);
+  }
+
+  /** 上に名前、左にゲーム画面、右に説明と操作。配置は title-screen.ts で決め、制作ページの見本（ThumbTab.tsx）と同じにする */
   private showTitle() {
     this.setPhase("title");
-    this.uiDim(1);
-    if (runtime.mode === "festival" && runtime.player) {
-      this.uiText(WIDTH / 2, 110, `プレイヤー ${runtime.player}`, 36, "#ffd54f");
+    this.titleBackground();
+    const { layout, controls } = runtime.title!;
+    const { name, x, authorX, description } = layout;
+    // ふちが太いので、はしが切れないように余白を付ける
+    this.uiHeading(WIDTH / 2, 100, name.text, name.size)
+      .setStroke(INK, 14)
+      .setPadding(10);
+    if (description.text) {
+      const text = this.uiText(x, description.y, description.text, description.size);
+      text.setOrigin(0, 0.5).setAlign("left");
+      // 書体で行の高さが違うので、見本と同じ高さになるように行の間をあける
+      const { fontSize } = text.getTextMetrics();
+      text.setLineSpacing(description.size * LINE_HEIGHT - fontSize - text.style.strokeThickness);
     }
-    this.uiText(WIDTH / 2, 220, this.def.title, 72);
-    this.uiText(WIDTH / 2, 310, `作: ${this.def.author}`, 30, "#b0bec5");
-    if (this.def.howToPlay) {
-      this.uiText(WIDTH / 2, 430, this.def.howToPlay, 34, "#e0f7fa");
+    if (controls) {
+      const key = "__gg-controls";
+      if (!this.textures.exists(key)) this.textures.addImage(key, controls);
+      const { y, width, height } = layout.controls;
+      const image = this.add
+        .image(x, y, key)
+        .setOrigin(0)
+        .setDepth(UI_DEPTH + 1);
+      this.ui.push(image.setDisplaySize(width, height));
     }
-    this.uiText(WIDTH / 2, 540, `制限時間 ${this.timeLimit}秒`, 28, "#b0bec5");
-    this.uiText(WIDTH / 2, 630, "スペース / クリック でスタート", 30, "#ffd54f");
+    const author = this.uiText(authorX, 576, `作: ${runtime.meta.author}`, 22, "#cfd8dc");
+    author.setOrigin(0, 0.5);
+    const start = this.uiText(WIDTH / 2, 647, `${startAction()}でスタート`, 32, INK);
+    this.uiPill(start, 34, 12, "#ffd54f");
+  }
+
+  /** サムネイルが替わったとき。タイトル画面を出していれば、すぐ描き直す */
+  private redrawTitle() {
+    const shown = this.phase === "title" && this.ui.length > 0;
+    if (shown) this.clearUi();
+    this.textures.remove(TITLE_KEY);
+    if (shown) this.showTitle();
   }
 
   private startCountdown() {
@@ -285,10 +506,10 @@ export class GGScene extends Phaser.Scene {
       this.countdownShown = n;
       this.clearUi();
       if (n > 0) {
-        this.uiText(WIDTH / 2, HEIGHT / 2, String(n), 160, "#ffd54f");
+        this.popIn(this.uiHeading(WIDTH / 2, HEIGHT / 2, String(n), 180, "#ffd54f"), 1.6);
         playSound("countdown");
       } else {
-        this.uiText(WIDTH / 2, HEIGHT / 2, "スタート！", 120, "#ffd54f");
+        this.popIn(this.uiHeading(WIDTH / 2, HEIGHT / 2, "スタート！", 120, "#ffd54f"), 0.5);
         playSound("start");
         this.startPlay();
       }
@@ -314,11 +535,16 @@ export class GGScene extends Phaser.Scene {
 
   private updatePlay(dt: number) {
     if (this.phase !== "play") return;
+    this.log?.tick(this.elapsed);
     this.safely(() => this.def.update?.call(this.def, this.api, dt));
     if (this.phase !== "play") return;
 
     stepPhysics(this.objects, dt);
+    if (this.log) {
+      for (const o of this.objects) if (!o.alive) this.log.add(`${o._label()} が消えた`);
+    }
     this.objects = this.objects.filter((o) => o.alive);
+    this.log?.watch(() => describeObjects(this, this.objects));
 
     this.elapsed += dt;
     this.runTimers();
@@ -328,8 +554,11 @@ export class GGScene extends Phaser.Scene {
     if (this.timeBar) {
       this.timeBar.width = (WIDTH * left) / this.timeLimit;
       this.timeBar.fillColor = left < 5 ? 0xff5252 : 0x4fc3f7;
+      // 残り5秒は、1秒に2回点滅させる
+      this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
     }
     if (left <= 0) {
+      this.log?.add("制限時間になった");
       if (this.def.onTimeUp) {
         this.safely(() => this.def.onTimeUp!.call(this.def, this.api));
       }
@@ -359,7 +588,9 @@ export class GGScene extends Phaser.Scene {
     const stars = Math.max(0, Math.min(3, Math.round(Number(rawStars) || 0)));
     this.result = { cleared, stars };
     stopMusic();
+    this.log?.add(`ゲームが終わった（${cleared ? "クリア" : "失敗"}・星${stars}）`);
     this.setPhase("ending");
+    runtime.playEnded?.();
   }
 
   private showResult() {
@@ -368,35 +599,126 @@ export class GGScene extends Phaser.Scene {
     this.setPhase("result");
     playSound(r.cleared ? "clear" : "fail");
     this.uiDim(0.75);
-    this.uiText(
+    const heading = this.uiHeading(
       WIDTH / 2,
       220,
       r.cleared ? "クリア！" : "ざんねん…",
       110,
       r.cleared ? "#ffd54f" : "#90caf9",
     );
-    for (let i = 0; i < 3; i++) {
-      this.uiText(WIDTH / 2 + (i - 1) * 120, 380, "★", 110, i < r.stars ? "#ffd54f" : "#455a64");
-    }
+    if (r.cleared) this.popIn(heading, 0.5);
+    this.starsShown = 0;
+    for (let i = 0; i < 3; i++) this.uiStar(i, "#455a64");
     if (runtime.mode === "studio") {
-      this.uiText(WIDTH / 2, 560, "スペース / クリック でもう一度", 32, "#ffffff");
+      this.uiText(WIDTH / 2, 560, `${startAction()}でもう一度`, 32, "#ffffff");
     } else {
       runtime.post({
         source: "gg",
         type: "result",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         cleared: r.cleared,
         stars: r.stars,
       });
     }
   }
 
+  private uiStar(i: number, color: string) {
+    return this.uiText(WIDTH / 2 + (i - 1) * 140, 390, "★", 120, color);
+  }
+
+  /** 取った星を1つずつ出す。3つそろったら紙吹雪 */
+  private updateStars() {
+    const { stars } = this.result!;
+    if (this.starsShown >= stars) return;
+    if (this.phaseTime < FIRST_STAR_SEC + NEXT_STAR_SEC * this.starsShown) return;
+    this.popIn(this.uiStar(this.starsShown, "#ffd54f"), 0);
+    playSound("coin");
+    this.starsShown += 1;
+    if (this.starsShown === 3) this.confetti();
+  }
+
+  /** 紙吹雪: 画面の上から落ちて消える */
+  private confetti() {
+    if (REDUCED_MOTION) return;
+    for (let i = 0; i < 50; i++) {
+      const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+      const paper = this.add
+        .rectangle(Math.random() * WIDTH, -20 - Math.random() * 120, 12, 20, color)
+        .setDepth(UI_DEPTH + 2)
+        .setAngle(Math.random() * 360);
+      this.ui.push(paper);
+      this.tweens.add({
+        targets: paper,
+        x: paper.x + (Math.random() - 0.5) * 240,
+        y: HEIGHT + 40,
+        angle: paper.angle + (Math.random() - 0.5) * 1080,
+        duration: 1000 + Math.random() * 600,
+        onComplete: () => paper.destroy(),
+      });
+    }
+  }
+
   private updateResult() {
+    this.updateStars();
     if (runtime.mode !== "studio" || this.phaseTime < 0.8) return;
     if (this.pressedNow.space || this.pointer.pressed) {
       runtime.skipTitleOnce = true;
       this.scene.restart();
+    }
+  }
+
+  // ---------- サムネイルを撮る ----------
+  /** 撮る側（capture.ts）が見る様子 */
+  progress() {
+    return { phase: this.phase, elapsed: this.elapsed };
+  }
+
+  /**
+   * 今の場面を、サムネイルの大きさの絵にする。into があれば、そこに描く。時間の棒・「スタート！」・当たり判定の枠は写さない。
+   * オリジナル素材は公開できないことがあるので、提出した作品と同じ代わりの絵に替えて撮る
+   */
+  private takeShot(into?: HTMLCanvasElement): HTMLCanvasElement | null {
+    if (this.phase !== "play") return null;
+    this.debugView?.clear();
+    const undo: (() => void)[] = [];
+    for (const o of [this.timeBar, ...this.ui] as (Phaser.GameObjects.Text | undefined)[]) {
+      if (!o?.active || !o.visible) continue;
+      o.setVisible(false);
+      undo.push(() => o.setVisible(true));
+    }
+    // 画面全体が光っている最中（g.flash）は、光を消して撮る
+    const flash = this.cameras.main.flashEffect as { isRunning: boolean };
+    if (flash.isRunning) {
+      flash.isRunning = false;
+      undo.push(() => (flash.isRunning = true));
+    }
+    for (const o of this.objects) {
+      const image = o.alive ? o._image() : null;
+      if (!image) continue;
+      const name = image.texture.key;
+      if (!OWN_ID_RE.test(name)) continue;
+      const { displayWidth, displayHeight, scaleX, scaleY } = image;
+      image.setTexture(this.standInTexture(name, displayWidth, displayHeight));
+      image.setDisplaySize(displayWidth, displayHeight);
+      // 左右・上下の反転（倍率がマイナス）はそのまま
+      image.setScale(image.scaleX * Math.sign(scaleX || 1), image.scaleY * Math.sign(scaleY || 1));
+      undo.push(() => image.setTexture(name).setScale(scaleX, scaleY));
+    }
+    try {
+      const renderer = this.game.renderer;
+      renderer.preRender();
+      this.game.scene.render(renderer);
+      renderer.postRender();
+      const canvas = into ?? document.createElement("canvas");
+      canvas.width = COVER_WIDTH;
+      canvas.height = COVER_HEIGHT;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(this.game.canvas, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+      return canvas;
+    } finally {
+      for (const fn of undo) fn();
     }
   }
 
@@ -408,6 +730,58 @@ export class GGScene extends Phaser.Scene {
     } catch (err) {
       this.fail(err);
     }
+  }
+
+  /** 1色の画像（代わりの色を、画像と同じように扱うため） */
+  private colorTexture(color: string): string {
+    const key = `__gg-color-${color.toLowerCase()}`;
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, 4, 4);
+      if (texture) {
+        texture.context.fillStyle = color;
+        texture.context.fillRect(0, 0, 4, 4);
+        texture.refresh();
+      }
+    }
+    return key;
+  }
+
+  /** 絵文字の画像。w と h の比に合わせて作り、引きのばしても形がゆがまないようにする */
+  private emojiTexture(emoji: string, w: number, h: number): string {
+    const long = 256;
+    const scale = long / Math.max(w, h, 1);
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const key = `__gg-emoji-${emoji}-${cw}x${ch}`;
+    if (!this.textures.exists(key)) {
+      const texture = this.textures.createCanvas(key, cw, ch);
+      if (texture) {
+        const { context } = texture;
+        context.font = `${Math.min(cw, ch) * 0.8}px ${EMOJI_FONT}`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(emoji, cw / 2, ch / 2 + Math.min(cw, ch) * 0.05);
+        texture.refresh();
+      }
+    }
+    return key;
+  }
+
+  /** 作品の standIns に書いてある、代わりの素材（ID・色・絵文字）。なければそのまま返す */
+  private standIn(name: string): string {
+    const map = this.def.standIns;
+    const id = map && Object.hasOwn(map, name) ? map[name] : name;
+    return typeof id === "string" ? id : name;
+  }
+
+  /** オリジナル画像の代わりの絵: 素材があればその ID、なければ色か絵文字から作った画像 */
+  private standInTexture(name: string, w: number, h: number): string {
+    const to = this.standIn(name);
+    if (to !== name && this.textures.exists(to)) return to;
+    const genre = OWN_ID_RE.exec(name)?.[1] as "icon" | "bg";
+    return genre === "icon" && EMOJI_RE.test(to)
+      ? this.emojiTexture(to, w, h)
+      : this.colorTexture(COLOR_RE.test(to) ? to : DEFAULT_COLOR[genre]);
   }
 
   private fail(err: unknown) {
@@ -423,8 +797,8 @@ export class GGScene extends Phaser.Scene {
       runtime.post({
         source: "gg",
         type: "error",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         message,
       });
     } else {
@@ -432,8 +806,8 @@ export class GGScene extends Phaser.Scene {
       runtime.post({
         source: "gg",
         type: "error",
-        title: this.def.title,
-        author: this.def.author,
+        title: runtime.meta.title,
+        author: runtime.meta.author,
         message,
         line,
         code: 500,
@@ -467,6 +841,9 @@ export class GGScene extends Phaser.Scene {
       }
       // 重なり順。書かなければ 0（説明書では必ず書くようAIに頼んでいる）
       if (typeof opts.layer === "number" && Number.isFinite(opts.layer)) o.layer = opts.layer;
+      scene.log?.add(
+        `${o._label()} を作った 位置(${Math.round(o.x)}, ${Math.round(o.y)}) layer ${o.layer}`,
+      );
       return o;
     };
     const num = (v: unknown, fallback: number) =>
@@ -563,18 +940,21 @@ export class GGScene extends Phaser.Scene {
             h?: number;
           } = {},
         ) {
-          const name = String(o.name ?? "");
-          // オリジナル素材の ID（icon-mine-1 など）は、ファイルがなければ透明な四角にする（提出した作品では見えない）
-          const slot = OWN_SLOT_RE.exec(name);
-          if (slot && !scene.textures.exists(name)) {
-            if (!scene.textures.exists(BLANK)) scene.textures.createCanvas(BLANK, 2, 2)?.refresh();
-            const full = slot[1] === "bg";
-            const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), BLANK);
-            shape.setDisplaySize(
-              num(o.w, full ? WIDTH : 64),
-              num(o.h, full ? HEIGHT : num(o.w, 64)),
-            );
-            return track(new GGObject("image", shape, "white"), o);
+          let name = String(o.name ?? "");
+          // オリジナル素材は、ファイルがなければ（提出した作品など）代わりの素材・色・絵文字を出す
+          const own = OWN_ID_RE.exec(name);
+          if (own && !scene.textures.exists(name)) {
+            const to = scene.standIn(name);
+            if (scene.textures.exists(to)) name = to;
+            else {
+              const genre = own[1] as "icon" | "bg";
+              const w = num(o.w, genre === "bg" ? WIDTH : num(o.h, 64));
+              const h = num(o.h, genre === "bg" ? HEIGHT : w);
+              const key = scene.standInTexture(name, w, h);
+              const shape = scene.add.image(num(o.x, WIDTH / 2), num(o.y, HEIGHT / 2), key);
+              shape.setDisplaySize(w, h);
+              return track(new GGObject("image", shape, "white"), o);
+            }
           }
           if (!scene.textures.exists(name)) {
             throw new Error(
@@ -599,12 +979,14 @@ export class GGScene extends Phaser.Scene {
           return scene.button(name, scene.pressedNow);
         },
         get pointer() {
-          scene.usedKinds.add("mouse");
+          if (!scene.mouseAllowed()) scene.usedInputs.add("click");
           return pointer;
         },
       },
       hit(a: GGObject, b: GGObject) {
-        return hit(a, b);
+        const yes = hit(a, b);
+        if (yes) scene.log?.hit(a, b, () => `${a._label()} と ${b._label()} が当たった`);
+        return yes;
       },
       touching(a: GGObject, b: GGObject) {
         return isTouching(a, b);
@@ -642,12 +1024,17 @@ export class GGScene extends Phaser.Scene {
       },
       sound: {
         play(name: string, volume = 1) {
-          playSound(name, volume);
+          const sound = hasSound(name) ? name : scene.standIn(name);
+          scene.logSound("効果音", name, hasSound(sound) || hasBuiltin(sound));
+          playSound(sound, volume);
         },
       },
       music: {
         play(name: string, volume = 0.6) {
-          playMusic(name, volume, true);
+          const music = hasSound(name) ? name : scene.standIn(name);
+          if (hasSound(music)) scene.log?.startMusic(`BGM「${name}」を鳴らし始めた`);
+          else scene.logSound("BGM", name, false);
+          playMusic(music, volume, true);
         },
         stop() {
           stopMusic();

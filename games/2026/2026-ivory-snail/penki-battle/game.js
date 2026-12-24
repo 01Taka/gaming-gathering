@@ -7,12 +7,14 @@
 */
 GG.defineGame({
   api: 1,
-  title: "ペンキだいさくせん",
+  meta: {
+    ver: 2,
+    author: "2026-ivory-snail",
+    title: "ペンキだいさくせん",
+    description: "ペンキで床を自分の色に塗ろう。自分の色の上でもぐると、速く動けてペンキも補給できる！",
+  },
   id: "penki-battle",
-  ver: 2,
-  author: "2026-ivory-snail",
-  controls: "all",
-  howToPlay: "矢印/WASDで移動、マウス長おし(かスペース)でペンキ発射、シフトで自分の色にもぐって高速移動＆補給！",
+  controls: { move: "移動", space: "長押しで発射", shift: "長押しで潜って補給", drag: "ねらって発射" },
   timeLimit: 45,
   background: "#2b2d42",
 

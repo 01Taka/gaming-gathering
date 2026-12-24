@@ -25,14 +25,33 @@
       生徒のコードはここでだけ動くので、制作ページの下書きなどには触れられない。
       ・制作ページとテストプレイから: postMessage で { type: "run", code, assets } が届く
       ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
+      ・どこから開いても、スマホなら ?touch=1 を付ける
     -->
     <div id="gg-root"></div>
+    <script src="../gg-font.js"></script>
     <script src="../gg-engine.js"></script>
     <script>
       (function () {
-        GG.config({ mode: "studio" });
+        GG.config({ mode: "studio", font: window.__ggFont });
         var params = new URLSearchParams(location.search);
         var game = params.get("game");
+        // スマホ: 画面にスティックとボタンを出す
+        if (params.get("touch") === "1") {
+          GG.config({
+            touch: true,
+            pad: { place: params.get("place"), lock: params.get("lock") !== "0" },
+          });
+          // 遊んでいる途中で、操作の設定を変えた
+          window.addEventListener("message", function (e) {
+            if (
+              e.source === parent &&
+              e.data &&
+              e.data.source === "gg-studio" &&
+              e.data.type === "pad"
+            )
+              GG.config({ pad: e.data.pad });
+          });
+        }
 
         function load(src) {
           return new Promise(function (resolve) {
@@ -63,7 +82,7 @@
           return;
         }
 
-        // 終わらないくり返しの見張り。制作ページが、作品の while や for の中にこの呼び出しを差し込む（loop-guard.js）。
+        // 終わらないくり返しの見張り。制作ページが、作品の while や for の中にこの呼び出しを差し込む（loop-guard.ts）。
         // 1回の処理（1コマ分の update など）の中で LOOP_LIMIT_MS を過ぎたら、知らせてから止める
         var LOOP_LIMIT_MS = 2000;
         var loopStart = 0; // 今の処理で、はじめてくり返しに入った時刻（0 はまだ）
@@ -90,6 +109,15 @@
           throw new Error(line + " 行目の " + loop + " のくり返しが終わりません");
         };
 
+        // 今の場面の画像を返す（遊んでいる途中でなければ空）
+        function sendShot() {
+          parent.postMessage({ source: "gg-play", type: "shot", image: GG.shot() || "" }, "*");
+        }
+        window.addEventListener("keydown", function (e) {
+          if (e.code !== "KeyX" || e.repeat) return;
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) sendShot();
+        });
+
         var started = false;
         window.addEventListener("message", function (e) {
           if (e.source !== parent) return;
@@ -99,20 +127,28 @@
             GG.config({ debug: msg.on === "only" ? "only" : !!msg.on });
             return;
           }
-          if (msg.type === "snapshot") {
-            parent.postMessage({ source: "gg", type: "snapshot", data: GG.snapshot() }, "*");
+          if (msg.type === "shot") {
+            sendShot();
             return;
           }
-          if (msg.type === "key") {
-            // テストプレイの画面のボタン（スマホ用）。キーボードのかわりにする
-            var key = new KeyboardEvent(msg.down ? "keydown" : "keyup", { code: msg.code });
-            Object.defineProperty(key, "keyCode", { value: msg.keyCode }); // Phaser が見る番号
-            window.dispatchEvent(key);
+          if (msg.type === "pause") {
+            GG.pause(msg.on === true);
+            return;
+          }
+          // 自動で撮るかどうかと、替わったサムネイル
+          if (msg.type === "cover") {
+            GG.config({ record: !!msg.auto, cover: msg.cover });
             return;
           }
           if (msg.type !== "run" || started) return;
           started = true;
-          GG.config({ debug: msg.debug === "only" ? "only" : !!msg.debug });
+          GG.config({
+            debug: msg.debug === "only" ? "only" : !!msg.debug,
+            cover: msg.cover,
+            // 遊び終わったか途中で閉じたら、その場面を送る
+            record: msg.coverAuto === true,
+            log: true,
+          });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる
           var s = document.createElement("script");

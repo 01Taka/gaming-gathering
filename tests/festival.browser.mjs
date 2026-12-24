@@ -1,5 +1,7 @@
 // 文化祭プレイヤーを本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・無限ループ・エラー・読み込めない作品を飛ばして、次の作品に進む（ファイルから直接開いたときも）
+//   ・準備画面の裏で読み込み、スペース1回で始まる
+//   ・待機・準備・最終結果の画面に、作品の情報（works.js）とプレイヤーの番が出る
 //   ・結果が出たあとに管理者キーでスキップしても、1本は1回だけ数える
 // Playwright は作品の枠（iframe）にも入りこむので、固まった作品があると、次の作品まで止まって見える。
 // ふだんの Chrome と同じ動きで確かめるため、Chrome を自分で起動し、外側のページだけに DevTools でつなぐ。
@@ -35,7 +37,7 @@ if (!chrome) {
 }
 
 const define = (title, body) =>
-  `GG.defineGame({ api: 1, title: "${title}", author: "test-member", timeLimit: 5, ${body} });`;
+  `GG.defineGame({ api: 1, meta: { title: "${title}", author: "test-member" }, controls: { space: "x" }, timeLimit: 5, ${body} });`;
 const GAMES = {
   quick: define("quick", "update(g) { if (g.time > 0.3) g.end({ cleared: true, stars: 3 }); }"),
   // 描画の遅い環境（CI）でも同じ時刻に固まるよう、ゲームの中の時間ではなく実際の時間で固める。
@@ -44,6 +46,8 @@ const GAMES = {
   "load-hang": "while (true) {}",
   error: define("error", "update(g) { if (g.time > 0.3) nothing.x = 1; }"),
   syntax: "GG.defineGame({ api: 1, ",
+  // 準備画面の裏で、キーボードの入力を取ろうとする。始まったあと、→ が届けば終わる
+  focus: `${define("focus", 'update(g) { if (g.input.isDown("right")) g.end({ stars: 1 }); }').replace('space: "x"', 'move: "x"')} setInterval(() => window.focus(), 100);`,
 };
 const SETS = {
   hang: ["test/hang", "test/quick"],
@@ -51,6 +55,8 @@ const SETS = {
   "load-hang": ["test/load-hang", "test/quick"],
   skip: ["test/quick", "test/quick"],
   sound: ["test/sound"],
+  focus: ["test/focus"],
+  screens: ["test/quick", "test/missing", "test/quick"],
 };
 
 const work = mkdtempSync(join(tmpdir(), "gg-festival-"));
@@ -82,7 +88,33 @@ writeFileSync(
   })});`,
 );
 
-const MIME = { ".html": "text/html", ".js": "text/javascript" };
+// 待機画面と準備画面に出す情報。test/quick だけ、サムネイルもある
+writeFileSync(
+  join(site, "works.js"),
+  `window.__ggWorks = ${JSON.stringify({
+    "test/quick": {
+      title: "はやいゲーム",
+      author: "test-member",
+      description: "すぐに終わるよ",
+      controls: [
+        { icon: "move", text: "移動" },
+        { icon: "space", text: "ジャンプ" },
+      ],
+      timeLimit: 30,
+      cover: true,
+    },
+  })};`,
+);
+cpSync(
+  join(root, "games", "samples", "apple-catch", "cover.jpg"),
+  join(site, "games", "test", "quick.jpg"),
+);
+
+const MIME = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css", // これがないと、ブラウザが CSS を使わない
+};
 const server = createServer((req, res) => {
   try {
     const file = join(site, new URL(req.url, "http://x").pathname);
@@ -150,6 +182,7 @@ async function openPage() {
     });
   return {
     send,
+    close: () => child.kill("SIGKILL"),
     async evaluate(fn, ...args) {
       const r = await send("Runtime.evaluate", {
         expression: `(${fn})(...${JSON.stringify(args)})`,
@@ -197,10 +230,20 @@ function recorder(isHidden) {
   let shown = "";
   const watch = () => {
     const screen = document.querySelector(".screen.active")?.id ?? "play";
-    if (screen !== shown) add((shown = screen));
+    // 準備画面で飛ばすと、すぐ次の作品の準備画面になるので、何本目かも見る
+    const progress = document.getElementById("swap-progress").textContent;
+    const now = screen === "swap" ? screen + progress : screen;
+    if (now === shown) return;
+    shown = now;
+    add(screen);
   };
   addEventListener("DOMContentLoaded", () => {
-    const options = { subtree: true, attributes: true, attributeFilter: ["class"] };
+    const options = {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    };
     new MutationObserver(watch).observe(document.body, options);
     watch();
   });
@@ -217,7 +260,7 @@ function recorder(isHidden) {
 }
 
 /** 待機画面からセットを選んで、最初の作品を始める */
-async function start(kind, setName, { hidden = false } = {}) {
+async function start(kind, setName, { hidden = false, inLobby, atSwap } = {}) {
   const page = await openPage();
   opened.getStore().push(page);
   await page.send("Page.enable");
@@ -229,8 +272,10 @@ async function start(kind, setName, { hidden = false } = {}) {
   for (let i = 0; i < Object.keys(SETS).indexOf(setName); i++) {
     await page.press("ArrowDown", "ArrowDown", 40);
   }
+  await inLobby?.(page);
   await space(page);
   await has(page, "swap");
+  await atSwap?.(page);
   await space(page);
   return page;
 }
@@ -249,11 +294,33 @@ const hung = (page) =>
 const log = (page) => page.evaluate(() => window.__log);
 async function final(page) {
   await has(page, "final");
+  await until("結果が出そろう", 10000, () =>
+    page.evaluate(() => document.getElementById("final").classList.contains("done")),
+  );
   return page.evaluate(() => ({
     stars: document.getElementById("final-stars").textContent,
     rows: [...document.querySelectorAll("#final-table tr")].map((tr) => tr.children[2].className),
   }));
 }
+/** 準備画面に出ているもの */
+const swap = async (page) => {
+  await sleep(300); // サムネイルが読み込まれるまで
+  return page.evaluate(() => {
+    const text = (id) => document.getElementById(id).textContent;
+    return {
+      player: document.getElementById("swap").dataset.player,
+      turn: text("swap-turn"),
+      title: text("swap-title"),
+      description: text("swap-description"),
+      start: text("swap-start"),
+      controls: [...document.querySelectorAll("#swap-controls li")].map(
+        (li) => `${li.querySelector("img").naturalWidth > 0} ${li.textContent}`,
+      ),
+      image: document.querySelector("#swap-cover img")?.naturalWidth > 0,
+      stars: document.querySelectorAll("#swap-stars span:not(.empty)").length,
+    };
+  });
+};
 const timeOf = (list, what) => list.find((l) => l[1] === what)?.[0];
 
 const tests = {
@@ -278,13 +345,19 @@ const tests = {
     const page = await start("file", "load-hang");
     await has(page, "swap", 2);
     const list = await log(page);
-    const waited = list.filter((l) => l[1] === "swap")[1][0] - timeOf(list, "play");
+    const waited = list.filter((l) => l[1] === "swap")[1][0] - timeOf(list, "swap");
     assert.ok(waited > 13000 && waited < 22000, `飛ばすまで ${waited}ms`);
   },
   "エラー・文法エラー・ない作品を飛ばす（file）": async () => {
     const page = await start("file", "broken");
     for (const n of [2, 3, 4]) {
       await has(page, "swap", n);
+      if (n === 2) {
+        // 準備画面の裏で動かないと分かっても、スペースが押されるまでは次の人の番にしない
+        await has(page, "error", 2);
+        await sleep(3500);
+        assert.equal((await log(page)).filter((l) => l[1] === "swap").length, 2);
+      }
       await space(page);
     }
     assert.deepEqual(await final(page), { stars: "3 / 12", rows: ["", "", "", "stars"] });
@@ -310,23 +383,107 @@ const tests = {
     await space(page);
     assert.deepEqual(await final(page), { stars: "6 / 6", rows: ["stars", "stars"] });
   },
+  "効果音つきの作品が動く（file）": async () => {
+    const page = await start("file", "sound");
+    assert.deepEqual(await final(page), { stars: "2 / 3", rows: ["stars"] });
+  },
   "画面が隠れているあいだは飛ばさない（http）": async () => {
     const page = await start("http", "hang", { hidden: true });
     await has(page, "ready");
     await hung(page);
     await sleep(13000);
-    assert.equal((await log(page)).at(-1)[1], "ready");
+    assert.equal((await log(page)).at(-1)[1], "play");
     await page.evaluate(() => (window.__hidden = false));
     await has(page, "swap", 2, 15000);
   },
-  "効果音つきの作品が動く（file）": async () => {
-    const page = await start("file", "sound");
-    assert.deepEqual(await final(page), { stars: "2 / 3", rows: ["stars"] });
+  "待機・準備・最終結果の画面（file）": async () => {
+    // 人数を2人にしてから始める
+    const page = await start("file", "screens", {
+      inLobby: async (p) => {
+        const lobby = await p.evaluate(async () => {
+          await document.fonts.load('20px "Dela Gothic One"');
+          const set = document.querySelector(".set.selected");
+          return {
+            font: document.fonts.check('20px "Dela Gothic One"'),
+            text: set.lastElementChild.textContent,
+            covers: [...set.querySelectorAll(".cover")].map((c) => c.childElementCount),
+            wall: document.querySelectorAll(".wall-row").length,
+          };
+        });
+        assert.deepEqual(lobby, { font: true, text: "3本・約4分", covers: [1, 0, 1], wall: 3 });
+        await p.press("ArrowRight", "ArrowRight", 39);
+      },
+      atSwap: async (p) =>
+        assert.deepEqual(await swap(p), {
+          player: "1",
+          turn: "プレイヤー1の番！",
+          title: "はやいゲーム",
+          description: "すぐに終わるよ",
+          start: "スペース でスタート",
+          controls: ["true 移動", "true ジャンプ"],
+          image: true,
+          stars: 0,
+        }),
+    });
+    await has(page, "swap", 2);
+    // 情報のない作品でも、止まらずに紺色で出る
+    assert.deepEqual(await swap(page), {
+      player: "2",
+      turn: "プレイヤー2の番！",
+      title: "",
+      description: "",
+      start: "スペース でスタート",
+      controls: [],
+      image: false,
+      stars: 3,
+    });
+    await space(page);
+    await has(page, "swap", 3);
+    await space(page);
+    // 途中でスペースを押すと、残りを飛ばして全部出る。すぐには待機画面に戻らない
+    await has(page, "final");
+    const done = () =>
+      page.evaluate(() => [
+        document.getElementById("final").classList.contains("done"),
+        document.getElementById("final-stars").textContent,
+      ]);
+    assert.deepEqual(await done(), [false, "0 / 9"]);
+    await space(page);
+    assert.deepEqual(await done(), [true, "6 / 9"]);
+    await space(page);
+    assert.equal((await log(page)).at(-1)[1], "final");
+    await sleep(1700);
+    await space(page);
+    await has(page, "lobby", 2, 2000);
+  },
+  "準備画面の裏で読み込み、スペース1回で始まる（file）": async () => {
+    const page = await start("file", "focus", {
+      atSwap: async (p) => {
+        await has(p, "ready");
+        await sleep(1500);
+        assert.deepEqual(
+          (await log(p)).map((l) => l[1]),
+          ["lobby", "swap", "ready"],
+        );
+      },
+    });
+    await has(page, "play", 1, 1000);
+    // スペースのあと画面を押さなくても、キーがゲームに届く
+    await page.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    assert.deepEqual(await final(page), { stars: "1 / 3", rows: ["stars"] });
   },
 };
 
-// 1つずつ別の Chrome で動かす。重くなりすぎないよう、同時に4つまで
-const queue = Object.entries(tests);
+// 1つずつ別の Chrome で動かす。描画が重く、4つ同時だと遅い CI でゲームの時間が伸びて待ちきれないので、2つまで
+// 1/3 のように渡すと、その分だけ動かす（CI で台数を分ける。上の順番は、3つに分けたときに長いものが固まらないようにしてある）
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const queue = Object.entries(tests).filter((_, i) => i % parts === part - 1);
+assert.ok(queue.length, `動かすテストがありません: ${process.argv[2]}`);
 let failed = 0;
 async function worker() {
   for (let t = queue.shift(); t; t = queue.shift()) {
@@ -340,9 +497,11 @@ async function worker() {
       const logs = await Promise.all(pages.map((p) => log(p).catch((e) => e.message)));
       console.error(`FAIL ${name}\n${err.stack}\n記録: ${JSON.stringify(logs)}`);
     }
+    // 終わったページの動き（描画）が、次のテストのゲームを遅くしないように
+    for (const p of pages) p.close();
   }
 }
-await Promise.all([worker(), worker(), worker(), worker()]);
+await Promise.all([worker(), worker()]);
 for (const c of children) c.kill("SIGKILL");
 server.close();
 await sleep(500);

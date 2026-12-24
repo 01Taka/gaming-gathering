@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { parse as parseJs } from "acorn";
 
-import { guardLoops } from "../apps/studio/loop-guard.js";
+import { guardLoops } from "../packages/shared/src/index.ts";
 
 // 結果を return で返して比べたいので、いちばん外の return を許す
 const parse = (code, options) => parseJs(code, { ...options, allowReturnOutsideFunction: true });

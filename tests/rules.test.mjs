@@ -1,15 +1,23 @@
 // 作品ID・安全な名前・コードへの書き戻しの決まりを確かめる（npm test）
 import assert from "node:assert/strict";
 import {
+  checkPackage,
+  coverBytes,
+  coverProblem,
+  dropSetup,
   GAME_ID_RE,
+  hideMeta,
+  LIMITS,
+  linesAround,
   newGameId,
   parseNotes,
+  parseSetup,
   readMeta,
   sanitizeSlug,
   setMetaFields,
   SLUG_RE,
   workFolderName,
-} from "../apps/studio/rules.js";
+} from "../packages/shared/src/index.ts";
 
 // 作品ID: 英小文字1文字 + 英小文字・数字7文字
 for (let i = 0; i < 200; i++) {
@@ -48,15 +56,14 @@ assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "k7q2xm4p-cat-fish");
 assert.equal(workFolderName("k7q2xm4p", ""), "k7q2xm4p-game");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
-// コードへの書き戻し: あれば書き換え、なければ説明書の並び（api・gameId・ver・author → title・slug）に足す。メモの中はさわらない
+// コードへの書き戻し: あれば書き換え、なければ足す（gameId は api の下、ほかは gameId の下の meta）。メモの中はさわらない
 const code = `/* #GG-NOTES
 変更点:
 - id: "memo" ver: 9 はメモなので変えない
 */
 GG.defineGame({
   api: 1,
-  title: "ねこと魚",
-  author: "2026-kind-gull",
+  meta: { title: "ねこと魚", author: "2026-kind-gull" },
   setup(g) {},
 });
 `;
@@ -66,13 +73,15 @@ assert.deepEqual(readMeta(filled), {
   author: "2026-kind-gull",
   id: "k7q2xm4p",
   slug: "cat-fish",
-  controls: "",
+  controls: null,
+  timeLimit: null,
+  description: "",
   ver: 3,
 });
 assert.ok(filled.includes('- id: "memo" ver: 9'));
 assert.ok(
   filled.includes(
-    'api: 1,\n  gameId: "k7q2xm4p",\n  ver: 3,\n  title: "ねこと魚",\n  slug: "cat-fish",\n  author:',
+    'api: 1,\n  gameId: "k7q2xm4p",\n  meta: {\n    ver: 3,\n    author: "2026-kind-gull",\n    title: "ねこと魚",\n    slug: "cat-fish",\n  },\n  setup',
   ),
 );
 // 足す順番が違っても同じ並びになる
@@ -88,7 +97,9 @@ assert.deepEqual(readMeta(again), {
   author: "2026-kind-gull",
   id: "zzzzzzzz",
   slug: "cat-fish",
-  controls: "",
+  controls: null,
+  timeLimit: null,
+  description: "",
   ver: 4,
 });
 // 書き戻しを2回しても同じ
@@ -134,7 +145,7 @@ assert.equal(readMeta('GG.defineGame({ id: "k7q2xm4p", setup(g) {} });').id, "")
 console.log("rules: ok");
 
 // 不安定・新しいAI: 今のコードに文法エラーがなければ、説明書のお手本を省く
-const { buildPrompt } = await import("../apps/studio/prompts.js");
+const { buildPrompt } = await import("../apps/studio/prompts.ts");
 const guide =
   "# 説明書\n\n## 使えるAPI\n\nAPI\n\n## お手本（完成品）\n\nSAMPLE\n\n## メモの書き方\n\nMEMO\n";
 const promptCtx = {
@@ -153,14 +164,32 @@ for (const id of ["unstable", "newai"]) {
   assert.ok(withSample.includes("SAMPLE"));
   assert.ok(!without.includes("SAMPLE") && without.includes("MEMO") && without.includes("API"));
 }
+// バグった: 記録があれば付ける。止まっていない・遅れていないなら、時計のことは書かない
+{
+  const { recordText } = await import("../apps/studio/game-texts.ts");
+  const events = Array.from({ length: 100 }, (_, i) => ({
+    t: i / 10,
+    real: i / 10,
+    text: `e${i}`,
+  }));
+  const data = { time: 10, real: 10.1, events, notices: [], objects: [] };
+  const record = recordText(data);
+  assert.match(record, /- 特になし/);
+  assert.match(record, /…前の 20 件は省略\n2\.00秒 e20\n/);
+  assert.match(recordText({ ...data, real: 12 }), /2\.0 秒遅れている/);
+  const music = { t: 0, real: 0, text: "BGM", early: true };
+  assert.match(recordText({ ...data, music }), /で終わり）\n開始前（カウントダウン中） BGM\n…前の/);
+  const ctx = { ...promptCtx, values: { problem: "敵が見えない" } };
+  assert.ok(buildPrompt("bug", { ...ctx, record }).text.includes(record));
+  assert.ok(!buildPrompt("bug", ctx).text.includes("記録"));
+}
 console.log("prompts: ok");
 
 // ver（制作ページだけが数える版の番号）は AI に送る文章に出さない
 {
-  const { hideVer } = await import("../apps/studio/prompts.js");
   const withVer =
-    'GG.defineGame({\n  api: 1,\n  title: "t",\n  ver: 3,\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
-  assert.equal(hideVer(withVer), withVer.replace("  ver: 3,\n", ""));
+    'GG.defineGame({\n  api: 1,\n  meta: { title: "t", ver: 3 },\n  setup(g) {\n    g.add.box({ ver: 2 });\n  },\n});';
+  assert.equal(hideMeta(withVer), withVer.replace('  meta: { title: "t", ver: 3 },\n', ""));
   const ctxV = {
     ...promptCtx,
     code: withVer,
@@ -198,7 +227,7 @@ console.log("prompts (ver): ok");
   assert.match(on.text, /優先して使ってください/);
   const none = make("", "");
   assert.deepEqual(none.problems, []);
-  assert.ok(!none.text.includes("取り込んだ素材"));
+  assert.ok(!none.text.includes("## このゲームに取り込んだ素材"));
   const off = make("off", own);
   assert.deepEqual(off.problems, []);
   assert.ok(off.text.includes(own) && !off.text.includes("CATALOG"));
@@ -218,3 +247,155 @@ console.log("prompts (assets): ok");
   }
 }
 console.log("samples: ok");
+
+// サムネイル: AI の答え（#GG-SETUP）を読み取り、コードからは外す
+{
+  const { buildThumbPrompt } = await import("../apps/studio/prompts.ts");
+  const answer =
+    "/* #GG-SETUP\ntitle: ねこと魚: 海\nslug: cat-fish\ncolorTop: #1e3c72\nfoo: 1\n*/\n";
+  assert.deepEqual(parseSetup(answer), {
+    title: "ねこと魚: 海",
+    slug: "cat-fish",
+  });
+  assert.deepEqual(parseSetup('```text\n#GG-SETUP\ndescription: "よける"\n```\nどうぞ\ntitle: x'), {
+    description: "よける",
+  });
+  assert.equal(parseSetup("title: x"), null);
+  const body =
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  setup(g) {\n    g.title({ title: "x" });\n  },\n});';
+  const memo = "/* #GG-NOTES\n変更点: なし\n*/\n";
+  assert.equal(dropSetup(memo + answer + body), memo + body);
+
+  // 足して外すと元に戻る。1行に続けて書いたコードでも同じ
+  const fields = {
+    ver: 2,
+    author: "2026-kind-gull",
+    title: "t",
+    slug: "t-t",
+    description: '1行目\n2行目 "引用"',
+  };
+  const oneLine = 'GG.defineGame({ api: 1, gameId: "k7q2xm4p", setup(g) {} });';
+  for (const c of [memo + body, oneLine]) {
+    const full = setMetaFields(c, fields);
+    const { id, controls, timeLimit, ...rest } = readMeta(full);
+    assert.equal(timeLimit, null);
+    assert.deepEqual(rest, fields);
+    assert.equal(id, "k7q2xm4p");
+    assert.equal(controls, null);
+    new Function(full);
+    assert.equal(hideMeta(full).replace(/\s+/g, " "), c.replace(/\s+/g, " "));
+  }
+
+  // AI に送る文章に、制作ページが管理する項目を出さない
+  const full = setMetaFields(body, fields);
+  for (const id of ["unstable", "newai", "revert"]) {
+    const { text } = buildPrompt(id, {
+      ...promptCtx,
+      code: full,
+      revertTo: { ver: 1, code: full },
+      values: { ver: "1", wish: "x" },
+    });
+    assert.ok(text.includes('gameId: "k7q2xm4p"'), id);
+    assert.ok(!/2026-kind-gull|meta|description|slug/.test(text), id);
+  }
+  assert.match(buildPrompt("new", promptCtx).text, /#GG-SETUP\ntitle:/);
+  assert.match(buildPrompt("new", promptCtx).text, /はじめて game\.js を出すときだけ/);
+
+  // サムネイルの修正依頼: 今のコードと今の値がそろっていて、それだけで頼める
+  const ask = buildThumbPrompt(full, "明るく");
+  assert.ok(ask.includes(hideMeta(full).trimEnd()));
+  assert.match(
+    ask,
+    /## 今の #GG-SETUP\n\n```text\n#GG-SETUP\ntitle: t\ndescription: 1行目 2行目 "引用"\n```/,
+  );
+  assert.ok(ask.includes("明るく"));
+  assert.ok(!ask.includes("2026-kind-gull"));
+}
+console.log("setup: ok");
+
+// サムネイル: 640×360 の JPEG だけを受け取り、使えないものはないのと同じにする
+{
+  // JPEG の印 → 飛ばす区切り（APP0）→ 縦横の書いてある区切り（SOF0）
+  const jpeg = (w, h, extra = 0) =>
+    Uint8Array.from([
+      ...[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8],
+      ...[h >> 8, h & 255, w >> 8, w & 255, 3],
+      ...new Array(20 + extra).fill(0),
+    ]);
+  const url = (bytes, type = "image/jpeg") =>
+    `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+  const good = jpeg(640, 360);
+  assert.equal(coverProblem(good), "");
+  assert.match(coverProblem(jpeg(1280, 720)), /大きさ/);
+  assert.match(coverProblem(jpeg(640, 360, LIMITS.cover)), /大きすぎ/);
+  assert.match(coverProblem(Uint8Array.from([0x89, 0x50, 0x4e, 0x47])), /JPEG/);
+  assert.match(coverProblem(new Uint8Array()), /JPEG/);
+  assert.match(coverProblem(good.slice(0, 9)), /読めません/);
+  assert.deepEqual(coverBytes(url(good)), good);
+  for (const bad of [
+    undefined,
+    "",
+    url(good, "image/png"),
+    `${url(good)}") , url("x`,
+    url(jpeg(1, 1)),
+  ])
+    assert.equal(coverBytes(bad), null);
+
+  const code = new TextEncoder().encode('GG.defineGame({ api: 1, controls: { move: "移動" } });');
+  const pack = (data) =>
+    checkPackage([
+      { name: "game.js", data: code },
+      { name: "cover.jpg", data },
+    ]);
+  assert.deepEqual(pack(good).cover, good);
+  assert.deepEqual(pack(good).warnings, []);
+  const broken = pack(jpeg(1, 1));
+  assert.equal(broken.cover, null);
+  assert.deepEqual(broken.errors, []);
+  assert.match(broken.warnings[0], /サムネイル/);
+}
+console.log("cover: ok");
+
+// meta: 文字の中の { } や setup( でも読みまちがえず、ゲームの中の meta は見ない
+{
+  const base =
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: { move: "移動" },\n  setup(g) {},\n});';
+  const how = '{ と } と setup( と `x` と "y" と $& をよけよう';
+  const full = setMetaFields(base, { title: "a", description: how });
+  new Function(full);
+  assert.equal(readMeta(full).description, how);
+  assert.deepEqual(readMeta(full).controls, { move: "移動" });
+  assert.equal(hideMeta(full), base);
+  assert.equal(readMeta(setMetaFields(full, { description: "" })).description, "");
+  assert.equal(setMetaFields(full, {}), full);
+  const inGame =
+    'GG.defineGame({ api: 1, make() { return { meta: { title: "x" } }; }, setup() {} });';
+  assert.equal(readMeta(inGame).title, "");
+  assert.equal(hideMeta(inGame), inGame);
+}
+console.log("meta: ok");
+
+// 制限時間は、メモやゲームの中の値と取り違えない
+assert.equal(
+  readMeta(
+    "/* #GG-NOTES\n変更点: timeLimit: 60 を 30 に変えた\n*/\nGG.defineGame({ timeLimit: 30, setup() { f({ timeLimit: 9 }); } });",
+  ).timeLimit,
+  30,
+);
+
+// AI に伝える場所: 行番号のかわりに前後の行。meta は見せない
+{
+  const full = setMetaFields(
+    'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  controls: x,\n\n  setup(g) {\n    a();\n  },\n});',
+    { ver: 2, title: "t", author: "a" },
+  );
+  const lineOf = (text) => full.split("\n").findIndex((l) => l.includes(text)) + 1;
+  assert.equal(
+    linesAround(full, lineOf("controls")),
+    '    api: 1,\n    gameId: "k7q2xm4p",\n→   controls: x,\n    setup(g) {\n      a();',
+  );
+  assert.equal(linesAround(full, 1), '→ GG.defineGame({\n    api: 1,\n    gameId: "k7q2xm4p",');
+  assert.equal(linesAround(full, lineOf("title")), "");
+  assert.equal(linesAround(full, 99), "");
+}
+console.log("linesAround: ok");

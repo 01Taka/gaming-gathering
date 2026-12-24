@@ -1,6 +1,6 @@
 // メンバーIDの計算が変わっていないか・重ならないかを確かめる（npm run test:member-id）
 import assert from "node:assert/strict";
-import { standardIndex, toMemberId, WORDS_A, WORDS_B } from "../apps/studio/member-id.js";
+import { standardIndex, toMemberId, WORDS_A, WORDS_B } from "../packages/shared/src/index.ts";
 
 // 単語リストは各512語・重なりなし
 for (const list of [WORDS_A, WORDS_B]) {

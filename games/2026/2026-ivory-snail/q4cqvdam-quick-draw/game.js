@@ -7,14 +7,16 @@ GG.defineGame({
   // ---- ここから変えない（そのまま写す） ----
   api: 1,
   gameId: "q4cqvdam",
-  ver: 1,
-  author: "2026-ivory-snail",
+  meta: {
+    ver: 1,
+    author: "2026-ivory-snail",
+    title: "早押しダッシュ！",
+    slug: "quick-draw",
+    description: "合図が「！」に変わったらすぐ押そう。早すぎるとフライングで失敗！",
+  },
 
   // ---- ここから変えてよい ----
-  title: "早押しダッシュ！",
-  slug: "quick-draw",
-  controls: "space",
-  howToPlay: "合図が「！」に変わったらすぐスペース！",
+  controls: { space: "早押し" },
   timeLimit: 30,
   background: "#1e293b",
 

@@ -1,84 +1,420 @@
+@import "./card.css";
+
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
-  background: #f6f7f9;
-  color: #1d2430;
-  font-family: system-ui, "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
   font-size: 15px;
+  /* 横に持ったとき、カメラの切り欠きに隠れないように */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 a {
-  color: #2f6fde;
+  color: var(--accent);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .top {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: #1d2430;
-  color: #fff;
+  background: var(--night);
+  color: var(--night-ink);
 }
 .top a {
-  color: #fff;
+  color: inherit;
 }
 .logo {
   font-weight: 700;
   text-decoration: none;
 }
+.top-end {
+  margin-left: auto;
+}
 main {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 16px 48px;
 }
 h1 {
   font-size: 26px;
-  margin: 8px 0 8px;
+  margin: 8px 0;
 }
 h2 {
-  font-size: 18px;
-  margin: 28px 0 10px;
+  font-size: 20px;
+  margin: var(--gap-l) 0 12px;
 }
 .lead {
-  color: #5b6576;
+  color: var(--quiet);
   margin: 0 0 24px;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* 作品のカードの並び。1枚の見た目は card.css */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(max(150px, 17%), 1fr));
+  gap: var(--gap);
 }
-.card {
-  display: block;
-  background: #fff;
-  border: 1px solid #d8dde5;
-  border-radius: 10px;
-  padding: 16px;
-  color: inherit;
+/* トップページ */
+.welcome {
+  padding: clamp(20px, 4vw, 48px);
+  border-radius: var(--radius-l);
+  background: var(--night);
+  color: var(--night-ink);
+}
+.welcome h1 {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 5vw, 44px);
+  font-weight: 900;
+  line-height: 1.25;
+}
+.welcome h1 span {
+  display: inline-block;
+}
+.welcome p {
+  margin: 0 0 var(--gap-l);
+  color: var(--night-quiet);
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+}
+.door {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 20px;
+  border-radius: var(--radius);
+  color: var(--night-ink);
   text-decoration: none;
-  text-align: left;
+}
+.door-icon {
+  font-size: 34px;
+  line-height: 1;
+}
+.door strong {
+  font-size: 26px;
+  font-weight: 900;
+}
+.door > :last-child {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+.door-make {
+  background: var(--accent);
+}
+.door-play {
+  background: var(--star);
+  color: var(--star-ink);
+}
+.door-festival {
+  background: #b3364a;
+}
+.door:hover {
+  filter: brightness(1.08);
+}
+.door:focus-visible {
+  outline-color: var(--night-ink);
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* ギャラリー: ピックアップ（pickup.ts） */
+.pickup {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: var(--night);
+  color: var(--night-ink);
+}
+/* 縦のスクロールと拡大はブラウザに任せ、横の動きだけをスワイプに使う */
+.pickup-slides {
+  display: grid;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.pickup-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  visibility: hidden;
+}
+.pickup-slide.is-on {
+  visibility: visible;
+}
+.pickup-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: clamp(20px, 3vw, 40px);
+  color: var(--night-quiet);
+}
+.pickup-text h2 {
+  margin: 4px 0 8px;
+  color: var(--night-ink);
+  font-size: clamp(24px, 3.6vw, 40px);
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+/* 題名の長さが違っても、ボタンはいつも同じ場所 */
+.pickup-text h2 ~ button {
+  margin-top: auto;
+  padding: 12px 32px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--star);
+  color: var(--star-ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pickup-text span:last-of-type {
+  margin-bottom: 20px;
+}
+.pickup :focus-visible {
+  outline-color: var(--night-ink);
+  outline-offset: -3px;
+}
+/* 次の作品までのバー。左から右へ満ちて、終わると、次の作品に切り替わる */
+.pickup-bar {
+  height: 4px;
+  background: rgb(255 255 255 / 15%);
+}
+.pickup-bar span {
+  display: block;
+  height: 100%;
+  background: var(--star);
+  transform-origin: left;
+  animation: pickup-fill 6s linear both;
+}
+@keyframes pickup-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.pickup:is(.is-paused, .is-away) .pickup-bar span {
+  animation-play-state: paused;
+}
+/* 操作は枠の右下の角、バーのすぐ上に、2段で置く（上に再生・停止、下に前へ・次へ） */
+.pickup-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: 44px 44px;
+}
+.pickup-controls .pickup-toggle {
+  grid-column: 2; /* 次への矢印の真上 */
+  display: grid;
+  place-items: end center;
+  padding-bottom: 4px; /* 押せる広さはそのままで、絵だけ矢印に近づける */
+}
+/* 文字の ❚❚ と ▶ は端末で大きさが変わるので、矢印と同じくらいの大きさの図形にする */
+.pickup-toggle::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(10% 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 90% 0, 90% 100%, 10% 100%);
+}
+.is-paused .pickup-toggle::before {
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%);
+}
+.pickup-controls button {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.pickup-controls button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+/* 動きを減らす設定の人には、自動で切り替えない（ボタンとスワイプでは選べる） */
+@media (prefers-reduced-motion: reduce) {
+  .pickup-bar span {
+    animation: none;
+    visibility: hidden;
+  }
+  .pickup-toggle {
+    display: none;
+  }
+}
+
+/* ギャラリー: 遊ぶ画面。画面の高さに収まる幅にする */
+.player {
+  max-width: max(320px, calc((100vh - 110px) * 16 / 9));
+  margin: 0 auto;
+}
+/* ギャラリー: 絞り込み。押すと、一覧の手前に開く */
+.filter {
+  position: relative;
+  width: fit-content;
+  margin-top: 24px;
+}
+.filter summary {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  list-style: none;
+}
+.filter summary::-webkit-details-marker {
+  display: none;
+}
+.filter summary::after {
+  content: "";
+  width: 10px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.filter[open] summary::after {
+  transform: scaleY(-1);
+}
+.filter.is-on summary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.filter-panel {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+}
+.filter-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.filter-panel input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.filter-panel fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filter-panel legend {
+  padding: 8px 0 0;
+  color: var(--quiet);
+  font-size: 13px;
+}
+#favorites-only {
+  border-bottom: 1px solid var(--line);
+}
+.chip {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }
-.card:hover,
-.card[aria-current="true"] {
-  border-color: #2f6fde;
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
-.card strong {
+.empty:empty {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .doors,
+  .pickup-slide {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* QRコードのページ。はなれた所からも読み取れるよう、スクロールせずに見える範囲で大きく出す */
+.share {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap);
+  text-align: center;
+}
+.share h1,
+.share .tools {
+  margin: 0;
+}
+.share-pages,
+.share .tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-s);
+}
+.share .tools {
+  flex-direction: column;
+}
+.share-code {
+  width: min(100%, max(240px, 100vh - 340px));
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: #fff;
+  overflow: hidden;
+}
+.share-code svg {
   display: block;
-  font-size: 17px;
-  margin-bottom: 6px;
+  width: 100%;
+  height: 100%;
 }
-.card span {
-  color: #5b6576;
-  font-size: 13px;
+.share-url {
+  font-size: 18px;
+  overflow-wrap: anywhere;
 }
+
+/* ゲームの画面 */
 .stage {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
   background: #000;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   overflow: hidden;
   margin-top: 8px;
 }
@@ -99,7 +435,7 @@ h2 {
   justify-content: center;
 }
 .empty {
-  color: #5b6576;
+  color: var(--quiet);
 }
 .tools {
   display: flex;
@@ -109,92 +445,17 @@ h2 {
 .tools button {
   font: inherit;
   padding: 10px 16px;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
   color: inherit;
   cursor: pointer;
 }
 .error {
   background: #fdecec;
   color: #8f1d1d;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   padding: 12px 16px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-/* 画面のボタン（スマホ・タブレットのテストプレイ） */
-.pad {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 20px;
-}
-.pad[hidden] {
-  display: none;
-}
-.pad-arrows {
-  display: grid;
-  grid-template-columns: repeat(3, 56px);
-  grid-template-rows: repeat(3, 56px);
-}
-.pad-arrows [data-key="ArrowUp"] {
-  grid-area: 1 / 2;
-}
-.pad-arrows [data-key="ArrowLeft"] {
-  grid-area: 2 / 1;
-}
-.pad-arrows [data-key="ArrowRight"] {
-  grid-area: 2 / 3;
-}
-.pad-arrows [data-key="ArrowDown"] {
-  grid-area: 3 / 2;
-}
-.pad-ab {
-  display: flex;
-  gap: 12px;
-}
-.pad button {
-  border: 0;
-  border-radius: 12px;
-  background: #1d2430;
-  color: #fff;
-  font: inherit;
-  font-size: 20px;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.pad button:active {
-  background: #2f6fde;
-}
-.pad-ab button {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  font-size: 14px;
-}
-/* ギャラリーの絞り込み */
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 24px 0 8px;
-  padding: 12px 16px;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-}
-.filter label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-}
-.card-keys {
-  display: block;
-  margin-top: 4px;
-}
-.card[hidden],
-.cards[hidden] {
-  display: none;
 }

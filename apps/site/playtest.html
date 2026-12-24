@@ -2,11 +2,13 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <title>テストプレイ | Gaming Gathering</title>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
-    <script src="config.js"></script>
+    <link rel="stylesheet" href="player.css" />
+    <script vite-ignore src="config.js"></script>
   </head>
   <body>
     <!--
@@ -19,51 +21,47 @@
     <main>
       <h1 id="title">テストプレイ</h1>
       <p class="lead" id="lead"></p>
-      <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
+      <section class="player" id="player" aria-label="遊ぶ画面">
+        <div class="player-bar" id="bar" hidden>
+          <strong id="player-title"></strong>
+          <button type="button" id="player-close" aria-label="閉じる">✕<span> 閉じる</span></button>
+        </div>
+        <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
+      </section>
       <p class="error" id="error" role="alert" hidden></p>
-      <div class="pad" id="pad" hidden>
-        <div class="pad-arrows">
-          <button type="button" data-key="ArrowUp" aria-label="上">▲</button>
-          <button type="button" data-key="ArrowLeft" aria-label="左">◀</button>
-          <button type="button" data-key="ArrowRight" aria-label="右">▶</button>
-          <button type="button" data-key="ArrowDown" aria-label="下">▼</button>
-        </div>
-        <div class="pad-ab">
-          <button type="button" data-key="ShiftLeft">シフト</button>
-          <button type="button" data-key="Space">スペース</button>
-        </div>
-      </div>
       <p class="tools">
         <button type="button" id="again" disabled>最初から遊ぶ</button>
         <a id="pr" hidden>GitHub の PR を見る</a>
       </p>
     </main>
     <script type="module">
-      import { parse } from "./studio/acorn.js";
-      import { libraryIdsIn } from "./studio/library.js";
-      import { guardLoops, loopMessage } from "./studio/loop-guard.js";
-      import { MEMBER_ID_RE } from "./studio/member-id.js";
+      import { parse } from "acorn";
       import {
         ASSET_TYPES,
-        controlKinds,
         controlsText,
+        COVER_FILE,
+        coverBytes,
         extOf,
         GAME_ID_RE,
+        guardLoops,
+        libraryIdsIn,
+        loopMessage,
+        MEMBER_ID_RE,
         readMeta,
         SLUG_RE,
-      } from "./studio/rules.js";
+      } from "../../packages/shared/src/index.ts";
+      import {
+        addFullscreenButton,
+        addTouchSettings,
+        enterFullscreen,
+        isTouch,
+        leaveFullscreen,
+        playUrl,
+      } from "./touch.ts";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;
-      const KEY_CODES = {
-        ArrowLeft: 37,
-        ArrowUp: 38,
-        ArrowRight: 39,
-        ArrowDown: 40,
-        Space: 32,
-        ShiftLeft: 16,
-      };
-      let work = null; // { code, assets }
+      let work = null; // { code, assets, cover }
       let frame = null;
 
       /** ?game= から、作品の場所と提出用のブランチを決める。決まった形のもの以外は開かない */
@@ -106,9 +104,22 @@
         return Object.fromEntries(await Promise.all(entries));
       }
 
+      /** サムネイル（タイトル画面の背景）。なければ undefined */
+      async function loadCover(folder) {
+        try {
+          const res = await fetch(`${folder}/${COVER_FILE}`);
+          if (!res.ok) return undefined;
+          const url = await dataUrl(await res.arrayBuffer(), "image/jpeg");
+          return coverBytes(url) ? url : undefined;
+        } catch {
+          return undefined;
+        }
+      }
+
       function showError(text) {
         $("error").textContent = text;
         $("error").hidden = false;
+        full(false); // 知らせが見えるように
       }
 
       function play() {
@@ -120,8 +131,9 @@
         frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
         frame.setAttribute("allow", "autoplay; gamepad");
         frame.title = "game";
-        frame.src = "studio/play.html";
+        frame.src = playUrl({});
         $("stage").appendChild(frame);
+        full(isTouch);
       }
 
       const send = (msg) => frame?.contentWindow.postMessage({ source: "gg-studio", ...msg }, "*");
@@ -130,7 +142,8 @@
         if (!frame || e.source !== frame.contentWindow || !e.data) return;
         const msg = e.data;
         if (msg.source === "gg-play" && msg.type === "hello") {
-          send({ type: "run", code: guardLoops(work.code, parse), assets: work.assets });
+          const { assets, cover } = work;
+          send({ type: "run", code: guardLoops(work.code, parse), assets, cover });
           frame.focus();
         } else if (msg.source === "gg-play" && msg.type === "loop") {
           showError(loopMessage(Number(msg.line), String(msg.loop)));
@@ -140,31 +153,21 @@
         }
       });
 
-      // キーボードのない端末（スマホ・タブレット）では、画面のボタンをキーのかわりにする
-      $("pad").hidden = !matchMedia("(any-pointer: coarse)").matches;
-      for (const button of $("pad").querySelectorAll("button")) {
-        const code = button.dataset.key;
-        const key = (down) => send({ type: "key", code, keyCode: KEY_CODES[code], down });
-        let pressedAt = 0;
-        let release = 0; // 離す合図を待たせているタイマー
-        const up = () => {
-          clearTimeout(release);
-          release = 0;
-          key(false);
-        };
-        button.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          button.setPointerCapture(e.pointerId);
-          if (release) up();
-          pressedAt = performance.now();
-          key(true);
-        });
-        // すばやく叩くと、1コマのうちに押して離したことになり、ゲームが気づかない。最低でも80ミリ秒は押す
-        button.addEventListener("lostpointercapture", () => {
-          release = setTimeout(up, Math.max(0, 80 - (performance.now() - pressedAt)));
-        });
-        button.addEventListener("contextmenu", (e) => e.preventDefault());
+      // スマホ: 遊ぶ画面を画面いっぱいに出す。閉じると、ゲームも止める
+      function full(on) {
+        $("player").classList.toggle("full", on);
+        if (on) enterFullscreen($("player"));
+        else leaveFullscreen();
+        $("bar").hidden = !on;
       }
+      addTouchSettings($("player-close"), () => frame);
+      addFullscreenButton($("player").querySelector(".player-settings"), $("player"));
+      $("player-close").addEventListener("click", () => {
+        full(false);
+        frame?.remove();
+        frame = null;
+        stop("「最初から遊ぶ」で、もう一度始められます");
+      });
       $("again").addEventListener("click", play);
 
       const game = target();
@@ -175,9 +178,8 @@
           `https://github.com/${repo}/pulls?q=${encodeURIComponent(`is:pr head:${game.branch}`)}`;
         $("pr").hidden = false;
         try {
-          const res = await fetch(
-            `https://raw.githubusercontent.com/${repo}/refs/heads/${game.branch}/${game.path}/game.js`,
-          );
+          const folder = `https://raw.githubusercontent.com/${repo}/refs/heads/${game.branch}/${game.path}`;
+          const res = await fetch(`${folder}/game.js`);
           if (res.status === 404) {
             stop("この提出は見つかりません。もうマージされたか、取り下げられています。");
           } else if (!res.ok) {
@@ -186,16 +188,12 @@
             const code = await res.text();
             const meta = readMeta(code);
             const title = meta.title || "（タイトルなし）";
-            const kinds = controlKinds(meta.controls);
-            for (const button of $("pad").querySelectorAll("button")) {
-              const kind = { Space: "space", ShiftLeft: "shift" }[button.dataset.key] ?? "move";
-              button.hidden = !kinds.includes(kind);
-            }
-            $("title").textContent = title;
+            $("title").textContent = $("player-title").textContent = title;
             document.title = `${title} | テストプレイ`;
             $("lead").textContent =
-              `作: ${game.member}。操作: ${controlsText(meta.controls)}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
-            work = { code, assets: await loadAssets(code) };
+              `作: ${game.member}。操作は、${controlsText(meta.controls)}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;
+            const [assets, cover] = await Promise.all([loadAssets(code), loadCover(folder)]);
+            work = { code, assets, cover };
             $("again").disabled = false;
             play();
           }

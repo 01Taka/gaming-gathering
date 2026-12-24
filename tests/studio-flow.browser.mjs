@@ -1,0 +1,505 @@
+// 制作ページの、作品と版の流れを本物のブラウザで確かめる（npm run test:browser。先に npm run build）
+//   ・ほかの作品のコードを貼ったとき: やめる・取り込む・その作品を開く・新しい作品にする
+//   ・前の版を試しに遊ぶ。バグのある版に印が付く
+//   ・AI の「できない」答えと、メッセージ
+//   ・エラーの行を見る
+//   ・作品の削除（Enter や Esc では消えない）
+//   ・提出の結果: 問い合わせだけの失敗は開き直すと直る。断られた出し直しは、前の結果を消さない
+//   ・提出のあとに変更すると、最新は提出済みでないと分かる
+//   ・自信作を選ぶ（数の上限、付け替え、断られたとき）
+//   ・学籍番号を直したときの、提出した作品の移動と、合言葉
+import assert from "node:assert/strict";
+import { join } from "node:path";
+
+import { choose, openBrowser, until } from "./studio-page.mjs";
+
+const OLD_ID = "2026-maple-otter";
+const [A, B, NEW] = ["k7q2xm4p", "m3q2xm4p", "z9q2xm4p"];
+const game = (title, id, n) => `GG.defineGame({
+  api: 1,
+  gameId: "${id}",
+  meta: { title: "${title}", slug: "test", ver: 1, author: "${OLD_ID}" },
+  controls: { move: "移動" },
+  timeLimit: 30,
+  setup() {
+    this.n = ${n};
+  },
+});`;
+/** 1秒で終わる作品にする */
+const short = (code) =>
+  code.replace(
+    "setup()",
+    "update(g) {\n    if (g.time >= 1) g.end({ cleared: false, stars: 0 });\n  },\n  setup()",
+  );
+const settings = { memberId: OLD_ID, studentId: "A26123", lastProject: "p1" };
+const works = () => [
+  { key: "p1", updatedAt: 2, gameId: A, code: game("作品いち", A, 1), cover: true },
+  { key: "p2", updatedAt: 1, gameId: B, code: game("作品に", B, 1), cover: true },
+];
+
+/** 中継に届いた移動の依頼。「作品に」は、はじめの返事で断る */
+const moves = [];
+/** 中継に届いた自信作の付け替え */
+const picks = [];
+const browser = await openBrowser({
+  onRelay(body) {
+    if (body.ticket === "t0000ng") return { ok: true, state: "ng", message: "2 本までです。" };
+    if (body.action === "favorite") {
+      picks.push(body);
+      return { ok: true, ticket: body.works.length > 2 ? "t0000ng" : "t000003" };
+    }
+    if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
+    if (body.action === "submit" && body.title === "届く")
+      return { ok: true, ticket: body.ticket, cover: true };
+    if (body.action === "submit")
+      return { ok: false, code: "passphrase", message: "提出には、サークルの合言葉が必要です" };
+    if (body.title === "合言葉がいる") {
+      if (body.passphrase === "ひみつ") return { ok: true, ticket: "t000002" };
+      return { ok: false, code: "passphrase", message: "合言葉が違います。" };
+    }
+    if (body.title === "断る") return { ok: false, code: "bad-key", message: "鍵が違います。" };
+    moves.push(body);
+    if (body.title === "作品に") return { ok: false, code: "bad-key", message: "鍵が違います。" };
+    return { ok: true, ticket: "t000001" };
+  },
+});
+
+async function scene(name, data, check) {
+  const studio = await browser.openStudio(data);
+  try {
+    await check(studio);
+    assert.deepEqual(studio.errors, []);
+    console.log(`${name}: OK`);
+  } catch (err) {
+    await studio.fail();
+    console.error(`${name}: 失敗`, studio.errors);
+    throw err;
+  } finally {
+    await studio.close();
+  }
+}
+
+const scenes = [
+  scene("ほかの作品のコード", { projects: works(), settings }, async (s) => {
+    const { page } = s;
+    const choices = page.locator("#choice-buttons button");
+    const has = (text) => until(async () => (await s.code()).includes(text), text);
+    await s.playing();
+    const before = await s.code();
+
+    await s.paste(game("よそ", B, 2));
+    await choices.first().waitFor();
+    assert.deepEqual(await choices.allInnerTexts(), [
+      "「作品に」を開く",
+      "新しい作品として始める",
+      "「作品いち」に取り込む",
+      "キャンセル",
+    ]);
+    await choices.getByText("キャンセル").click();
+    assert.equal(await s.code(), before);
+
+    // 取り込む: 今の作品の ID と名前のまま、次の版になる
+    await s.paste(game("よそ", B, 2));
+    await choices.getByText("に取り込む").click();
+    await has("this.n = 2");
+    for (const t of [`gameId: "${A}"`, 'title: "作品いち"', "ver: 2"]) await has(t);
+
+    // 開く: コードは入れずに、その作品へ移る
+    await s.paste(game("よそ", B, 3));
+    await choices.getByText("を開く").click();
+    await has(`gameId: "${B}"`);
+    assert.ok((await s.code()).includes("this.n = 1"));
+
+    // 新しい作品: 知らない ID なら「開く」は出ない。ID は付け直す
+    await s.playing();
+    await s.paste(game("よそ", NEW, 4));
+    await choices.first().waitFor();
+    assert.equal(await choices.count(), 3);
+    await choices.getByText("新しい作品").click();
+    await has("this.n = 4");
+    await until(async () => (await s.saved()).length === 3, "3本になる");
+    const made = (await s.saved()).find((p) => !["p1", "p2"].includes(p.key));
+    assert.ok(![A, B, NEW].includes(made.gameId));
+    assert.ok((await s.code()).includes(`gameId: "${made.gameId}"`));
+    const kept = (await s.saved()).filter((p) => p.key !== made.key);
+    assert.ok(kept.find((p) => p.key === "p1").code.includes("this.n = 2"));
+    assert.ok(kept.find((p) => p.key === "p2").code.includes("this.n = 1"));
+  }),
+
+  scene("前の版", { projects: works(), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    const placed = async (n) => {
+      await until(async () => (await s.code()).includes(`this.n = ${n}`), `版 ${n}`);
+      await s.playing();
+    };
+    await s.paste(game("x", A, 2));
+    await placed(2);
+    const notes =
+      "/* #GG-NOTES\n変更点:\n- 敵を増やした\nバグ修正:\n- 当たり判定を直した\nメッセージ:\n- 遊んでみてね\n改善案: なし\n*/\n";
+    await s.paste(notes + game("x", A, 3));
+    await placed(3);
+    const versions = page.locator("#play-version option");
+    await until(async () => (await versions.count()) === 3, "版の一覧");
+    const labels = await versions.allInnerTexts();
+    assert.equal(labels[0], "最新（ver 3）");
+    assert.match(labels[1], /⚠ バグあり.*ver 2/);
+
+    // 前の版を遊んでも、作品のコードは最新のまま
+    const latest = await s.code();
+    await page.selectOption("#play-version", { index: 1 });
+    await s.playing();
+    assert.match(await page.innerText("#play-banner-text"), /ver 2 を試しに.*最新は ver 3/);
+    assert.match(await page.innerText("#history-notes"), /ver 3 で直したバグ: 当たり判定を直した/);
+    assert.equal(await s.code(), latest);
+    // 戻して作る依頼で、バグのある版と、遊んでいる版との違いを知らせる
+    await page.click('[data-tab="prompt"]');
+    await page.click('[data-purpose="revert"]');
+    await page.selectOption("#pf-revert-ver", { index: 1 });
+    assert.match(
+      await page.innerText("[data-ui=field-warn]"),
+      /遊んでいるのは ver 2 .*は ver 3 です/,
+    );
+    await page.click("#play-latest");
+    assert.ok(await page.isHidden("#play-banner"));
+    await s.playing();
+
+    // メッセージは、タブに印が付き、開くと消える
+    assert.ok(await page.isVisible("#message-dot"));
+    await page.click('[data-view="message"]');
+    assert.ok(await page.isHidden("#message-dot"));
+    assert.match(
+      await page.innerText("#message-log"),
+      /AIからのメッセージ・ver 3[\s\S]*遊んでみてね/,
+    );
+  }),
+
+  scene("できない答え", { projects: works(), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    const before = await s.code();
+    await s.paste(
+      "#GG-REQUEST\n【生徒向け】\n通信はできません。\n【開発者向け】\nできないこと: オンライン対戦\n",
+    );
+    await page.locator("#request-box").waitFor();
+    assert.match(await page.innerText("#request-student"), /通信はできません/);
+    assert.match(await page.innerText("#message-log"), /できない[\s\S]*通信はできません/);
+    assert.equal(await s.code(), before);
+    await until(async () => (await s.saved()).some((p) => p.requests?.length === 1), "残る");
+    await page.click("#request-close");
+    assert.ok(await page.isHidden("#request-box"));
+    await page.click('[data-tab="prompt"]');
+    assert.match(await page.innerText("#ideas-summary"), /1 件/);
+  }),
+
+  scene("エラーの行", { projects: works(), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    await s.paste(`// 1行目\nthrow new Error("だめ");\n${game("x", A, 2)}`);
+    await page.locator("#error-box").waitFor();
+    assert.equal(await page.innerText("#error-code"), "400");
+    await page.click("#error-box summary");
+    assert.match(await page.innerText("#error-message"), /だめ/);
+    await page.click("#goto-line");
+    assert.ok(await page.isVisible("#view-code"));
+    const chosen = await page.evaluate(() => {
+      const el = document.getElementById("code");
+      return el.value.slice(el.selectionStart, el.selectionEnd);
+    });
+    assert.equal(chosen, 'throw new Error("だめ");');
+    assert.ok(s.errors.length && s.errors.every((e) => /だめ/.test(e)));
+    s.errors.length = 0; // 枠の中のエラー
+    // エラーのあるあいだは提出できない
+    const button = page.locator("#oneclick-submit");
+    await page.click('[data-tab="submit"]');
+    assert.match(await page.innerText("#checks-ng"), /最後の実行でエラーが出ています/);
+    assert.ok(await button.isDisabled());
+    assert.equal(await page.locator("#checks-auto").count(), 0);
+    if (process.env.SHOTS)
+      await page.screenshot({ path: join(process.env.SHOTS, "checks-ng.png") });
+    await page.click('[data-view="game"]');
+    // 直ったコードを貼ると、エラーは消える
+    await s.paste(game("x", A, 3));
+    await s.playing();
+    await page.click('[data-tab="submit"]');
+    await page.locator("#checks-auto summary").click();
+    assert.match(await page.innerText("#checks-auto"), /✔\s*エラーなしで動いた/);
+    assert.equal(await page.locator("#checks-ng").count(), 0);
+    assert.ok(await button.isEnabled());
+    assert.ok(await page.isHidden("#error-box"));
+  }),
+
+  scene("作品の削除", { projects: works(), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    const cards = page.locator("#project-list > li");
+    assert.match(await page.locator("#project-list [aria-current]").innerText(), /作品いち/);
+    await cards.filter({ hasText: "作品いち" }).getByText("削除").click();
+    // 元に戻せないので、うっかり Enter や Esc を押しても消えない
+    const dialog = page.locator("#choice-dialog");
+    for (const key of ["Enter", "Escape"]) {
+      await dialog.waitFor();
+      await page.keyboard.press(key);
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal((await s.saved()).length, 2, key);
+      await cards.filter({ hasText: "作品いち" }).getByText("削除").click();
+    }
+    assert.match(await choose(page, "削除する"), /作品いち/);
+    await until(async () => (await cards.count()) === 1, "1本になる");
+    assert.deepEqual(
+      (await s.saved()).map((p) => p.key),
+      ["p2"],
+    );
+    await until(async () => (await s.code()).includes(B), "残った作品を開く");
+  }),
+
+  scene(
+    "提出の結果",
+    {
+      projects: [
+        {
+          ...works()[0],
+          code: short(game("作品いち", A, 1)),
+          submitKey: "a".repeat(64),
+          submittedAs: { memberId: OLD_ID, gameId: A },
+          // 前の版で、中身のない返事を結果として残したもの
+          lastSubmit: {
+            kind: "submit",
+            ticket: "t000009",
+            state: "",
+            message: "",
+            at: Date.now(),
+            gameId: A,
+            memberId: OLD_ID,
+          },
+        },
+      ],
+      settings,
+    },
+    async (s) => {
+      const { page } = s;
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      const result = page.locator("#submit-status");
+      await result.getByText("前に提出した作品です").waitFor();
+      // 合言葉を入れずにやめても、「提出失敗」にしない
+      await page.click("#oneclick-submit");
+      await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
+      assert.match(await choose(page, "決定"), /合言葉が必要です/);
+      assert.match(await choose(page, "やめる"), /合言葉が必要です/);
+      assert.match(await choose(page), /受け付けられませんでした/);
+      await result.getByText("前に提出した作品です").waitFor();
+      assert.equal((await s.saved())[0].lastSubmit.ticket, "t000009");
+    },
+  ),
+
+  scene(
+    "最新が提出済みか",
+    { projects: [{ ...works()[0], code: short(game("届く", A, 1)) }], settings },
+    async (s) => {
+      const { page } = s;
+      const status = page.locator("#submit-status");
+      const button = page.locator("#oneclick-submit");
+      const shot = async (name) =>
+        process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      await status.getByText("まだ提出していません").waitFor();
+      await shot("submit-never");
+      await button.click();
+      await page.locator("#choice-buttons button", { hasText: "提出する" }).click();
+      await status.getByText("ver 1 をチェックしています").waitFor();
+      assert.equal(await button.innerText(), "チェック中…");
+      assert.ok(await button.isDisabled());
+      await shot("submit-sending");
+      await status.getByText("最新の内容（ver 1）が提出済みです").waitFor({ timeout: 15000 });
+      assert.equal(await button.innerText(), "提出済み");
+      assert.ok(await button.isDisabled());
+      await shot("submit-latest");
+
+      // 名前だけを変えても（ver は同じ）、変更として出る。戻せば提出済みに戻る
+      const slug = page.locator("#game-slug");
+      for (const [name, text, label] of [
+        ["cat", "まだ提出していない変更があります", "🚀 変更を提出する"],
+        ["test", "が提出済みです", "提出済み"],
+      ]) {
+        await slug.fill(name);
+        await slug.press("Tab");
+        await status.getByText(text).waitFor();
+        await until(async () => (await button.innerText()) === label, label);
+      }
+
+      await s.paste(short(game("届く", A, 2)));
+      await s.playing();
+      await page.click('[data-tab="submit"]');
+      await status.getByText("まだ提出していない変更があります").waitFor();
+      assert.match(await status.innerText(), /に提出した ver 1 は、.*今の作品は ver 2 です/);
+      await until(async () => (await button.innerText()) === "🚀 ver 2 を提出する", "ボタン");
+      assert.ok(await button.isEnabled());
+      await shot("submit-changed");
+    },
+  ),
+
+  scene(
+    "作品の移動",
+    {
+      projects: works().map((p) => ({
+        ...p,
+        submitKey: "a".repeat(64),
+        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
+      })),
+      settings,
+    },
+    async (s) => {
+      const { page } = s;
+      await s.playing();
+      await page.click("#student-badge");
+      await page.fill("#student-dialog-input", "あ");
+      await page.click("#student-dialog-ok");
+      assert.match(await page.innerText("#student-dialog-error"), /使えない文字/);
+      await page.fill("#student-dialog-input", "B26999");
+      await page.locator("#student-dialog-preview").getByText("メンバーID:").waitFor();
+      await page.click("#student-dialog-ok");
+      await page.locator("#choice-dialog").getByText("2 本あります").waitFor();
+      await page.locator("#choice-buttons").getByText("移す", { exact: true }).click();
+      // 断られた作品は知らせる
+      assert.match(await choose(page), /「作品に」を移せませんでした/);
+      const to = async () =>
+        /メンバーID: ([a-z0-9-]+)/.exec(await page.innerText("#student-badge"))[1];
+      const moved = async () => (await s.saved()).find((p) => p.key === "p1").submittedAs.memberId;
+      await until(async () => (await moved()) === (await to()), "移動の結果");
+      assert.notEqual(await to(), OLD_ID);
+      assert.deepEqual(moves.map((m) => [m.fromMemberId, m.memberId, m.gameId]).sort(), [
+        [OLD_ID, await to(), A],
+        [OLD_ID, await to(), B],
+      ]);
+      // 断られた作品は、前のメンバーIDのまま
+      const kept = (await s.saved()).find((p) => p.key === "p2");
+      assert.equal(kept.submittedAs.memberId, OLD_ID);
+      await page.click('[data-tab="submit"]');
+      assert.match(await page.innerText("#submit-status"), /に移しました/);
+    },
+  ),
+
+  scene(
+    "合言葉",
+    {
+      projects: works().map((p, i) => ({
+        ...p,
+        code: game(["断る", "合言葉がいる"][i], p.gameId, 1),
+        submitKey: "a".repeat(64),
+        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
+      })),
+      settings,
+    },
+    async (s) => {
+      const { page } = s;
+      await s.playing();
+      await page.click("#student-badge");
+      await page.fill("#student-dialog-input", "B26999");
+      await page.click("#student-dialog-ok");
+      await choose(page, "移す");
+      // 続けて出た画面は、前のものを閉じてから順に出る
+      assert.match(await choose(page), /「断る」を移せませんでした/);
+      const input = page.locator("#choice-input");
+      await input.waitFor();
+      assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.type("ちがう");
+        await page.keyboard.press("Enter");
+        await until(async () => (await input.inputValue()) === "", "もう一度聞く");
+      }
+      // 何回間違えても、続けて入れられる
+      assert.match(await page.innerText("#choice-message"), /合言葉が違います/);
+      if (process.env.SHOTS)
+        await page.screenshot({ path: join(process.env.SHOTS, "passphrase.png") });
+      await input.fill("ひみつ");
+      await choose(page, "決定");
+      const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
+      await until(async () => (await moved()) !== OLD_ID, "移動の結果");
+    },
+  ),
+
+  // サイトにある4本のうち、3本がこのブラウザから提出したもの。2本まで選べる
+  scene(
+    "自信作を選ぶ",
+    {
+      projects: [
+        ...works(),
+        { key: "p3", updatedAt: 0, gameId: NEW, code: game("作品さん", NEW, 1), cover: true },
+      ].map((p) => ({
+        ...p,
+        submitKey: p.key.slice(1).repeat(64),
+        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
+      })),
+      settings,
+      site: {
+        builtAt: 1,
+        games: [
+          [A, "作品いち", true],
+          [B, "作品に", false],
+          [NEW, "作品さん", false],
+          ["other234", "別のPCの作品", false],
+        ].map(([id, title, favorite]) => ({
+          path: `games/2026/${OLD_ID}/${id}-test`,
+          title,
+          favorite,
+        })),
+      },
+    },
+    async (s) => {
+      const { page } = s;
+      const shot = async (name) =>
+        process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+      const open = page.locator("#pick-favorites");
+      const item = (title) => page.locator("#favorite-dialog li button", { hasText: title });
+      const marked = () => page.locator("#project-list li", { hasText: "★ 自信作" }).count();
+      await s.playing();
+      await page.click('[data-tab="projects"]');
+      assert.equal(await marked(), 1);
+      await open.click();
+      assert.equal(await page.innerText("#favorite-count"), "1 / 2 本");
+      assert.equal(await item("作品いち").getAttribute("aria-pressed"), "true");
+      assert.ok(await item("別のPC").isDisabled());
+      await item("作品に").click();
+      assert.ok(await item("作品さん").isDisabled(), "上限まで選んだら、ほかは選べない");
+      await shot("favorite-dialog");
+      await item("作品いち").click();
+      await page.click("#favorite-save");
+      await until(async () => (await marked()) === 1 && (await open.isEnabled()), "結果が届く");
+      // 変わったものだけを、その作品の鍵で送る
+      assert.deepEqual(
+        picks[0].works.sort((a, b) => a.gameId.localeCompare(b.gameId)),
+        [
+          { gameId: A, key: "1".repeat(64), on: false },
+          { gameId: B, key: "2".repeat(64), on: true },
+        ],
+      );
+      await page.locator("#project-list li", { hasText: "作品に" }).getByText("★ 自信作").waitFor();
+      await shot("favorite-list");
+      // サイトの公開が追いつく前に開き直しても、変えたあとのまま
+      await page.reload();
+      await s.playing();
+      await page.click('[data-tab="projects"]');
+      await page.locator("#project-list li", { hasText: "作品に" }).getByText("★ 自信作").waitFor();
+      // 変えなければ送らない
+      await open.click();
+      await page.click("#favorite-save");
+      assert.equal(picks.length, 1);
+      // 断られたら、わけを出して、印は前のまま
+      await open.click();
+      await item("作品に").click();
+      await item("作品いち").click();
+      await item("作品さん").click();
+      await page.click("#favorite-save");
+      assert.match(await choose(page), /2 本までです/);
+      assert.equal(await marked(), 1);
+    },
+  ),
+];
+
+const results = await Promise.allSettled(scenes);
+await browser.close();
+const failed = results.filter((r) => r.status === "rejected");
+for (const { reason } of failed) console.error(reason);
+if (failed.length) process.exit(1);

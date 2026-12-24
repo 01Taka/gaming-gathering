@@ -2,12 +2,14 @@
 GG.defineGame({
   api: 1,
   gameId: "u3e9akzy",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "ふうせんわり",
+    slug: "balloon-pop",
+    description: "のぼっていく ふうせんを わろう！ 15こでクリア",
+  },
 
-  title: "ふうせんわり",
-  slug: "balloon-pop",
-  controls: "mouse",
-  howToPlay: "のぼっていく ふうせんを クリックして わろう！ 15こでクリア",
+  controls: { click: "ふうせんを割る" },
   timeLimit: 30,
   background: "#fff8e1",
 

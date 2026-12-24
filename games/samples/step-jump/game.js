@@ -2,12 +2,14 @@
 GG.defineGame({
   api: 1,
   gameId: "s4jm8vkt",
-  author: "sample",
+  meta: {
+    author: "sample",
+    title: "あしばジャンプ",
+    slug: "step-jump",
+    description: "足場をわたって、星を6こ全部あつめよう！",
+  },
 
-  title: "あしばジャンプ",
-  slug: "step-jump",
-  controls: "move-space",
-  howToPlay: "← → で動いて、スペースでジャンプ。星を6こ全部あつめよう！",
+  controls: { move: { horizontal: "移動" }, space: "ジャンプ" },
   timeLimit: 40,
   background: "#bde0fe",
 
