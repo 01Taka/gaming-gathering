@@ -163,6 +163,7 @@ try {
       await box("[aria-label=次の作品]"),
     ];
     assert.ok(toggle.y + toggle.height <= back.y && back.y === forward.y && back.x < forward.x);
+    assert.equal(toggle.x, forward.x, "再生・停止は、次への矢印の真上");
   }
   const place = await top();
   // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）

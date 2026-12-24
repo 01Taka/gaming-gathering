@@ -229,10 +229,10 @@ h2 {
   grid-template-columns: 44px 44px;
 }
 .pickup-controls .pickup-toggle {
-  grid-column: 1 / -1;
+  grid-column: 2; /* 次への矢印の真上 */
   display: grid;
-  place-items: center;
-  justify-self: center;
+  place-items: end center;
+  padding-bottom: 4px; /* 押せる広さはそのままで、絵だけ矢印に近づける */
 }
 /* 文字の ❚❚ と ▶ は端末で大きさが変わるので、矢印と同じくらいの大きさの図形にする */
 .pickup-toggle::before {
@@ -247,7 +247,7 @@ h2 {
 }
 .pickup-controls button {
   width: 44px;
-  height: 40px;
+  height: 36px;
   padding: 0;
   border: 0;
   background: none;
