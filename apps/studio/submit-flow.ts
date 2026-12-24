@@ -1,23 +1,10 @@
-// ワンクリック提出と、メンバーIDを直したときの作品の移動。送る先とのやり取りは submit.ts、結果の表示は SubmitStatus.tsx
-import { readMeta } from "../../packages/shared/src/index.ts";
-import { ask, askText, notify } from "./ask.ts";
-import {
-  getSetting,
-  type LastSubmit,
-  type Project,
-  saveProject,
-  setSetting,
-  type SubmittedAs,
-} from "./db.ts";
-import { fillAuthor, identityLabel } from "./identity.ts";
-import {
-  type Draft,
-  getStudio,
-  reloadProjects,
-  saveNow,
-  savePendingEdits,
-  setDraft,
-} from "./state.ts";
+// ワンクリック提出と、作品をほかのメンバーIDに移すこと。送る先とのやり取りは submit.ts、結果の表示は SubmitStatus.tsx
+import { readMeta, setMetaFields } from "../../packages/shared/src/index.ts";
+import { ask, askOk, askText, notify } from "./ask.ts";
+import { getSetting, type LastSubmit, type Project, saveProject, setSetting } from "./db.ts";
+import { fillAuthor, identityLabel, setIdentity } from "./identity.ts";
+import { submittedOwner } from "./owner.ts";
+import { getStudio, reloadProjects, saveNow, setDraft } from "./state.ts";
 import {
   codeHash,
   isMerged,
@@ -86,8 +73,16 @@ async function waitAndRecord(projectKey: string, last: LastSubmit): Promise<Last
     });
     const next = merge(r);
     const fields: Partial<Project> = { lastSubmit: next };
-    if (last.kind === "move" && last.to && (next.state === "ok" || next.state === "same"))
+    if (last.to && isMoved(next)) {
+      const { draft, projects } = getStudio();
+      const open = draft.key === projectKey;
+      const p = open ? draft : projects.find((o) => o.key === projectKey);
       fields.submittedAs = { memberId: last.to, gameId: last.gameId };
+      if (p) fields.code = setMetaFields(p.code, { author: last.to });
+      // 待っているあいだに前のIDに切り替えて開いていたら、作品といっしょにIDも切り替える
+      if (open && draft.memberId !== last.to && (await setIdentity(last.to)))
+        toast(`開いている作品が移ったので、メンバーIDを ${last.to} に切り替えました`, 5000);
+    }
     await updateProject(projectKey, fields);
     return next;
   } finally {
@@ -95,8 +90,8 @@ async function waitAndRecord(projectKey: string, last: LastSubmit): Promise<Last
   }
 }
 
-/** 開いた作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
-export function resumeWaiting({ key, lastSubmit: s }: Draft) {
+/** 作品が結果待ちのままなら、続きを待つ（ページを閉じて開き直したとき） */
+export function resumeWaiting({ key, lastSubmit: s }: Pick<Project, "key" | "lastSubmit">) {
   const stage = submitStage(s); // 移動も、結果待ちなら submitting になる
   // 受け付けたあとで「失敗」になったものも、もう一度聞く（結果の問い合わせだけが失敗していたことがあるため）
   const unsettled =
@@ -131,77 +126,60 @@ export async function checkMerged(key: string, s: LastSubmit) {
 
 // ---------------- 作品の移動 ----------------
 
-/** 提出してある作品 */
-type Submitted = Project & { submittedAs: SubmittedAs };
-
-/** 前のメンバーIDで提出した作品を、今のメンバーIDに移す。全部移せたら true */
-async function moveProjects(list: Submitted[]): Promise<boolean> {
+/** ほかのIDの作品を、今のメンバーIDに移す。提出した作品は中継に頼み、結果が届いてから移る */
+export async function moveWork(p: Project) {
   const { memberId } = getStudio().draft;
-  const started: { key: string; title: string; last: LastSubmit }[] = [];
-  for (const { key, code, submitKey, submittedAs: from } of list) {
-    const { title } = readMeta(code);
-    const name = title || from.gameId;
-    const r = await withPassphrase((passphrase) =>
-      sendMove({
-        passphrase,
-        fromMemberId: from.memberId,
-        memberId,
-        gameId: from.gameId,
-        key: submitKey,
-        title,
-      }),
-    );
-    if (!r.ok) {
-      notify(`「${name}」を移せませんでした。\n${r.message}`);
-      continue;
-    }
-    const last: LastSubmit = {
-      kind: "move",
-      ticket: r.ticket ?? "",
-      state: "受付",
-      at: Date.now(),
-      from: from.memberId,
-      to: memberId,
+  const from = submittedOwner(p);
+  const name = readMeta(p.code).title || p.gameId;
+  if (!from) {
+    // まだ提出していないので、このブラウザの中で作者を変えるだけ
+    await updateProject(p.key, { code: setMetaFields(p.code, { author: memberId }) });
+    toast(`「${name}」を ${memberId} に移しました`);
+    return;
+  }
+  const ok = await askOk(
+    `「${name}」を ${from.memberId} から ${memberId} に移しますか？\n` +
+      "提出した作品なので、1〜3分かかります。先輩が確かめたあと、ギャラリーの作者の表示も変わります。",
+    "移す",
+  );
+  if (!ok) return;
+  const r = await withPassphrase((passphrase) =>
+    sendMove({
+      passphrase,
+      fromMemberId: from.memberId,
+      memberId,
       gameId: from.gameId,
-    };
-    await updateProject(key, { lastSubmit: last });
-    started.push({ key, title: name, last });
+      key: p.submitKey,
+      title: readMeta(p.code).title,
+    }),
+  );
+  if (!r.ok) {
+    notify(`「${name}」を移せませんでした。\n${r.message}`);
+    return;
   }
-  if (started.length === 0) return false;
-  toast(`作品を ${memberId} に移しています（1〜3分）…`, 6000);
-  const results = await Promise.all(started.map((s) => waitAndRecord(s.key, s.last)));
-  const failed = started.filter((_, i) => !["ok", "same"].includes(results[i]?.state ?? ""));
-  if (failed.length) {
+  const last: LastSubmit = {
+    kind: "move",
+    ticket: r.ticket ?? "",
+    state: "受付",
+    at: Date.now(),
+    from: from.memberId,
+    to: memberId,
+    gameId: from.gameId,
+  };
+  await updateProject(p.key, { lastSubmit: last });
+  toast(`「${name}」を ${memberId} に移しています（1〜3分）…`, 6000);
+  const result = await waitAndRecord(p.key, last);
+  if (isMoved(result)) toast(`「${name}」を ${memberId} に移しました`, 4000);
+  else if (result?.timeout)
     notify(
-      `移せなかった作品があります: ${failed.map((s) => `「${s.title}」`).join("、")}\n「📦 保存・提出」に理由が出ています。`,
+      `「${name}」を移した結果が、まだ届いていません。\n少しあとで、このページを開き直してください。`,
     );
-  } else {
-    toast(`作品を ${memberId} に移しました`, 4000);
-  }
-  return failed.length === 0 && started.length === list.length;
+  else notify(`「${name}」を移せませんでした。\n${result?.message ?? ""}`);
 }
 
-/** 学籍番号を直してメンバーIDが変わったとき: 前のIDで提出した作品を移すか聞く */
-export async function offerMove(oldMemberId: string) {
-  if (!oneClickEnabled()) return;
-  await savePendingEdits();
-  await reloadProjects();
-  const { projects, draft } = getStudio();
-  const list = projects.filter(
-    (p): p is Submitted => Boolean(p.submitKey) && p.submittedAs?.memberId === oldMemberId,
-  );
-  if (list.length === 0) return;
-  const names = list.map((p) => `「${readMeta(p.code).title || p.submittedAs.gameId}」`).join("、");
-  const c = await ask(
-    `前のメンバーID ${oldMemberId} で提出した作品が ${list.length} 本あります（${names}）。\n` +
-      `新しいメンバーID ${draft.memberId} に移しますか？ 移すと、ギャラリーの作者の表示も新しいメンバーIDになります。`,
-    [
-      { label: "移す", value: "move", look: "primary" },
-      { label: "移さない", value: "keep" },
-    ],
-  );
-  if (c === "move") await moveProjects(list);
-}
+/** 移動が済んだか */
+const isMoved = (s: LastSubmit | null) =>
+  s?.kind === "move" && (s.state === "ok" || s.state === "same");
 
 // ---------------- 提出 ----------------
 
@@ -214,24 +192,6 @@ export function readyToSubmit(): boolean {
   if (list.length)
     notify(`提出の前に直すところがあります:\n${list.map((t) => `・${t}`).join("\n")}`);
   return !list.length;
-}
-
-/** 前のメンバーIDで提出した作品なら、先に移すか聞く。提出を続けてよければ true */
-async function settleOwner(): Promise<boolean> {
-  const { submittedAs: as, submitKey, memberId, gameId, key } = getStudio().draft;
-  if (!submitKey || !as || as.gameId !== gameId || as.memberId === memberId) return true;
-  const c = await ask(
-    `この作品は、前のメンバーID ${as.memberId} で提出しています。今のメンバーID ${memberId} に移してから提出しますか？`,
-    [
-      { label: "移してから提出する", value: "move", look: "primary" },
-      { label: "移さずに、別の作品として提出する", value: "new" },
-      { label: "やめる", value: "cancel" },
-    ],
-  );
-  if (c !== "move") return c === "new";
-  await savePendingEdits();
-  const p = getStudio().projects.find((o) => o.key === key);
-  return Boolean(p?.submittedAs) && moveProjects([p as Submitted]);
 }
 
 /** 「🚀 提出する」 */
@@ -248,7 +208,6 @@ export async function submitWork() {
     );
     return;
   }
-  if (!(await settleOwner())) return;
 
   const { submitKey, submittedAs } = getStudio().draft;
   const again = submitKey && submittedAs?.memberId === memberId && submittedAs.gameId === gameId;

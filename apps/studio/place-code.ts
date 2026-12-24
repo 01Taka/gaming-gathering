@@ -10,7 +10,7 @@ import {
 import { ask, type Choice } from "./ask.ts";
 import { takePastedAssets } from "./asset-state.ts";
 import { newProjectKey, type Project } from "./db.ts";
-import { createProject, openProject } from "./projects.ts";
+import { createProject, openWork } from "./projects.ts";
 import { revertTarget } from "./prompt-form.ts";
 import { editDraft, getStudio, remember, setDraft, setStudio } from "./state.ts";
 import { toast } from "./ui.ts";
@@ -41,10 +41,10 @@ export async function placePastedCode(code: string, setup: Setup): Promise<boole
       const choice = await askIdMismatch({ newId, hasWork, existing });
       if (choice === "cancel") return false;
       if (choice === "open" && existing) {
-        await openProject(existing);
-        toast(
-          `「${readMeta(existing.code).title || newId}」を開きました。貼り付けるときは、もう一度「貼り付けて実行」を押してください`,
-        );
+        if (await openWork(existing))
+          toast(
+            `「${readMeta(existing.code).title || newId}」を開きました。貼り付けるときは、もう一度「貼り付けて実行」を押してください`,
+          );
         return false;
       }
       if (choice === "new") {

@@ -5,7 +5,8 @@ import { notify } from "./ask.ts";
 import { refreshOwnAssets } from "./asset-store.ts";
 import { backupDue, backupFiles, planRestore, readBackup } from "./backup.ts";
 import { getSetting, readEverything, setSetting, writeRestored } from "./db.ts";
-import { openProject } from "./projects.ts";
+import { isMine } from "./owner.ts";
+import { openOwnWork, openProject } from "./projects.ts";
 import { getStudio, reloadProjects, savePendingEdits, setStudio } from "./state.ts";
 import { download, toast, today } from "./ui.ts";
 import { reloadVersions } from "./versions.ts";
@@ -72,10 +73,10 @@ export async function restoreAll(files: ZipFile[]) {
   await refreshOwnAssets();
   await reloadProjects();
   // 開いている作品が新しくなったら、開き直す
-  const { draft, projects } = getStudio();
+  const { draft } = getStudio();
   const reopen = plan.projects.find((p) => p.key === draft.key);
-  if (reopen) await openProject(reopen);
-  else if (!draft.key && projects[0]) await openProject(projects[0]);
+  if (reopen && isMine(reopen)) await openProject(reopen);
+  else if (reopen || !draft.key) await openOwnWork();
   reloadVersions();
   refreshBackupInfo();
   showTab("projects");

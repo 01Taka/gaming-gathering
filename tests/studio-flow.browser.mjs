@@ -7,7 +7,8 @@
 //   ・提出の結果: 問い合わせだけの失敗は開き直すと直る。断られた出し直しは、前の結果を消さない
 //   ・提出のあとに変更すると、最新は提出済みでないと分かる
 //   ・自信作を選ぶ（数の上限、付け替え、断られたとき）
-//   ・学籍番号を直したときの、提出した作品の移動と、合言葉
+//   ・メンバーIDの切り替え（作品はIDごと。ほかのIDの作品を開くときは聞く）
+//   ・提出した作品の、選んだものだけの移動と、合言葉
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
@@ -15,10 +16,10 @@ import { choose, openBrowser, until } from "./studio-page.mjs";
 
 const OLD_ID = "2026-maple-otter";
 const [A, B, NEW] = ["k7q2xm4p", "m3q2xm4p", "z9q2xm4p"];
-const game = (title, id, n) => `GG.defineGame({
+const game = (title, id, n, author = OLD_ID) => `GG.defineGame({
   api: 1,
   gameId: "${id}",
-  meta: { title: "${title}", slug: "test", ver: 1, author: "${OLD_ID}" },
+  meta: { title: "${title}", slug: "test", ver: 1, author: "${author}" },
   controls: { move: "移動" },
   timeLimit: 30,
   setup() {
@@ -37,7 +38,36 @@ const works = () => [
   { key: "p2", updatedAt: 1, gameId: B, code: game("作品に", B, 1), cover: true },
 ];
 
-/** 中継に届いた移動の依頼。「作品に」は、はじめの返事で断る */
+/** 作品の鍵で提出してある作品 */
+const submitted = (titles) =>
+  works().map((p, i) => ({
+    ...p,
+    code: game(titles[i], p.gameId, 1),
+    submitKey: "a".repeat(64),
+    submittedAs: { memberId: OLD_ID, gameId: p.gameId },
+  }));
+
+/** 右上の表示から、メンバーIDを取り出す */
+const memberIn = (badge) => /メンバーID: ([a-z0-9-]+)/.exec(badge)[1];
+/** 右上から学籍番号を入れ直す */
+async function changeId(page, studentId) {
+  await page.click("#student-badge");
+  await page.fill("#student-dialog-input", studentId);
+  await page.locator("#student-dialog-preview").getByText("メンバーID:").waitFor();
+  await page.click("#student-dialog-ok");
+  await page.locator("#other-projects").waitFor();
+}
+/** 「ほかのIDの作品」を開いて（閉じていれば）、「このIDに移す」を押す */
+const moveIn = (page) => async (title) => {
+  const others = page.locator("#other-projects");
+  if ((await others.getAttribute("open")) === null) await others.locator("summary").click();
+  const card = others.locator("li", { hasText: title });
+  await card.getByRole("button", { name: "このIDに移す" }).click();
+};
+const shot = async (page, name) =>
+  process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+
+/** 中継に届いた移動の依頼。「断る」は、はじめの返事で断る */
 const moves = [];
 /** 中継に届いた自信作の付け替え */
 const picks = [];
@@ -59,7 +89,6 @@ const browser = await openBrowser({
     }
     if (body.title === "断る") return { ok: false, code: "bad-key", message: "鍵が違います。" };
     moves.push(body);
-    if (body.title === "作品に") return { ok: false, code: "bad-key", message: "鍵が違います。" };
     return { ok: true, ticket: "t000001" };
   },
 });
@@ -341,84 +370,132 @@ const scenes = [
   ),
 
   scene(
-    "作品の移動",
+    "メンバーIDの切り替え",
     {
-      projects: works().map((p) => ({
-        ...p,
-        submitKey: "a".repeat(64),
-        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
-      })),
+      projects: [
+        ...works(),
+        { key: "p3", updatedAt: 0, gameId: NEW, code: game("だれかの", NEW, 1, "未入力") },
+      ],
       settings,
     },
     async (s) => {
       const { page } = s;
+      const titles = (list) => page.locator(`${list} li strong`).allTextContents();
+      const others = page.locator("#other-projects");
+      const badge = () => page.innerText("#student-badge");
       await s.playing();
-      await page.click("#student-badge");
-      await page.fill("#student-dialog-input", "あ");
-      await page.click("#student-dialog-ok");
-      assert.match(await page.innerText("#student-dialog-error"), /使えない文字/);
-      await page.fill("#student-dialog-input", "B26999");
-      await page.locator("#student-dialog-preview").getByText("メンバーID:").waitFor();
-      await page.click("#student-dialog-ok");
-      await page.locator("#choice-dialog").getByText("2 本あります").waitFor();
-      await page.locator("#choice-buttons").getByText("移す", { exact: true }).click();
-      // 断られた作品は知らせる
-      assert.match(await choose(page), /「作品に」を移せませんでした/);
-      const to = async () =>
-        /メンバーID: ([a-z0-9-]+)/.exec(await page.innerText("#student-badge"))[1];
-      const moved = async () => (await s.saved()).find((p) => p.key === "p1").submittedAs.memberId;
-      await until(async () => (await moved()) === (await to()), "移動の結果");
-      assert.notEqual(await to(), OLD_ID);
-      assert.deepEqual(moves.map((m) => [m.fromMemberId, m.memberId, m.gameId]).sort(), [
-        [OLD_ID, await to(), A],
-        [OLD_ID, await to(), B],
-      ]);
-      // 断られた作品は、前のメンバーIDのまま
-      const kept = (await s.saved()).find((p) => p.key === "p2");
-      assert.equal(kept.submittedAs.memberId, OLD_ID);
-      await page.click('[data-tab="submit"]');
-      assert.match(await page.innerText("#submit-status"), /に移しました/);
+      assert.equal(await others.count(), 0);
+      await changeId(page, "B26999");
+      // 何も聞かず、何も移さない。前のIDの作品は閉じて、下に分けて出す
+      await others.getByText("ほかのIDの作品 2本").waitFor();
+      assert.equal(await page.locator("#choice-dialog").isVisible(), false);
+      assert.deepEqual(await titles("#other-projects"), ["作品いち", "作品に"]);
+      // だれのものか決まっていない作品は、今のIDのものになる
+      assert.deepEqual(await titles("#project-list"), ["だれかの"]);
+      const newId = memberIn(await badge());
+      await until(async () => (await s.code()).includes(`author: "${newId}"`), "自分の作品を開く");
+      await shot(page, "switch-list");
+
+      // 移す: 提出していない作品は、その場で移る
+      await others.locator("summary").click();
+      const card = (title) => others.locator("li", { hasText: title });
+      await card("作品いち").getByRole("button", { name: "このIDに移す" }).click();
+      await others.getByText("ほかのIDの作品 1本").waitFor();
+      const saved = async (key) => (await s.saved()).find((p) => p.key === key);
+      assert.ok((await saved("p1")).code.includes(`author: "${newId}"`));
+      assert.ok((await saved("p2")).code.includes(`author: "${OLD_ID}"`));
+
+      // 開く: IDを切り替えるか聞く。やめたら、何も変わらない
+      await card("作品に").click();
+      const text = await choose(page, "やめる");
+      assert.equal(
+        text,
+        `「作品に」は ${OLD_ID} の作品です。\nメンバーIDを ${OLD_ID} に切り替えて開きますか？`,
+      );
+      assert.equal(memberIn(await badge()), newId);
+      await card("作品に").click();
+      await page.locator("#choice-dialog").waitFor();
+      await shot(page, "switch-ask");
+      await choose(page, "切り替えて開く");
+      await until(async () => (await s.code()).includes(`gameId: "${B}"`), "切り替えて開く");
+      // 学籍番号も、そのIDのものに戻る
+      assert.ok((await badge()).includes(`${OLD_ID}（A26123）`));
+
+      // ほかのIDの作品のコードを貼って「開く」を選んだときも聞く
+      await s.playing();
+      await s.paste(game("よそ", A, 5));
+      await choose(page, "「作品いち」を開く");
+      await choose(page, "切り替えて開く");
+      await until(async () => (await s.code()).includes(`gameId: "${A}"`), "貼ったコードの作品");
+      assert.ok((await badge()).includes(`${newId}（B26999）`));
+
+      // 開き直しても、今のIDの作品から始まる
+      await page.reload();
+      await s.playing();
+      assert.equal(memberIn(await badge()), newId);
+      assert.ok((await s.code()).includes(`author: "${newId}"`));
+      assert.ok(!moves.some((m) => m.title === "作品いち"), "中継には何も頼まない");
     },
   ),
 
-  scene(
-    "合言葉",
-    {
-      projects: works().map((p, i) => ({
-        ...p,
-        code: game(["断る", "合言葉がいる"][i], p.gameId, 1),
-        submitKey: "a".repeat(64),
-        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
-      })),
-      settings,
-    },
-    async (s) => {
-      const { page } = s;
-      await s.playing();
-      await page.click("#student-badge");
-      await page.fill("#student-dialog-input", "B26999");
-      await page.click("#student-dialog-ok");
-      await choose(page, "移す");
-      // 続けて出た画面は、前のものを閉じてから順に出る
-      assert.match(await choose(page), /「断る」を移せませんでした/);
-      const input = page.locator("#choice-input");
-      await input.waitFor();
-      assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");
-      for (let i = 0; i < 4; i++) {
-        await page.keyboard.type("ちがう");
-        await page.keyboard.press("Enter");
-        await until(async () => (await input.inputValue()) === "", "もう一度聞く");
-      }
-      // 何回間違えても、続けて入れられる
-      assert.match(await page.innerText("#choice-message"), /合言葉が違います/);
-      if (process.env.SHOTS)
-        await page.screenshot({ path: join(process.env.SHOTS, "passphrase.png") });
-      await input.fill("ひみつ");
-      await choose(page, "決定");
-      const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
-      await until(async () => (await moved()) !== OLD_ID, "移動の結果");
-    },
-  ),
+  scene("作品の移動", { projects: submitted(["移る", "断る"]), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    await page.click("#student-badge");
+    await page.fill("#student-dialog-input", "あ");
+    await page.click("#student-dialog-ok");
+    assert.match(await page.innerText("#student-dialog-error"), /使えない文字/);
+    await page.click("#student-dialog-later");
+    await changeId(page, "B26999");
+    const to = memberIn(await page.innerText("#student-badge"));
+    const move = moveIn(page);
+    const saved = async (key) => (await s.saved()).find((p) => p.key === key);
+
+    await move("移る");
+    assert.match(await choose(page, "やめる"), /提出した作品なので、1〜3分かかります/);
+    await move("移る");
+    await choose(page, "移す");
+    await until(async () => (await saved("p1")).submittedAs.memberId === to, "移動の結果");
+    assert.ok((await saved("p1")).code.includes(`author: "${to}"`));
+    // 頼むのは、選んだ作品だけ
+    assert.deepEqual(
+      moves.map((m) => [m.fromMemberId, m.memberId, m.gameId]),
+      [[OLD_ID, to, A]],
+    );
+    await page.locator("#project-list li", { hasText: "移る" }).click();
+    await page.click('[data-tab="submit"]');
+    await page.locator("#submit-status").getByText("に移しました").waitFor();
+
+    // 断られた作品は、前のメンバーIDのまま
+    await page.click('[data-tab="projects"]');
+    await move("断る");
+    await choose(page, "移す");
+    assert.match(await choose(page), /「断る」を移せませんでした/);
+    assert.equal((await saved("p2")).submittedAs.memberId, OLD_ID);
+  }),
+
+  scene("合言葉", { projects: submitted(["残す", "合言葉がいる"]), settings }, async (s) => {
+    const { page } = s;
+    await s.playing();
+    await changeId(page, "B26999");
+    await moveIn(page)("合言葉がいる");
+    await choose(page, "移す");
+    const input = page.locator("#choice-input");
+    await input.waitFor();
+    assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.type("ちがう");
+      await page.keyboard.press("Enter");
+      await until(async () => (await input.inputValue()) === "", "もう一度聞く");
+    }
+    // 何回間違えても、続けて入れられる
+    assert.match(await page.innerText("#choice-message"), /合言葉が違います/);
+    await shot(page, "passphrase");
+    await input.fill("ひみつ");
+    await choose(page, "決定");
+    const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
+    await until(async () => (await moved()) !== OLD_ID, "移動の結果");
+  }),
 
   // サイトにある4本のうち、3本がこのブラウザから提出したもの。2本まで選べる
   scene(

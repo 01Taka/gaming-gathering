@@ -8,11 +8,12 @@ import { askPersist, getSetting, listProjects } from "./db.ts";
 import type { Favorites } from "./favorites.ts";
 import { flush } from "./feedback.ts";
 import { runGame, takeShot } from "./game.ts";
-import { hasMemberId, setIdentity, whenIdentityChanges } from "./identity.ts";
+import { hasMemberId, setIdentity } from "./identity.ts";
+import { isMine } from "./owner.ts";
 import { lastPlace, returnTo } from "./place.ts";
 import { openProject, startNewDraft } from "./projects.ts";
 import { type CopiedForm, getStudio, setDraft, setStudio, useStudio } from "./state.ts";
-import { offerMove } from "./submit-flow.ts";
+import { resumeWaiting } from "./submit-flow.ts";
 import { fresh, toast } from "./ui.ts";
 import { showTab } from "./views.ts";
 import { preparePendingId } from "./work-ids.ts";
@@ -47,16 +48,20 @@ async function start() {
 
   const { projects } = getStudio();
   const place = lastPlace();
-  const back = projects.find((p) => p.key === place?.key);
+  // ほかのIDの作品は、押して切り替えるまで開かない
+  const mine = projects.filter((p) => isMine(p));
+  const back = mine.find((p) => p.key === place?.key);
   if (place && (back || !place.key)) {
     await (back ? openProject(back) : startNewDraft());
     returnTo(place);
   } else {
     const last = await setting<string>("lastProject");
-    const first = projects.find((p) => p.key === last) ?? projects[0];
+    const first = mine.find((p) => p.key === last) ?? mine[0];
     await (first ? openProject(first) : startNewDraft());
-    showTab(projects.length > 1 ? "projects" : "prompt");
+    showTab(projects.length > (first ? 1 : 0) ? "projects" : "prompt");
   }
+  // 移しているあいだにページを閉じた作品は、開かなくても続きを待つ
+  for (const p of projects) if (p.lastSubmit?.kind === "move") resumeWaiting(p);
   if (!hasMemberId()) setStudio({ askingId: true });
   refreshBackupInfo();
   askPersist();
@@ -75,7 +80,6 @@ useStudio.subscribe((now, before) => {
   if (now.projects !== before.projects) preparePendingId();
   if (now.versions !== before.versions) refreshBackupInfo();
 });
-whenIdentityChanges(offerMove);
 
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
