@@ -43,8 +43,9 @@ export async function rememberVersion() {
     if (changed) {
       await reloadVersions();
       askPersist();
-      // 新しいメッセージが来たら、タブに印を付ける（画面は切り替えない）
-      if (notes?.messages.length && getStudio().view !== "message") setStudio({ unread: true });
+      // 新しい版のメッセージが来たら、タブに印を付ける（画面は切り替えない）。名前などを直しただけなら付けない
+      if (!same && notes?.messages.length && getStudio().view !== "message")
+        setStudio({ unread: true });
     }
     sendFeedback((notes?.ideas ?? []).map((text) => ({ kind: "idea", text, ver })));
   } catch (err) {

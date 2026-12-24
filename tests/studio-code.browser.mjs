@@ -298,6 +298,28 @@ await run("studio-code", async () => {
   await pasteCode(dash(5).replace("ダッシュ", "回避"));
   await placedVer(5);
   await codeHas('controls: { move: "回避" }');
+
+  // メッセージの未読の印は、新しい版のメッセージが来たときだけ。サムネイルに貼っても、手で直しても付かない
+  const messageDot = page.locator("#message-dot");
+  const withMessage = (n) => `/* #GG-NOTES\nメッセージ:\n- 遊んでみてね\n*/\n${thumbGame(n)}`;
+  await page.click('[data-view="game"]');
+  await pasteCode(withMessage(6));
+  await placedVer(6);
+  await messageDot.waitFor();
+  await page.click('[data-view="message"]');
+  await page.click('[data-view="thumb"]');
+  await thumbPaste("```text\n#GG-SETUP\ntitle: ねこの名前\nmove: ねこの移動\n```");
+  await codeHas('title: "ねこの名前"');
+  await moveText.fill("ねこを走らせる");
+  await moveText.press("Enter");
+  await codeHas('controls: { move: "ねこを走らせる" }');
+  // 印は版の記録を書き換えたあとに付くので、版の一覧に新しい名前が出るまで待つ
+  await page.locator("option", { hasText: "ねこの名前" }).first().waitFor({ state: "attached" });
+  await page.waitForTimeout(500);
+  assert.equal(await messageDot.count(), 0);
+  await pasteCode(withMessage(7));
+  await placedVer(7);
+  await messageDot.waitFor();
   await page.click('[data-view="thumb"]');
   const last = await page.inputValue("#code");
 
