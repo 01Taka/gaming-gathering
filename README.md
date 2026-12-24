@@ -11,7 +11,7 @@ Phaser はエンジンの中に隠し、生徒は `GG.defineGame()` と、その
 packages/engine/      共通エンジン（TypeScript）。ビルドすると gg-engine.js 1ファイルになる
 packages/shared/      制作ページ・サイト・エンジン・提出チェックで共通の決まりごとと計算（TypeScript）
 apps/studio/          制作ページ（コード欄・ゲーム画面・素材・下書き保存・提出用ZIP）と AIへの説明書（guide.md）
-apps/site/            サイトのトップページ・ギャラリー・テストプレイ
+apps/site/            サイトのトップページ・ギャラリー・テストプレイ・QRコード
 apps/festival/        文化祭プレイヤー（待機画面・準備画面・最終結果）。作品は1本ずつ sandbox の中で動かす
 games/samples/        お手本ゲーム5本（りんごキャッチ・いん石よけ・ふうせんわり・あしばジャンプ・ボールよけ）
 games/<年>/<メンバーID>/<作品ID>-<安全な名前>/  提出された作品（game.js とサムネイルの cover.jpg）。1人が何本でも出せる
@@ -133,7 +133,7 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 - **文化祭プレイヤーの見出しの書体（`apps/festival/fonts/`）**: Dela Gothic One、SIL Open Font License 1.1（[OFL.txt](apps/festival/fonts/OFL.txt)）。
 - **素材ライブラリ（`library/`）**: CC0（[library/README.md](library/README.md)）。作品で使えるのはライブラリの素材だけです。
 - エンジンが使っている Phaser は MIT です。
-- 制作ページが使っている acorn（コードを読む部品）も MIT です。
+- 制作ページが使っている acorn（コードを読む部品）と、QRコードのページが使っている uqr も MIT です。
 
 ## まだ入っていないもの（次の段階）
 
