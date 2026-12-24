@@ -106,14 +106,11 @@ try {
   assert.equal(await page.inputValue("#phone-purpose"), "chat");
   assert.ok((await shown("#chat-guide")) && (await shown("#phone-paste")));
   assert.ok(!(await shown("#phone-copy")));
-  // 例は、同じ場所で順番に替わる（見えているのは、いつも1つまで）
-  const examples = () =>
-    page
-      .locator(".chat-example")
-      .evaluateAll((all) => all.map((el) => getComputedStyle(el).visibility === "visible"));
-  await until(async () => (await examples())[0], "1つめの例");
-  await until(async () => (await examples())[1], "2つめの例");
-  assert.equal((await examples()).filter(Boolean).length, 1);
+  // 例は、1文字ずつ打ち込まれては消えて、順番に替わる
+  const example = () => page.innerText("#chat-example");
+  await until(async () => (await example()) === "敵を遅くして、ボスも出して", "1つめの例");
+  await until(async () => /^敵を遅くし?て?$/.test(await example()), "消していく途中");
+  await until(async () => (await example()) === "消えるブロックを、光らせて", "2つめの例");
   await page.selectOption("#phone-purpose", "bug");
   const place = async (id) => {
     const { x, y, width, height } = await page.locator(id).boundingBox();
