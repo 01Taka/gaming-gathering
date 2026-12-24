@@ -205,11 +205,13 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
   const list = alive.map((o) => {
     const b = boundsOf(o);
     const notes: string[] = [];
+    /** 見えないわけのうち、わざとそうしている（非表示・画面の外で待つ）ことが少ないもの */
+    const hidden: string[] = [];
     if (!o.visible) notes.push("visible が false なので表示されていません");
     else if (o.alpha < 0.05) notes.push("alpha がほぼ0なので見えません");
     if (b.right < 0 || b.left > W || b.bottom < 0 || b.top > H) notes.push("画面の外にいます");
     notes.push(...physicsNotes(o));
-    if (o.w < 2 || o.h < 2) notes.push("大きさがほぼ0です");
+    if (o.w < 2 || o.h < 2) hidden.push("大きさがほぼ0です");
     if (o.visible && o.alpha >= 0.05) {
       const cover = alive.find((c) => {
         if (c === o || !c.visible || c.alpha < 0.9) return false;
@@ -220,8 +222,8 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
         return inside && isAbove(scene, c, o);
       });
       if (cover) {
-        notes.push(
-          `#${number.get(cover)} ${cover._label()}（layer ${cover.layer}）の下に隠れています。手前に出すには layer を ${cover.layer + 1} 以上にするか、${cover._label()} を先に作ります`,
+        hidden.push(
+          `${cover._label()}（layer ${cover.layer}）の下に隠れています。手前に出すには layer を ${cover.layer + 1} 以上にするか、${cover._label()} を先に作ります`,
         );
       }
     }
@@ -232,12 +234,15 @@ export function describeObjects(scene: Phaser.Scene, objects: GGObject[]) {
       y: Math.round(o.y),
       w: Math.round(o.w),
       h: Math.round(o.h),
+      vx: Math.round(o.vx),
+      vy: Math.round(o.vy),
       hitbox: describeArea(o._area()),
       physics: describePhysics(o),
       layer: o.layer,
       visible: o.visible,
       alpha: Math.round(o.alpha * 100) / 100,
-      notes,
+      notes: [...notes, ...hidden],
+      hidden,
     };
   });
   return list;

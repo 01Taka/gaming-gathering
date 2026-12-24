@@ -218,14 +218,14 @@ try {
   await page.waitForTimeout(500);
   await shot("play-land");
   await page.setViewportSize(PHONE.viewport);
-  // 「作る」に移っても、止まった場面を「今の画面の状態を取り込む」で取り込める
+  // 「作る」に移ると止まり、そこまでの記録が「ゲームがバグった」に付く
   await page.tap("#player-make");
   await until(async () => /作る/.test(await now()), "作るに移る");
   assert.ok(!(await full()));
   await page.selectOption("#phone-purpose", "bug");
-  await page.getByText("今の画面の状態を取り込む").tap();
-  await page.locator("[data-ui=toast]", { hasText: "取り込みました" }).waitFor();
-  assert.match(await page.textContent("#prompt-preview"), /残り|時間|画面/);
+  await page.locator("#play-record", { hasText: "自動で付けました" }).waitFor();
+  assert.match(await page.textContent("#prompt-preview"), /## 直前10秒の記録/);
+  await shot("bug");
 
   // 閉じているあいだは止まり、開くと同じ場面から続く
   await page.waitForTimeout(200);

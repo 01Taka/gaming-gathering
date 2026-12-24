@@ -13,8 +13,8 @@ import {
 import { playAssets, warnUnknownAssets } from "./asset-state.ts";
 import { addKeyShot, addPlayedShot } from "./cover.ts";
 import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
-import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
-import { setFormValues } from "./prompt-form.ts";
+import { errorText, type PlayRecord, recordText } from "./game-texts.ts";
+import { openPlayer } from "./player.ts";
 import { recordRequest } from "./requests.ts";
 import {
   type AiRequest,
@@ -25,7 +25,7 @@ import {
   setStudio,
   useStudio,
 } from "./state.ts";
-import { isNarrow, toast } from "./ui.ts";
+import { isNarrow } from "./ui.ts";
 import { playingVersion, rememberVersion } from "./versions.ts";
 import { showTab, showView } from "./views.ts";
 
@@ -41,7 +41,7 @@ let looped = false;
 
 export function stopGame() {
   clearTimeout(startTimer);
-  setStudio({ play: null, playStatus: "", blockedInput: null, tellBoth: false });
+  setStudio({ play: null, playStatus: "", blockedInput: null, tellBoth: false, playRecord: "" });
 }
 
 /** 選んでいる版（ふつうは最新）を、最初から動かす。コードがなければ、止めるだけ */
@@ -95,10 +95,12 @@ export function backToGame() {
 
 // ---------------- 動いているゲームに頼む ----------------
 
-/** 画面の状態を聞く。答えは「ゲームがバグった」の欄に入る */
-export function takeSnapshot() {
-  if (!gameFrame()) return toast("先にゲームを動かして、おかしな場面で押してください");
-  postToGame({ type: "snapshot" });
+/** 「ゲームがバグった」の記録を取り直しに、ゲームに戻る。次に離れたときの記録に替わる */
+export function playAgain() {
+  if (!getStudio().play) return runGame();
+  showView("game");
+  openPlayer();
+  focusGame();
 }
 
 /** 今の場面を、サムネイルの候補に足す（X キー） */
@@ -161,7 +163,7 @@ window.addEventListener("message", (e) => {
     else if (msg.type === "shot") addKeyShot(msg.image, play.code);
     else if (msg.type === "loop") stopLoop(msg);
   } else if (msg.source === "gg") {
-    if (msg.type === "snapshot") takeSnapshotAnswer(msg.data);
+    if (msg.type === "play-record") keepRecord(msg.data);
     else if (msg.type === "blocked-input") noteBlockedInput(msg);
     else if (msg.type === "played") addPlayedShot(msg.image, play.code);
     else if (msg.type === "ready") started(msg.title, play.code);
@@ -216,11 +218,9 @@ function stopLoop({ line, loop }: { line: number; loop: string }) {
   });
 }
 
-function takeSnapshotAnswer(data?: Snapshot) {
-  if (!data || data.phase === "title" || data.phase === "countdown")
-    return toast("ゲームが始まってから押してください");
-  setFormValues("bug", { snapshot: snapshotText(data) });
-  toast("画面の状態を取り込みました");
+/** ゲームから離れたか遊び終わった瞬間の記録。AI が持っているのは最新のコードなので、前の版の記録は使わない */
+function keepRecord(data: PlayRecord) {
+  if (getStudio().playSeq === null) setStudio({ playRecord: recordText(data) });
 }
 
 /** この作品では効かない操作（エンジンが、3回押されたときに知らせる） */

@@ -5,7 +5,7 @@ import { askOk } from "./ask.ts";
 import { AssetWarning } from "./AssetWarning.tsx";
 import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
-import { takeSnapshot } from "./game.ts";
+import { playAgain } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
 import { Button, cx, InlineLabel } from "./kit.tsx";
 import { OpenAi } from "./OpenAi.tsx";
@@ -207,8 +207,8 @@ export function DevEditor() {
 /** 「変えたい・足したい」の案内に書く、ほかの項目を選ぶとき */
 const WHEN: Partial<Record<Purpose["id"], string>> = {
   assets: "効果音・BGM・画像を入れたい",
-  bug: "思ったとおりに動かない",
-  unstable: "直したところが元に戻る、話が通じない",
+  bug: "敵が見えない、音がズレるなど、思ったとおりに動かない",
+  unstable: "言うことを聞かない、直したバグがまた出る",
   revert: "前の版のほうがよかった",
   newai: "前のチャットがない、別のAIを使いたい",
 };
@@ -417,9 +417,7 @@ function FieldRow(props: InputProps & { field: Field }) {
         label
       )}
       {field.type === "version" && <VersionSelect id={id} value={value} onChange={onChange} />}
-      {field.type === "snapshot" && (
-        <Snapshot taken={Boolean(value.trim())} take={takeSnapshot} clear={() => onChange("")} />
-      )}
+      {field.type === "record" && <PlayRecord />}
       {!field.type && (
         <textarea
           id={id}
@@ -479,15 +477,23 @@ function versionWarning(
   return lines.join(" ");
 }
 
-/** おかしな場面の画面の状態を取り込む */
-function Snapshot({ taken, take, clear }: { taken: boolean; take: () => void; clear: () => void }) {
+/** 遊んだときの、直前10秒の記録。ゲームから離れると、自動で付く */
+function PlayRecord() {
+  const taken = useStudio((s) => Boolean(s.playRecord));
   return (
-    <>
-      <div className="row">
-        <Button onClick={take}>今の画面の状態を取り込む</Button>
-        {taken && <Button onClick={clear}>消す</Button>}
-      </div>
-      {taken && <small className="note">取り込み済み（もう一度押すと取り込み直します）</small>}
-    </>
+    <div
+      className="flex items-center gap-3 rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+      id="play-record"
+    >
+      <p className="flex-1">
+        {taken ? "✅ 自動で付けました" : "まだありません"}
+        <span className="block text-quiet">
+          {taken
+            ? "物の位置と重なり・当たった瞬間・鳴らした音"
+            : "おかしな場面まで遊ぶと、自動で付きます"}
+        </span>
+      </p>
+      <Button onClick={playAgain}>{taken ? "取り直す" : "遊ぶ"}</Button>
+    </div>
   );
 }
