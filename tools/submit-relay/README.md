@@ -31,7 +31,7 @@
 
 中継は **GitHub App** として GitHub に入ります。人のトークンと違い、作った人が抜けても止まらず、期限ごとの作り直しもいりません。`inbox/<受付番号>` ブランチの記録も、人ではなく「App の名前[bot]」になります。
 
-App は、リポジトリの場所に関係なく **サークルの組織（org）に作ります**。リポジトリが個人のアカウント（01Taka）にあるあいだも使え、あとで組織に移しても作り直さずに済みます。今の App は `gg-submit-relay` です。
+App は、リポジトリの場所に関係なく **サークルの組織（org）に作ります**。人が替わっても組織に残ります。今の App は `gg-submit-relay` です。
 
 **作る**: 右上のアイコン → Your organizations → 組織の横の Settings → Developer settings → GitHub Apps → **New GitHub App**（組織の Owner か、App の管理を任された人だけが作れる）
 
@@ -45,7 +45,7 @@ App は、リポジトリの場所に関係なく **サークルの組織（org�
 
 1. 上のほうにある **App ID**（数字）を控える
 2. 下のほうの Private keys → **Generate a private key** を押す（`.pem` ファイルがダウンロードされる）
-3. 左の **Install App** → このリポジトリの持ち主（今は 01Taka）の横の Install → **Only select repositories** でこのリポジトリだけを選ぶ
+3. 左の **Install App** → このリポジトリの持ち主（今は組織の p-kenn）の横の Install → **Only select repositories** でこのリポジトリだけを選ぶ
 
 `.pem` はパスワードと同じです。次の 3 で貼ったら、パソコンから消します（なくしても、同じ所で作り直せます）。
 
@@ -57,7 +57,7 @@ Apps Script の左の「⚙ プロジェクトの設定」→「スクリプト 
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `GITHUB_APP_ID`          | 2 の App ID                                                                                                 |
 | `GITHUB_APP_PRIVATE_KEY` | 2 の `.pem` をメモ帳などで開き、`-----BEGIN` から最後の `KEY-----` までを丸ごと貼る（改行が消えても読める） |
-| `GITHUB_REPO`            | `01Taka/gaming-gathering`（org に移したら新しい場所）                                                       |
+| `GITHUB_REPO`            | `p-kenn/gaming-gathering`（移したら新しい場所）                                                             |
 | `RELAY_SECRET`           | 長いでたらめな文字（パスワード生成などで 40 文字ほど）。Actions が結果を知らせるときに使う                  |
 | `SUBMIT_PASSPHRASE`      | （なくてもよい）サークルの合言葉。入れると、生徒は最初の提出のときに一度だけ聞かれる                        |
 
@@ -107,7 +107,7 @@ Issue からの提出・文化祭のセットに入っている作品の出し�
 3. スクリプト プロパティに `GITHUB_APP_ID` と `GITHUB_APP_PRIVATE_KEY` を足す（`GITHUB_TOKEN` は **まだ消さない**）
 4. Apps Script の中身を `main` の新しい `Code.gs` に丸ごと置き換えて保存し、`checkGitHub` を実行して「OK」を確かめる。ここまでは、本番の中継は変わらない
 5. 「デプロイ」→「デプロイを管理」→ 鉛筆 → バージョン「新バージョン」→「デプロイ」（URL は変わらない）。**「新しいデプロイ」は押さない**（URL が変わる）
-6. 制作ページの「★ 自信作を選ぶ」で、自分の作品の印を1つ変える。[Actions の「作品の提出」](https://github.com/01Taka/gaming-gathering/actions/workflows/submission.yml)のいちばん上が、自分の名前ではなく「App の名前[bot]」で動いて緑になれば、切り替わっている。印は戻してよい
+6. 制作ページの「★ 自信作を選ぶ」で、自分の作品の印を1つ変える。[Actions の「作品の提出」](https://github.com/p-kenn/gaming-gathering/actions/workflows/submission.yml)のいちばん上が、自分の名前ではなく「App の名前[bot]」で動いて緑になれば、切り替わっている。印は戻してよい
 7. 次の本物の提出が1本通ったら、スクリプト プロパティの `GITHUB_TOKEN` を消し、GitHub でもそのトークンを **Delete** する
 
 6 で試すのに提出を使わないのは、自動マージ（`GG_AUTO_MERGE`）が `on` だと、テストの作品がそのままギャラリーに載るためです。提出だけが使う「ファイルの書き込み」は、4 の `checkGitHub` で確かめてあります。
@@ -122,14 +122,16 @@ Issue からの提出・文化祭のセットに入っている作品の出し�
 2. `GITHUB_APP_PRIVATE_KEY` を新しい鍵に書き換え、`checkGitHub` で確かめる（デプロイし直しはいらない）
 3. App のページで古い鍵を **Delete** する（前の鍵でもらったトークンも、1時間で切れる）
 
-## リポジトリを組織（org）に移したとき
+## リポジトリを別の場所に移すとき
 
-App はもう組織にあるので、そのまま使えます。3 が終わるまで提出は失敗するので、生徒が使っていない時間に行います。
+2026-12-25 に 01Taka から組織（p-kenn）へ移したときの手順です。App は作り直さずに使えます。3 が終わるまで提出は失敗するので、生徒が使っていない時間に行います。
 
 1. 先に、部員に制作ページの全作品のバックアップを取ってもらう。リポジトリを移すとサイトの URL が変わり（前の URL からは自動で移らない）、ブラウザに保存した下書きは新しい URL では見えない
-2. リポジトリを組織に移し、App のページの **Install App** で、組織にも入れる（**Only select repositories** でこのリポジトリだけ）
+2. リポジトリを移し、App のページの **Install App** で、移した先にも入れる（**Only select repositories** でこのリポジトリだけ）
 3. `GITHUB_REPO` を新しい場所に書き換え、`checkGitHub` で確かめる（デプロイし直しはいらない）
-4. 変数・シークレットが残っているかを確かめて、サイトを公開し直し、「★ 自信作を選ぶ」で印を1つ変えて、動くことを確かめる
+4. 統計の Apps Script のスクリプト プロパティ `SITE_URL` を新しいサイトの URL にする（`tools/play-stats/README.md`）
+5. 組織の Settings → Actions → General でも **Allow GitHub Actions to create and approve pull requests** をオンにする（新しい組織では、最初はオフ）
+6. 変数・シークレットが残っているかを確かめて、サイトを公開し直し、「★ 自信作を選ぶ」で印を1つ変えて、動くことを確かめる
 
 ## そのほかの変更
 

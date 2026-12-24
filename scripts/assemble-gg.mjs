@@ -34,7 +34,7 @@ const dist = join(root, "dist");
 const engine = join(dist, "engine", "gg-engine.js");
 const gamesDir = join(root, "games");
 const guideSample = "games/samples/apple-catch";
-const repo = process.env.GITHUB_REPOSITORY || "01Taka/gaming-gathering";
+const repo = process.env.GITHUB_REPOSITORY || "p-kenn/gaming-gathering";
 // 改善案を送るスプレッドシート（Apps Script のウェブアプリの URL）。リポジトリの変数 GG_FEEDBACK_URL で設定する
 const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
 // ワンクリック提出の中継（tools/submit-relay。改善案とは別の Apps Script）。リポジトリの変数 GG_SUBMIT_URL で設定する
