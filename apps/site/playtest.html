@@ -23,7 +23,7 @@
       <section class="player" id="player" aria-label="遊ぶ画面">
         <div class="player-bar" id="bar" hidden>
           <strong id="player-title"></strong>
-          <button type="button" id="player-close">✕ 閉じる</button>
+          <button type="button" id="player-close" aria-label="閉じる">✕<span> 閉じる</span></button>
         </div>
         <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
       </section>
@@ -49,7 +49,7 @@
         readMeta,
         SLUG_RE,
       } from "../../packages/shared/src/index.ts";
-      import { isTouch, playUrl } from "./touch.ts";
+      import { addTouchSettings, isTouch, playUrl } from "./touch.ts";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;
@@ -150,6 +150,7 @@
         $("player").classList.toggle("full", on);
         $("bar").hidden = !on;
       }
+      addTouchSettings($("player-close"), () => frame);
       $("player-close").addEventListener("click", () => {
         full(false);
         frame?.remove();

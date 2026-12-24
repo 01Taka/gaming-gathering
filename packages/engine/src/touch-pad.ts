@@ -1,7 +1,7 @@
 // スマホの画面に出すスティックとボタン。
 // 親ページではなくゲームと同じ文書に置く。文書が分かれていると、スティックを押している間、ゲームの画面へのタッチが届かないブラウザがある
 import type { ControlItem } from "../../shared/src/controls.ts";
-import { buttonLabel, buttonsAt, pickAngle, stickAngles } from "./stick";
+import { buttonLabel, buttonsAt, knobAt, pickAngle, stickAngles } from "./stick";
 import type { ButtonName } from "./types";
 
 /** 画面のボタンの様子 */
@@ -14,27 +14,46 @@ export interface TouchState {
 /** ボタンの直径（スティックの直径を 120 としたとき） */
 const SIZES = { space: 96, shift: 78 };
 
-// --pad はスティックの直径。横持ちはゲームの左右に、縦持ちは下に置く
+/** 遊ぶ人が変えられる設定（親ページの touch.ts が覚えておく） */
+export interface PadOptions {
+  /** 横持ちで、ゲームを大きく出してボタンを重ねる。false ならゲームの左右の外に置く */
+  overlay: boolean;
+  /** 左右と上下で役割が違う作品で、指を離すまで、先に入れた向き（左右か上下）だけにする */
+  lock: boolean;
+}
+
+// --pad はスティックの直径、--reach はスティックのまわりの、さわれる幅。
+// 横持ちはゲームに重ねるか左右に、縦持ちは下に置く。縦の位置は、どれもあいている所のまん中
 const CSS = `
-body.gg-touch { --pad: clamp(104px, 34vh, 150px); --side: calc(var(--pad) + 16px); display: grid; grid-template: "left game right" 100vh / var(--side) minmax(0, 1fr) var(--side); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; background: #10142b; }
+body.gg-touch { --pad: clamp(104px, 34vh, 150px); --side: calc(var(--pad) + 16px); --reach: 60px; display: grid; grid-template: "left game right" 100vh / var(--side) minmax(0, 1fr) var(--side); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; background: #10142b; }
 /* ボタンがなくても、親ページの「閉じる」がゲームに重ならない幅をあける */
-body.gg-touch.gg-tap { --side: 112px; }
+body.gg-touch.gg-tap { --side: 56px; }
 body.gg-touch #gg-root { grid-area: game; width: auto; height: auto; min-width: 0; min-height: 0; overflow: hidden; }
-.gg-left, .gg-right { box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 24px; touch-action: none; overflow: hidden; }
+.gg-left, .gg-right { z-index: 1; box-sizing: border-box; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+.gg-left > *, .gg-right > * { pointer-events: auto; }
 .gg-left { grid-area: left; }
-.gg-right { grid-area: right; flex-direction: column; justify-content: flex-end; align-items: center; gap: calc(var(--pad) * .13); }
+.gg-right { grid-area: right; flex-direction: column; gap: calc(var(--pad) * .13); }
 .gg-hint { grid-area: hint; display: none; margin: 12px; text-align: center; font-size: 13px; color: #b6bfcc; }
+@media (orientation: landscape) {
+  /* 上のすみには、親ページの「閉じる」と「設定」がある */
+  .gg-left, .gg-right { padding-top: 48px; }
+  /* さわれる幅を広げすぎると、ゲームの画面へのタッチを取ってしまう */
+  body.gg-overlay { --reach: 16px; }
+  body.gg-overlay #gg-root { grid-column: 1 / -1; }
+  .gg-overlay .gg-left, .gg-overlay .gg-right { opacity: .6; }
+}
 @media (orientation: portrait) {
   body.gg-touch, body.gg-touch.gg-tap { --pad: clamp(120px, 36vw, 170px); grid-template: "game game" auto "hint hint" auto "left right" minmax(0, 1fr) / 1fr 1fr; height: 100vh; }
   body.gg-touch #gg-root { width: 100%; aspect-ratio: 16 / 9; }
-  .gg-left, .gg-right { padding-bottom: 14vh; }
   /* 片方だけなら、どちらの手でも押せるようにまん中に置く */
   .gg-one .gg-left, .gg-one .gg-right { grid-column: 1 / -1; }
   .gg-one .gg-left:empty, .gg-one .gg-right:empty { display: none; }
   .gg-hint { display: block; }
 }
-.gg-stick { position: relative; flex: none; width: var(--pad); height: var(--pad); }
-.gg-stick svg { display: block; width: 100%; height: 100%; }
+.gg-stick { position: relative; flex: none; width: var(--pad); height: var(--pad); touch-action: none; }
+.gg-stick::before { content: ""; position: absolute; inset: calc(var(--reach) * -1); border-radius: 50%; }
+.gg-stick .off { opacity: .3; }
+.gg-stick svg { position: relative; display: block; width: 100%; height: 100%; }
 .gg-stick .on { --ring: #ff7a3d; --groove: #a04f35; --arrow: #fff; }
 .gg-knob { position: absolute; left: 34%; top: 34%; width: 32%; height: 32%; box-sizing: border-box; border: 3px solid #aab2dc; border-radius: 50%; background: #f3f5ff; }
 .gg-knob.snap { border-color: #ff7a3d; transition: transform 70ms ease-out; }
@@ -97,14 +116,21 @@ function follow(area: HTMLElement, move: (e: PointerEvent) => void, end: () => v
   area.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
-function addStick(area: HTMLElement, angles: number[], state: TouchState) {
+function addStick(area: HTMLElement, all: number[], state: TouchState, options: PadOptions) {
   const stick = div("gg-stick");
-  stick.innerHTML = baseSvg(angles);
+  stick.innerHTML = baseSvg(all);
   const knob = div("gg-knob");
   stick.append(knob);
   area.append(stick);
 
+  /** 今入れる方向。片方の向きに固定している間は2つだけ */
+  let angles = all;
   let current: number | null = null;
+  const limit = (next: number[]) => {
+    angles = next;
+    for (const part of stick.querySelectorAll<SVGElement>("[data-angle]"))
+      part.classList.toggle("off", !next.includes(Number(part.dataset.angle)));
+  };
   const set = (angle: number | null) => {
     if (angle === current) return;
     const before = buttonsAt(current);
@@ -126,7 +152,7 @@ function addStick(area: HTMLElement, angles: number[], state: TouchState) {
     knob.style.transform = `translate(${x * half}px, ${y * half}px)`;
   };
   follow(
-    area,
+    stick,
     (e) => {
       const box = stick.getBoundingClientRect();
       const half = box.width / 2;
@@ -134,8 +160,10 @@ function addStick(area: HTMLElement, angles: number[], state: TouchState) {
       const y = (e.clientY - box.top) / half - 1;
       set(pickAngle(angles, x, y, current));
       if (current !== null) {
-        const rad = (current * Math.PI) / 180;
-        put(Math.cos(rad) * 0.5, Math.sin(rad) * 0.5, "snap");
+        const axis = current % 180;
+        if (options.lock && angles.length === 4) limit(all.filter((a) => a % 180 === axis));
+        const knobPlace = knobAt(angles, current, x, y);
+        put(knobPlace.x, knobPlace.y, "snap");
         return;
       }
       // 遊びの中では指についていく。使わない向きには、遊びの幅までしか動かさない
@@ -144,6 +172,7 @@ function addStick(area: HTMLElement, angles: number[], state: TouchState) {
     },
     () => {
       set(null);
+      limit(all);
       put(0, 0, "back");
     },
   );
@@ -182,8 +211,20 @@ function addButton(area: HTMLElement, name: "space" | "shift", text: string, sta
   );
 }
 
-/** root（ゲームの画面）のまわりに、作品が使う操作だけを置く */
-export function createTouchPad(root: HTMLElement, items: ControlItem[], state: TouchState) {
+/** 設定のうち、見た目に関わるものを画面に当てる */
+export function applyPadOptions(options: PadOptions) {
+  document.body.classList.toggle("gg-overlay", options.overlay);
+  // ゲームの画面の大きさを合わせ直させる
+  window.dispatchEvent(new Event("resize"));
+}
+
+/** root（ゲームの画面）のまわりに、作品が使う操作だけを置く。options は、あとから中身を変えてもよい */
+export function createTouchPad(
+  root: HTMLElement,
+  items: ControlItem[],
+  state: TouchState,
+  options: PadOptions,
+) {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
@@ -191,7 +232,7 @@ export function createTouchPad(root: HTMLElement, items: ControlItem[], state: T
   const left = div("gg-left");
   const right = div("gg-right");
   const angles = stickAngles(items);
-  if (angles.length) addStick(left, angles, state);
+  if (angles.length) addStick(left, angles, state, options);
   // シフトが上、スペースが下。どの作品でも同じ場所に出す
   for (const name of ["shift", "space"] as const) {
     const item = items.find(({ icon }) => icon === name);
@@ -200,5 +241,6 @@ export function createTouchPad(root: HTMLElement, items: ControlItem[], state: T
   document.body.classList.add("gg-touch");
   document.body.classList.toggle("gg-tap", !left.hasChildNodes() && !right.hasChildNodes());
   document.body.classList.toggle("gg-one", left.hasChildNodes() !== right.hasChildNodes());
+  applyPadOptions(options);
   root.after(div("gg-hint", "スマホを横にすると、大きく遊べます"), left, right);
 }
