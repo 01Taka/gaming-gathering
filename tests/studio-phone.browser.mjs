@@ -88,6 +88,16 @@ try {
     await shot(name);
   }
 
+  // 素材を間違えて取り込んでも、選ぶ画面の中で戻せる
+  await nav("素材").tap();
+  await page.tap("#open-picker");
+  const asset = page.locator("#lib-list li").first();
+  await asset.getByLabel("この作品に取り込む").tap();
+  await asset.getByLabel("取り込みをやめる").tap();
+  await asset.getByLabel("この作品に取り込む").waitFor();
+  await page.tap("#picker-close");
+  assert.ok(!(await shown("#asset-pending")), "変更が残らない");
+
   // 「作る」の下には、次に押すボタンだけがある。「AIを開く」は中身のいちばん下で、いっしょに動く
   await nav("作る").tap();
   await page.selectOption("#phone-purpose", "bug");

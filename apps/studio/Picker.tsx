@@ -8,7 +8,7 @@ import {
   sortLibrary,
   standInKind,
 } from "../../packages/shared/src/index.ts";
-import { current } from "./asset-state.ts";
+import { type AssetsNow, current } from "./asset-state.ts";
 import {
   assetName,
   describeAsset,
@@ -20,7 +20,7 @@ import {
   standInOf,
 } from "./asset-store.ts";
 import { isImported } from "./asset-work.ts";
-import { AssetLine, copyOnClick } from "./AssetLine.tsx";
+import { AssetLine, copyOnClick, IconButton } from "./AssetLine.tsx";
 import { Group } from "./Group.tsx";
 import { Button, cx, Segments } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
@@ -39,7 +39,7 @@ import {
 } from "./picker-state.ts";
 import { useStudio } from "./state.ts";
 import { toast, useNarrow } from "./ui.ts";
-import { importAsset, setStandIn, swapAsset } from "./wishes.ts";
+import { importAsset, setStandIn, stopImport, swapAsset } from "./wishes.ts";
 
 export function Picker() {
   const target = usePicker((s) => s.target);
@@ -137,19 +137,50 @@ function PickerBody({ target }: { target: PickTarget }) {
 /** スマホの幅では、素材の名前が読めるように、記号だけのボタンにする */
 const ICON = "size-10 flex-none px-0! text-lg/none";
 
-function ImportButton({ id, done }: { id: string; done: boolean }) {
+/** 取り込むボタン。取り込んだあとは、間違えたときにその場でやめられるボタンに替わる */
+function ImportButton({ id, state }: { id: string; state: AssetsNow }) {
   const narrow = useNarrow();
-  const label = done ? "取り込み済み" : "この作品に取り込む";
+  const { base, wishes, now } = state;
+  if (!isImported(now, id)) {
+    const label = "この作品に取り込む";
+    return (
+      <Button
+        look="primary"
+        className={cx(narrow && ICON)}
+        aria-label={label}
+        onClick={() => importAsset(id)}
+      >
+        {narrow ? "＋" : label}
+      </Button>
+    );
+  }
+  // ゲームで使っている素材と、入れ替えで入る素材は、ここだけではやめられない
+  if (base.used.has(id) || Object.values(wishes.swaps).includes(id))
+    return (
+      <Button
+        className={cx(narrow && ICON)}
+        aria-label="取り込み済み"
+        title="ゲームで使っているので、取り込みをやめられません"
+        disabled
+      >
+        {narrow ? "✓" : "取り込み済み"}
+      </Button>
+    );
+  const label = "取り込みをやめる";
   return (
-    <Button
-      look={done ? "plain" : "primary"}
-      className={cx(narrow && ICON)}
-      aria-label={label}
-      disabled={done}
-      onClick={() => importAsset(id)}
-    >
-      {narrow ? (done ? "✓" : "＋") : label}
-    </Button>
+    <span className="flex flex-none items-center gap-2">
+      <span className="text-sm font-bold text-ok">✓{!narrow && " 取り込み済み"}</span>
+      {narrow ? (
+        <IconButton
+          name="remove"
+          title={label}
+          label={`${assetName(id)}: ${label}`}
+          onClick={() => stopImport(id)}
+        />
+      ) : (
+        <Button onClick={() => stopImport(id)}>{label}</Button>
+      )}
+    </span>
   );
 }
 
@@ -163,8 +194,8 @@ function actionFor(target: PickTarget): (id: string) => ReactNode {
   );
   const { mode } = target;
   if (mode === "import") {
-    const { now } = current();
-    return (id) => <ImportButton id={id} done={isImported(now, id)} />;
+    const state = current();
+    return (id) => <ImportButton id={id} state={state} />;
   }
   if (mode === "swap")
     return (id) => {
