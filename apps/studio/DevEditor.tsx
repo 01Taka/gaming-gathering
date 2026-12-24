@@ -28,6 +28,9 @@ import { copyText, toast, useNarrow } from "./ui.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showTab } from "./views.ts";
 
+/** 作品ができたあとに選べる状況。新しい作品は「作品一覧」から始める */
+const CHOICES = PURPOSES.filter((p) => p.id !== "new");
+
 /** 長すぎると無料の ChatGPT で貼れないことがある（目安。実際の上限は分からない） */
 const PROMPT_WARN_CHARS = 30000;
 
@@ -37,6 +40,7 @@ export function DevEditor() {
   const form = useRef<HTMLDivElement>(null);
   const hasCode = Boolean(state.draft.code.trim());
   const purpose = currentPurpose(state);
+  const chat = purpose.id === "chat";
   const values = formValues(purpose.id, state);
   const { text, missing, problems } = currentPrompt(state);
 
@@ -76,7 +80,7 @@ export function DevEditor() {
           id="purpose-list"
           role="radiogroup"
         >
-          {PURPOSES.map((p) => (
+          {CHOICES.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -107,7 +111,7 @@ export function DevEditor() {
           value={purpose.id}
           onChange={(e) => selectPurpose(e.target.value)}
         >
-          {PURPOSES.map((p) => (
+          {CHOICES.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
             </option>
@@ -117,7 +121,8 @@ export function DevEditor() {
 
       {purpose.id === "assets" && <AssetsArea />}
 
-      <div className="flex flex-col gap-3" id="purpose-form" ref={form}>
+      {chat && <ChatGuide />}
+      <div className={cx("flex flex-col gap-3", chat && "hidden")} id="purpose-form" ref={form}>
         {purpose.fields.map((field) => (
           <FieldRow
             key={`${purpose.id}-${field.key}`}
@@ -128,7 +133,7 @@ export function DevEditor() {
           />
         ))}
       </div>
-      <div className="row">
+      <div className={cx("row", chat && "hidden")}>
         <span className="flex-1" />
         <Button
           look="link"
@@ -150,7 +155,7 @@ export function DevEditor() {
           {problems.join("\n")}
         </p>
       )}
-      <div className="row">
+      <div className={cx("row", chat && "hidden")}>
         <Button
           look="primary"
           size={hasCode ? "normal" : "big"}
@@ -168,7 +173,7 @@ export function DevEditor() {
         <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
-      <details>
+      <details className={cx(chat && "hidden")}>
         <summary>送る文章を見る</summary>
         <pre
           id="prompt-preview"
@@ -180,7 +185,7 @@ export function DevEditor() {
       {state.tab === "prompt" && <AssetWarning canOpen />}
       <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
       {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
-      {hasCode && (
+      {hasCode && !chat && (
         <InlineLabel className="text-[13px]" id="auto-clear-row">
           <input
             type="checkbox"
@@ -194,14 +199,37 @@ export function DevEditor() {
           貼り付けて実行したら、送った文章を自動で消す
         </InlineLabel>
       )}
-      <PhoneActions copy={copy} canCopy={!problems.length} copied={copied} />
+      <PhoneActions chat={chat} copy={copy} canCopy={!problems.length} copied={copied} />
     </>
   );
 }
 
-/** スマホの幅で、いつも画面の下に出しておく、次に押すボタン。コピーする前はコピー、したあとは貼り付け */
-function PhoneActions(props: { copy: () => void; canCopy: boolean; copied: boolean }) {
-  const { copy, canCopy, copied } = props;
+/** 「変えたい・足したい」: ここで文章を作らず、作ったときのチャットに続けて頼めばよいことを伝える */
+function ChatGuide() {
+  return (
+    <div
+      className="flex flex-col gap-3 rounded-lg border border-accent bg-accent-soft p-4 text-sm"
+      id="chat-guide"
+    >
+      <p className="text-base font-bold">
+        このゲームを作ったAIのチャットに、変えたいところを続けて書いて送ってください。
+      </p>
+      <p className="rounded-lg bg-panel px-3 py-2">例: 敵をもう少し遅くして。ボスも出してほしい</p>
+      <p>返ってきたコードをコピーして「📋 貼り付けて実行」を押すと、新しい版になります。</p>
+      <p>
+        ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
+      </p>
+      <p className="text-quiet">
+        効果音などを入れたいときや、うまくいかないときは、「今どうしたい？」からほかの項目を選んでください。
+      </p>
+    </div>
+  );
+}
+
+type PhoneActionsProps = { chat: boolean; copy: () => void; canCopy: boolean; copied: boolean };
+
+/** スマホの幅で、いつも画面の下に出しておく、次に押すボタン。コピーする前はコピー、したあとは貼り付け。チャットで頼むときは貼り付けだけ */
+function PhoneActions({ chat, copy, canCopy, copied }: PhoneActionsProps) {
   const shape = "min-h-12 short:min-h-10";
   return (
     <>
@@ -211,16 +239,18 @@ function PhoneActions(props: { copy: () => void; canCopy: boolean; copied: boole
         id="phone-actions"
       >
         <div className="flex h-(--actions) items-center gap-2">
-          <Button
-            look={copied ? "plain" : "primary"}
-            className={cx(shape, !copied && "flex-1")}
-            id="phone-copy"
-            disabled={!canCopy}
-            onClick={copy}
-          >
-            {copied ? "もう一度コピー" : "📋 AIに送る文章をコピー"}
-          </Button>
-          {copied && (
+          {!chat && (
+            <Button
+              look={copied ? "plain" : "primary"}
+              className={cx(shape, !copied && "flex-1")}
+              id="phone-copy"
+              disabled={!canCopy}
+              onClick={copy}
+            >
+              {copied ? "もう一度コピー" : "📋 AIに送る文章をコピー"}
+            </Button>
+          )}
+          {(copied || chat) && (
             <Button
               look="primary"
               className={cx(shape, "flex-1")}

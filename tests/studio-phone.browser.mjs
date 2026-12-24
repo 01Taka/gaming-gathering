@@ -102,6 +102,10 @@ try {
 
   // 「作る」の下には、次に押すボタンだけがある。「AIを開く」は中身のいちばん下で、いっしょに動く
   await nav("作る").tap();
+  // 「変えたい・足したい」では、チャットの答えを貼り付けるだけ
+  assert.equal(await page.inputValue("#phone-purpose"), "chat");
+  assert.ok((await shown("#chat-guide")) && (await shown("#phone-paste")));
+  assert.ok(!(await shown("#phone-copy")));
   await page.selectOption("#phone-purpose", "bug");
   const place = async (id) => {
     const { x, y, width, height } = await page.locator(id).boundingBox();

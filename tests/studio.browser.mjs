@@ -1054,6 +1054,7 @@ try {
   };
   // 新しく作る: 作品ができたら空になる（自動で消す設定が切でも）
   await page.click('[data-tab="prompt"]');
+  await purpose("bug");
   await page.uncheck("#auto-clear");
   await page.click('[data-tab="projects"]');
   await page.click("#new-project");
@@ -1064,9 +1065,23 @@ try {
   assert.equal(await page.inputValue("#pf-new-idea"), "ねこのゲーム"); // 作品ができなければ残る
   await pasteCode(formGame(1));
   await placedVer(1);
-  await page.locator("#pf-assets-usage").waitFor();
-  await purpose("new");
+  // できたら「新しく作る」の代わりに「変えたい・足したい」が出て、チャットに続けて書けばよいと伝える
+  await page.locator("#chat-guide").waitFor();
+  assert.match(await page.innerText("#chat-guide"), /続けて何回送っても大丈夫/);
+  assert.equal(await page.getAttribute('[data-purpose="chat"]', "aria-checked"), "true");
+  assert.equal(await page.locator('[data-purpose="new"]').count(), 0);
+  assert.ok(await page.isHidden("#copy-prompt"));
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "chat.png") });
+  // ここで文章を作らずに、チャットの次の答えを貼っても、新しい版になる
+  await pasteCode(formGame(11));
+  await placedVer(11);
+  assert.match(await page.inputValue("#code"), /ver: 2,/);
+  await page.click('[data-tab="projects"]');
+  await page.click("#new-project");
   assert.equal(await page.inputValue("#pf-new-idea"), "");
+  await page.click('[data-tab="projects"]');
+  await page.locator("#project-list li").first().click();
+  await page.locator("#play-status").getByText("を実行中").waitFor();
   // 切なら、送ったフォームも残る
   await purpose("bug");
   await page.fill("#pf-bug-problem", "体力が減る");
