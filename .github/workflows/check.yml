@@ -22,10 +22,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # PR を main に合わせたコミットと、その1つ前（main）を比べる
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Code.gs を変えたら VERSION も変えたか
+        run: node scripts/gs-version.mjs HEAD^1
       - run: npm ci
       - run: npm test
       - run: npm run lint

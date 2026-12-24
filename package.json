@@ -8,7 +8,7 @@
     "dev": "npm run gg:build && vite preview --outDir dist/site --open /studio/",
     "build": "tsc -b && npm run gg:build",
     "lint": "eslint .",
-    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/own-assets.test.mjs && node tests/backup.test.mjs && node tests/loop-guard.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/relay.test.mjs && node tests/auto-merge.test.mjs && node tests/favorite.test.mjs && node tests/submission.test.mjs && node tests/festival-config.test.mjs && node tests/controls.test.mjs && node tests/stick.test.mjs && node tests/hitbox.test.mjs && node tests/physics.test.mjs",
+    "test": "node tests/member-id.test.mjs && node tests/library.test.mjs && node tests/own-assets.test.mjs && node tests/backup.test.mjs && node tests/loop-guard.test.mjs && node tests/rules.test.mjs && node tests/submit.test.mjs && node tests/relay.test.mjs && node tests/gs-version.test.mjs && node tests/auto-merge.test.mjs && node tests/favorite.test.mjs && node tests/submission.test.mjs && node tests/festival-config.test.mjs && node tests/controls.test.mjs && node tests/stick.test.mjs && node tests/hitbox.test.mjs && node tests/physics.test.mjs",
     "test:browser": "node scripts/test-browser.mjs",
     "test:launch": "node tests/launch-test.browser.mjs",
     "test:games": "node scripts/launch-all.mjs",

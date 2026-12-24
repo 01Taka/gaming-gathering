@@ -206,7 +206,7 @@ const names = (github) => github.calls.map((c) => c.name.replace(`/repos/${REPO}
 
 // 提出 → 結果 → 起動テスト → 移動 の通し
 {
-  const { post, github, sheets } = startRelay();
+  const { relay, post, github, sheets } = startRelay();
   const sent = post(WORK);
   assert.equal(sent.ok, true, JSON.stringify(sent));
   assert.deepEqual(names(github), [
@@ -233,6 +233,15 @@ const names = (github) => github.calls.map((c) => c.name.replace(`/repos/${REPO}
   });
   // 鍵はハッシュだけを残す
   assert.ok(!JSON.stringify(sheets["作品の鍵"].rows).includes(KEY));
+
+  // 記録の右端に、受け付けた中継の版が入る
+  const [headers, row] = sheets["提出の記録"].rows;
+  const { version } = JSON.parse(relay.doGet());
+  assert.match(version, /^\d{4}-\d\d-\d\d/);
+  assert.equal(headers.at(-1), "中継の版");
+  assert.equal(row.length, headers.length);
+  assert.equal(row.at(-1), version);
+  assert.equal(row[headers.indexOf("タイトル")], WORK.title);
 
   const { ticket } = sent;
   assert.equal(post({ action: "status", ticket }).state, "受付");
