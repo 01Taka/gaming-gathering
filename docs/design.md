@@ -333,7 +333,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 | `npm run dev`   | ビルドして制作ページを開く                                                                                                              |
 
 - `assemble-gg.mjs` は `ENGINE_VERSION` を読んで説明書と `config.js` に入れ、`GG_FEEDBACK_URL` を `config.js` に入れ（Apps Script の URL の形でなければ止める）、サイトの5つのページを1つずつ Vite でまとめて（`bundlePage`）URL に `?v=` を付け、作品の `game.js` が使うライブラリの素材から `assets.js` を作る。`library/catalog.json` が決まりに合わなければ止める。
-- `check.yml`: PR ごとに、テスト・lint・書式・ビルドと、ブラウザのテスト（`test:browser:studio`・`test:browser:site`・`test:browser:festival` の3台に分けて同時に。1台の中でも `scripts/test-browser.mjs` でテストを同時に動かし、90秒以内に終わるようにする）。生徒の作品だけを変える PR では動かさない（承認待ちのまま自動マージされると「失敗」と残るため）。エンジン・ライブラリ・依存を変えた PR では、起動テストそのものの確認（`npm run test:launch`）と、全作品の起動テスト（`npm run test:games`。終わりまで遊ぶ）も。生徒の提出は `submission.yml` がチェックする。
+- `check.yml`: PR ごとに、テスト・lint・書式・ビルドと、ブラウザのテスト（`npm run test:browser`。90秒以内に終わるように、台数を分け、1台の中でも2つずつ同時に動かす。テストを足したら `check.yml` の組にも足す）。生徒の作品だけを変える PR では動かさない（承認待ちのまま自動マージされると「失敗」と残るため）。エンジン・ライブラリ・依存を変えた PR では、起動テストそのものの確認（`npm run test:launch`）と、全作品の起動テスト（`npm run test:games`。終わりまで遊ぶ）も。生徒の提出は `submission.yml` がチェックする。
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
 - `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（追加、AI のコード、変更を目立たせる・やめる、代わりの素材、入れ替え、前の版、ZIP、削除）と全作品のバックアップ（`tests/studio.browser.mjs`）、終わらないくり返し・フォームのクリア・サムネイルの文字（`tests/studio-code.browser.mjs`）、使う操作のお知らせ（`tests/studio-controls.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。

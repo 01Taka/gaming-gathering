@@ -1,5 +1,6 @@
 // games/ の全作品に起動テスト（scripts/launch-test.mjs）をする。エンジンの変更で、前の作品が動かなくなっていないかを見る。
-//   npm run gg:engine && node scripts/launch-all.mjs
+//   npm run gg:engine && node scripts/launch-all.mjs [1/2]
+// 1/2 のように渡すと、2つに分けた1つ目だけ動かす（CI で台数を分ける。作品が増えて遅くなったら、分ける数を増やす）
 // 1本でも、固まる・起動できない・途中でエラーになる・テストできない（Chrome がないなど）があれば失敗にする
 import { execFile } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
@@ -10,7 +11,8 @@ import { listGameRefs } from "./festival-config.mjs";
 
 const run = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const queue = listGameRefs(join(root, "games"));
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const queue = listGameRefs(join(root, "games")).filter((_, i) => i % parts === part - 1);
 const total = queue.length;
 let failed = 0;
 

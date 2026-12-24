@@ -32,8 +32,8 @@ jobs:
       - run: npx prettier --check .
       - run: npm run build
 
-  # 90秒以内に終わるように、3台に分け、1台の中でもテストを同時に動かす（scripts/test-browser.mjs）。
-  # 1台に詰めすぎると、描画が遅れて時間切れになる。studio-flow は1つで場面を同時に動かすので、制作ページの組には入れない
+  # 90秒以内に終わるように、台数を分け、1台の中でも2つずつ同時に動かす（scripts/test-browser.mjs）。
+  # tests/ にブラウザのテストを足したら、ここにも足す
   browser:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -42,12 +42,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 制作ページ（ブラウザ）
-            script: test:browser:studio
-          - name: サイト・文化祭 1/2（ブラウザ）
-            script: test:browser:site
-          - name: 作品の流れ・文化祭 2/2（ブラウザ）
-            script: test:browser:festival
+          - name: サムネイル・スマホの制作ページ（ブラウザ）
+            tests: cover studio-phone
+          - name: 素材・貼ったコード（ブラウザ）
+            tests: studio-code studio
+          - name: 使う操作・サイト（ブラウザ）
+            tests: studio-controls site
+          - name: 作品の流れ・記録・マージ前（ブラウザ）
+            tests: studio-flow play-record playtest
+          - name: 文化祭 1/2（ブラウザ）
+            tests: festival:1/2
+          - name: 文化祭 2/2（ブラウザ）
+            tests: festival:2/2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,7 +62,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run gg:build # 型は「テスト・lint・書式・ビルド」で見る
-      - run: npm run ${{ matrix.script }}
+      - run: npm run test:browser -- ${{ matrix.tests }}
 
   games:
     name: ${{ matrix.name }}（エンジンを変えたとき）
@@ -66,8 +72,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 全作品の起動テスト
-            script: test:games
+          - name: 全作品の起動テスト 1/2
+            script: test:games -- 1/2
+          - name: 全作品の起動テスト 2/2
+            script: test:games -- 2/2
           - name: 起動テストの確認
             script: test:launch
     steps:

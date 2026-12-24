@@ -92,10 +92,11 @@ async function hidden() {
   assert.match(text, /- 効果音「damage」は、その名前の音がないので鳴っていません/);
   assert.match(text, /- BGM「bgm-nothing」は、その名前の音がない/);
   assert.match(text, /開始前（カウントダウン中） BGM「bgm-nothing」（鳴っていない）/);
-  assert.match(text, /\d秒 絵文字 👾 を作った 位置\(900, 400\) layer 20/);
-  assert.match(text, /\d秒 絵文字 👾 と 絵文字 🐱 が当たった/);
-  assert.match(text, /\d秒 絵文字 👾 が消えた/);
-  assert.match(text, /\d秒 スペースを押した/);
+  // 描画が遅いと、実際の時間も書かれる
+  assert.match(text, /\d秒(?:（実際は [\d.]+秒）)? 絵文字 👾 を作った 位置\(900, 400\) layer 20/);
+  assert.match(text, /\d秒(?:（実際は [\d.]+秒）)? 絵文字 👾 と 絵文字 🐱 が当たった/);
+  assert.match(text, /\d秒(?:（実際は [\d.]+秒）)? 絵文字 👾 が消えた/);
+  assert.match(text, /\d秒(?:（実際は [\d.]+秒）)? スペースを押した/);
   assert.match(text, /プログラミング初心者です/);
   if (shots) await page.screenshot({ path: join(shots, "bug.png") });
 
