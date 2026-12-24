@@ -141,25 +141,37 @@ h2 {
   justify-content: space-between;
 }
 
-/* ギャラリー: 今日の1本 */
-.today {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
+/* ギャラリー: ピックアップ（pickup.ts） */
+.pickup {
   overflow: hidden;
   border-radius: var(--radius-l);
   background: var(--night);
   color: var(--night-ink);
 }
-.today-text {
+/* 縦のスクロールと拡大はブラウザに任せ、横の動きだけをスワイプに使う */
+.pickup-slides {
+  display: grid;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.pickup-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  visibility: hidden;
+}
+.pickup-slide.is-on {
+  visibility: visible;
+}
+.pickup-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 4px;
   padding: clamp(20px, 3vw, 40px);
   color: var(--night-quiet);
 }
-.today-text h2 {
+.pickup-text h2 {
   margin: 4px 0 8px;
   color: var(--night-ink);
   font-size: clamp(24px, 3.6vw, 40px);
@@ -167,8 +179,9 @@ h2 {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.today-text button {
-  margin-top: 20px;
+/* 題名の長さが違っても、ボタンはいつも同じ場所 */
+.pickup-text h2 ~ button {
+  margin-top: auto;
   padding: 12px 32px;
   border: 0;
   border-radius: var(--radius-s);
@@ -179,8 +192,82 @@ h2 {
   font-weight: 700;
   cursor: pointer;
 }
-.today-text button:focus-visible {
+.pickup-text span:last-of-type {
+  margin-bottom: 20px;
+}
+.pickup :focus-visible {
   outline-color: var(--night-ink);
+  outline-offset: -3px;
+}
+/* 残り時間のバー。このアニメーションが終わると、次の作品に切り替わる */
+.pickup-bar {
+  height: 4px;
+  background: rgb(255 255 255 / 15%);
+}
+.pickup-bar span {
+  display: block;
+  height: 100%;
+  background: var(--star);
+  transform-origin: left;
+  animation: pickup-left 6s linear both;
+}
+@keyframes pickup-left {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.pickup:is(.is-held, .is-away) .pickup-bar span,
+.pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
+  animation-play-state: paused;
+}
+/* 自分で動かしたあとは、押さなくなって2秒たってから、バーが進み始める */
+.pickup.is-chosen .pickup-bar span {
+  animation-delay: 2s;
+}
+.pickup-controls {
+  display: flex;
+  justify-content: center;
+  padding: 0 8px;
+}
+.pickup-controls button {
+  width: 64px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pickup-controls button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 広い画面では、下はバーだけにして、操作は枠の右下の角に置く */
+@media (min-width: 701px) {
+  .pickup {
+    position: relative;
+  }
+  .pickup-controls {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 0;
+  }
+  .pickup-controls button {
+    width: 44px;
+  }
+}
+/* 動きを減らす設定の人には、自動で切り替えない（ボタンとスワイプでは選べる） */
+@media (prefers-reduced-motion: reduce) {
+  .pickup-bar span {
+    animation: none;
+    visibility: hidden;
+  }
 }
 
 /* ギャラリー: 遊ぶ画面。画面の高さに収まる幅にする */
@@ -362,7 +449,7 @@ body:has(.player.full) {
 
 @media (max-width: 700px) {
   .doors,
-  .today {
+  .pickup-slide {
     grid-template-columns: 1fr;
   }
 }

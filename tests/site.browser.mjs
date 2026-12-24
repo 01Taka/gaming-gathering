@@ -1,6 +1,6 @@
 // トップページとギャラリーを、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・サムネイルのカードから、その作品が開く。遊ぶ画面は、選んだときだけ出る
-//   ・「今日の1本」は日付で決まり、毎日替わる
+//   ・「ピックアップ」は日付で決まる作品から始まり、自動で切り替わる。押そうとしている間は止まる
 //   ・操作のボタンで絞り込める
 //   ・スマホの幅でも、横にはみ出さない
 import assert from "node:assert/strict";
@@ -79,7 +79,7 @@ try {
   await first.click();
   await page.waitForURL(/gallery\.html\?play=/);
   assert.equal(await page.innerText("#player-title"), title);
-  assert.ok(await page.isHidden("#today"));
+  assert.ok(await page.isHidden("#pickup"));
   assert.equal(await page.locator('.card[aria-current="true"] strong').innerText(), title);
   const sandbox = await page.locator("#stage iframe").getAttribute("sandbox");
   assert.equal(sandbox, "allow-scripts allow-pointer-lock");
@@ -88,24 +88,24 @@ try {
   await shot("gallery-play");
   console.log("トップページから遊ぶ: OK");
 
-  // 閉じると、ゲームは止まり、今日の1本に戻る
+  // 閉じると、ゲームは止まり、ピックアップに戻る
   await page.click("#player-close");
   assert.ok(await page.isHidden("#player"));
   assert.equal(await page.locator("#stage iframe").count(), 0);
   assert.equal(new URL(page.url()).search, "");
   await coversLoaded();
   await shot("gallery");
-  const today = await page.innerText("#today h2");
-  assert.equal(today, title, "トップページの先頭も、今日の1本");
-  await page.click("#today button");
+  const today = await page.innerText("#pickup .is-on h2");
+  assert.equal(today, title, "トップページの先頭と、ピックアップの先頭は同じ");
+  await page.click("#pickup .is-on button");
   assert.equal(await page.innerText("#player-title"), today);
   await page.reload();
   assert.equal(await page.innerText("#player-title"), today, "開き直しても同じ作品");
   await page.goto(`${base}/gallery.html?play=games/none`);
-  assert.ok(await page.isVisible("#today"), "ない作品のリンクなら、いつもの画面");
+  assert.ok(await page.isVisible("#pickup"), "ない作品のリンクなら、いつもの画面");
   console.log("ギャラリーで遊ぶ・閉じる: OK");
 
-  // 今日の1本は、日本時間で日が変わると次へ進み、全部の作品に回る
+  // 最初に出す作品は、日本時間で日が変わると次へ進み、全部の作品に回る
   const at = (iso) => fromToday(["a", "b", "c"], Date.parse(iso))[0];
   const picks = [
     "2026-12-23T00:00",
@@ -116,7 +116,116 @@ try {
   assert.equal(picks[0], picks[1]);
   assert.equal(new Set(picks).size, 3);
   assert.deepEqual(fromToday([]), []);
-  console.log("今日の1本: OK");
+  console.log("今日の作品: OK");
+
+  // ピックアップ: 残り時間のバーが終わると切り替わる。待たずに、アニメーションを進めて確かめる
+  const picked = () => page.textContent("#pickup .is-on h2");
+  const bar = (f) =>
+    page.locator(".pickup-bar span").evaluate((e, f) => {
+      const [a] = e.getAnimations();
+      if (f === "finish") a?.finish();
+      return a?.playState;
+    }, f);
+  const next = async (from) => {
+    await bar("finish");
+    await page.waitForFunction(
+      (t) => document.querySelector("#pickup .is-on h2").textContent !== t,
+      from,
+    );
+  };
+  const away = () => page.mouse.move(5, 5);
+  await page.goto(`${base}/gallery.html`);
+  await away();
+  const works = await page
+    .locator("#pickup h2")
+    .evaluateAll((all) => all.map((h) => h.textContent));
+  assert.ok(works.length > 2);
+  assert.equal(await picked(), works[0], "最初は、今日の作品");
+  assert.equal(await bar(), "running");
+  assert.equal(await page.locator("#pickup .cover img").count(), 2, "画像は、次の作品の分まで");
+  const top = () => page.locator("#filter").evaluate((e) => e.getBoundingClientRect().top);
+  // 操作は、右下の角にまとめる。幅が狭めの PC でも「遊ぶ」に重ならない
+  for (const width of [701, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = (selector) => page.locator(selector).boundingBox();
+    const [button, controls, line] = [
+      await box("#pickup .is-on button"),
+      await box(".pickup-controls"),
+      await box(".pickup-bar"),
+    ];
+    assert.ok(button.x + button.width <= controls.x, `幅 ${width}: 「遊ぶ」に重なっている`);
+    assert.ok(controls.y + controls.height <= line.y, `幅 ${width}: バーより下にある`);
+  }
+  const place = await top();
+  // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）
+  const seen = [await picked()];
+  while (seen.length < works.length * 2) {
+    await next(seen.at(-1));
+    seen.push(await picked());
+    assert.equal(await top(), place, "切り替わっても、下の一覧は動かない");
+  }
+  for (const round of [seen.slice(0, works.length), seen.slice(works.length)])
+    assert.deepEqual(round.toSorted(), works.toSorted());
+  // 切り替わった直後に押しても、別の作品は開かない
+  await next(seen.at(-1));
+  await page.locator("#pickup .is-on button").evaluate((b) => b.click());
+  assert.ok(await page.isHidden("#player"));
+  // カーソルを乗せている間と、キーボードで選んでいる間は止まる
+  await page.hover("#pickup .is-on h2");
+  assert.equal(await bar(), "paused");
+  await away();
+  assert.equal(await bar(), "running");
+  await page.keyboard.press("Tab");
+  while (!(await page.evaluate(() => document.activeElement.matches("#pickup .is-on button"))))
+    await page.keyboard.press("Tab");
+  assert.equal(await bar(), "paused");
+  await page.evaluate(() => document.activeElement.blur());
+  assert.equal(await bar(), "running");
+  // 遊んで閉じると、同じ作品から続く
+  await page.waitForTimeout(400);
+  const playing = await picked();
+  await page.click("#pickup .is-on button");
+  assert.equal(await page.innerText("#player-title"), playing);
+  await page.click("#player-close");
+  await away();
+  assert.equal(await picked(), playing);
+  assert.equal(await bar(), "running");
+  // 自分で動かしたら、バーは2秒待ってから進む。押すたびに、待ち直す。戻ると、さっきの作品が出る
+  const wait = () =>
+    page.locator(".pickup-bar span").evaluate((e) => {
+      const [a] = e.getAnimations();
+      return a.effect.getTiming().delay - a.currentTime;
+    });
+  assert.ok((await wait()) <= 0);
+  await page.click("[aria-label=次の作品]");
+  const after = await picked();
+  assert.notEqual(after, playing);
+  assert.ok((await wait()) > 1000);
+  await page.waitForTimeout(1200);
+  assert.ok((await wait()) < 1000);
+  await page.click("[aria-label=前の作品]");
+  assert.equal(await picked(), playing);
+  assert.ok((await wait()) > 1000, "押したら、待ち直す");
+  await page.click("[aria-label=次の作品]");
+  assert.equal(await picked(), after);
+  await next(after);
+  assert.ok((await wait()) <= 0, "自動で切り替わったあとは、待たない");
+  // 動きを減らす設定なら、自動では切り替えない
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  assert.equal(await bar(), undefined);
+  assert.ok(await page.isDisabled("[aria-label=前の作品]"));
+  await page.click("[aria-label=次の作品]");
+  assert.notEqual(await picked(), works[0]);
+  await page.emulateMedia({ reducedMotion: null });
+  await page.reload();
+  // 本当に6秒で切り替わる
+  await away();
+  await page.waitForTimeout(5000);
+  assert.equal(await picked(), works[0]);
+  await page.waitForTimeout(2000);
+  assert.notEqual(await picked(), works[0]);
+  console.log("ピックアップ: OK");
 
   // 絞り込み
   const all = await titles();
@@ -144,8 +253,40 @@ try {
   await coversLoaded();
   await noOverflow();
   await shot("gallery-phone");
-  await page.click("#today button");
+  await page.click("#pickup .is-on button");
   await noOverflow();
+  // 指のスワイプで選べる
+  const swiper = await browser.newPage({
+    viewport: { width: 375, height: 700 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await swiper.goto(`${base}/gallery.html`);
+  const cdp = await swiper.context().newCDPSession(swiper);
+  const touch = (type, ...points) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+  const state = () =>
+    swiper.evaluate(() => [
+      document.querySelector("#pickup .is-on h2").textContent,
+      document.querySelector(".pickup-bar span").getAnimations()[0].playState,
+    ]);
+  await touch("touchStart", [300, 200]);
+  assert.deepEqual(await state(), [works[0], "paused"], "触れている間は止まる");
+  await touch("touchEnd");
+  assert.deepEqual(await state(), [works[0], "running"]);
+  const swipe = async (from, to) => {
+    await touch("touchStart", [from, 200]);
+    for (let i = 1; i <= 5; i++) await touch("touchMove", [from + ((to - from) * i) / 5, 202]);
+    await touch("touchEnd");
+  };
+  await swipe(300, 100);
+  const [swiped, swipedBar] = await state();
+  assert.notEqual(swiped, works[0], "左へのスワイプで次へ");
+  assert.equal(swipedBar, "running");
+  await swipe(100, 300);
+  assert.deepEqual(await state(), [works[0], "running"], "右へのスワイプで前へ");
+  assert.ok(await swiper.isHidden("#player"));
+  await swiper.close();
   assert.deepEqual(problems, []);
   console.log("スマホの幅: OK");
 

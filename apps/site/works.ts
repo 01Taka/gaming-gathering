@@ -21,7 +21,7 @@ const toCard = (work: SiteWork): CardWork => ({
 /** 今日の番号（日本時間の日付が変わると1つ進む） */
 const dayNumber = (now: number) => Math.floor((now + 9 * 3600 * 1000) / (24 * 3600 * 1000));
 
-/** 「今日の1本」が先頭に来るように並べ直す。毎日1つずつ進み、全部の作品に順番が回る */
+/** 今日の作品が先頭に来るように並べ直す。毎日1つずつ進み、全部の作品に順番が回る */
 export function fromToday<T>(works: T[], now = Date.now()): T[] {
   const i = works.length ? dayNumber(now) % works.length : 0;
   return [...works.slice(i), ...works.slice(0, i)];
