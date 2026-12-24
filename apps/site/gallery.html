@@ -63,7 +63,7 @@
 
       const $ = (id) => document.getElementById(id);
       const { games = [], samples = [], statsUrl = "" } = window.GG_SITE ?? {};
-      const stats = watchPlays(statsUrl);
+      const stats = watchPlays(statsUrl, $("player-close"));
       $("stats-note").hidden = !statsUrl;
       const entries = []; // { work, card, section }
       let opener = null; // 遊ぶ画面を開いたボタン。閉じたら、そこへ戻る

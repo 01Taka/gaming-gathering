@@ -1,6 +1,7 @@
 // ギャラリーで遊ぶと、遊ばれた記録が統計の受け口に届くかを、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・最後まで・時間切れ・途中でやめた・もう一度・エラー
 //   ・別のタブを見ていた時間は入れない。送れなかった記録は、次に開いたときに送る
+//   ・いいねは、遊んでから押せる。もう一度押すと取り消し。開き直しても覚えている。作者には出さない
 //   ・作者が自分の作品を遊んだ分と、タイトル画面だけ見て閉じた分は送らない
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -191,24 +192,52 @@ try {
   console.log("途中でやめた・最後まで・もう一度・送り直し: OK");
 
   {
-    // 時間切れと、エラー
+    // 時間切れと、いいねと、エラー
     const { context, page } = await visitor({ hasTouch: true, isMobile: true });
     await page.locator("#groups .card").nth(1).tap();
     await reach(page, "title");
+    const like = page.getByRole("button", { name: "いいね" });
+    assert.ok(await like.isDisabled(), "遊ぶまでは押せない");
     await pressUntil(page, ["countdown", "play"]);
     await until(() => got.length === 1, "時間切れの記録が届く");
     assert.deepEqual([got[0].end, got[0].cleared, got[0].device], ["timeup", false, "phone"]);
     assert.ok(got[0].sec >= 5 && got[0].sec < 9, `${got[0].sec} 秒`);
+    const calling = () => like.evaluate((b) => b.classList.contains("is-calling"));
+    assert.ok(await calling(), "遊び終わったら目立たせる");
+    await like.tap();
+    await until(() => got.length === 2, "いいねが届く");
+    const { kind, work: liked, mark, device } = got[1];
+    assert.deepEqual([kind, liked, mark, device], ["like", "samples/other", got[0].mark, "phone"]);
+    assert.equal(await like.getAttribute("aria-pressed"), "true");
+    assert.ok(!(await calling()));
+    assert.equal(
+      await page.evaluate(() => document.activeElement.tagName),
+      "IFRAME",
+      "続けて遊べる",
+    );
     await frameOf(page).evaluate(() => (window.broken = true));
     await pressUntil(page, ["countdown", "play", "error"]);
-    await until(() => got.length === 2, "エラーの記録が届く");
-    assert.deepEqual([got[1].end, got[1].round], ["error", 2]);
+    await until(() => got.length === 3, "エラーの記録が届く");
+    assert.deepEqual([got[2].end, got[2].round], ["error", 2]);
     await page.click("#player-close");
     await page.waitForTimeout(300);
-    assert.equal(got.length, 2, "止まったあとに閉じても、もう送らない");
+    assert.equal(got.length, 3, "止まったあとに閉じても、もう送らない");
+    // 開き直しても覚えている。もう一度押すと取り消し
+    await page.reload();
+    await page.locator("#groups .card").nth(1).tap();
+    await until(async () => (await like.getAttribute("aria-pressed")) === "true", "いいねが残る");
+    await like.tap();
+    await until(() => got.length === 4, "取り消しが届く");
+    assert.deepEqual([got[3].kind, got[3].mark], ["unlike", got[0].mark]);
+    assert.notEqual(got[3].id, got[1].id);
+    assert.ok(await like.isEnabled(), "遊んだことがあれば、また押せる");
+    await page.locator("#player-close").tap();
+    await page.locator("#groups .card").nth(0).tap();
+    await like.waitFor();
+    assert.ok(await like.isDisabled(), "ほかの作品は、遊ぶまで押せない");
     await context.close();
   }
-  console.log("時間切れ・エラー: OK");
+  console.log("時間切れ・いいね・エラー: OK");
 
   {
     // 作者が自分の作品を遊んだ分は送らない
@@ -233,13 +262,16 @@ try {
         }),
       AUTHOR,
     );
+    const like = page.locator(".player-like");
     await open(page);
     await begin(page);
     await pressUntil(page, ["result"]);
+    assert.ok(await like.isHidden(), "自分の作品には、いいねを出さない");
     await page.click("#player-close");
     // ほかの人の作品なら送る
     await open(page, 1);
     await begin(page);
+    assert.ok(await like.isEnabled());
     await page.click("#player-close");
     await until(() => got.length > 0, "ほかの作品の記録が届く");
     assert.deepEqual(
