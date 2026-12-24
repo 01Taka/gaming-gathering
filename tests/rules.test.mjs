@@ -265,6 +265,10 @@ console.log("samples: ok");
     description: "よける",
   });
   assert.equal(parseSetup("title: x"), null);
+  assert.deepEqual(parseSetup("#GG-SETUP\nhorizontal: 移動\nspace: はねる\nup: x"), {
+    horizontal: "移動",
+    space: "はねる",
+  });
   const body =
     'GG.defineGame({\n  api: 1,\n  gameId: "k7q2xm4p",\n  setup(g) {\n    g.title({ title: "x" });\n  },\n});';
   const memo = "/* #GG-NOTES\n変更点: なし\n*/\n";
@@ -314,6 +318,14 @@ console.log("samples: ok");
   );
   assert.ok(ask.includes("明るく"));
   assert.ok(!ask.includes("2026-kind-gull"));
+
+  // 操作の説明は、使う操作の分だけを並べる。ロックした操作は並べず、変えないと伝える
+  const withKeys = full.replace("setup(", 'controls: { move: "移動", space: "ジャンプ" }, setup(');
+  const askKeys = buildThumbPrompt(withKeys, "", ["move"]);
+  assert.match(askKeys, /\nspace: ジャンプ\n```/);
+  assert.match(askKeys, /- 3行とも必ず書く/);
+  assert.match(askKeys, /矢印・WASDの説明は「移動」のまま変えません/);
+  assert.ok(!/^move:/m.test(askKeys));
 }
 console.log("setup: ok");
 

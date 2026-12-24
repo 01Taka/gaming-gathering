@@ -1,7 +1,7 @@
 // 制作ページに貼ったコードの扱いを、本物のブラウザで動かして確かめる（npm run test:browser。先に npm run build）
 //   ・終わらないくり返しを止めて、行番号を出す
 //   ・送ったフォームを、貼り付けて実行したときに空にする
-//   ・サムネイル（名前・説明）を、手と専用の貼り付け欄で変える
+//   ・サムネイル（名前・説明・操作の説明）を、手と専用の貼り付け欄で変える
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
@@ -256,11 +256,56 @@ await run("studio-code", async () => {
   await codeHas('title: "ねこのおさかな大作戦"');
   assert.equal(await page.inputValue("#code"), kept);
 
+  // 操作の説明: 手でも AI の答えでも直せて、次に AI のコードを貼っても残る
+  const moveText = page.locator('#thumb-controls [data-control="move"] input');
+  const lock = page.locator('#thumb-controls [data-control="move"] [data-ui=control-lock]');
+  const shownControls = () => page.getAttribute("#thumb-show-controls", "alt");
+  await moveText.fill("ねこを動かす");
+  assert.equal(await shownControls(), "矢印・WASD: ねこを動かす"); // 書いている途中も見本に映る
+  await moveText.press("Enter");
+  await codeHas('controls: { move: "ねこを動かす" }');
+  await codeHas("ver: 2,");
+  await pasteCode(thumbGame(3));
+  await placedVer(3);
+  await codeHas('controls: { move: "ねこを動かす" }');
+  await codeHas("ver: 3,");
+  await page.click('[data-view="thumb"]');
+  // 使っていない操作は取り込まない
+  await thumbPaste("```text\n#GG-SETUP\nspace: ジャンプ\n```");
+  assert.match(await page.innerText("#choice-message"), /この作品で使っていない操作/);
+  await page.locator("#choice-buttons button").click();
+  await thumbPaste("```text\n#GG-SETUP\nmove: ねこの移動\n```");
+  await codeHas('controls: { move: "ねこの移動" }');
+  await page.click("#thumb-undo");
+  await codeHas('controls: { move: "ねこを動かす" }');
+  // ロックすると、AI がどう書いても変わらない。読み込み直しても覚えている
+  await lock.click();
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, "controls.png"), fullPage: true });
+  await thumbPaste("```text\n#GG-SETUP\nmove: ねこの移動\n```");
+  await page.locator("#choice-buttons button").click();
+  await until(async () => /保存しました/.test(await page.innerText("#save-status")), "保存");
+  await page.reload();
+  await page.locator("#play-status").getByText("を実行中").waitFor();
+  const dash = (n) => thumbGame(n).replace("移動", "ダッシュ");
+  await pasteCode(dash(4));
+  await placedVer(4);
+  await codeHas('controls: { move: "ねこを動かす" }');
+  await page.click('[data-view="thumb"]');
+  assert.equal(await lock.getAttribute("aria-pressed"), "true");
+  // 外したあと、AI が新しい言葉を書いてきたら替わる
+  await lock.click();
+  await pasteCode(dash(5).replace("ダッシュ", "回避"));
+  await placedVer(5);
+  await codeHas('controls: { move: "回避" }');
+  await page.click('[data-view="thumb"]');
+  const last = await page.inputValue("#code");
+
   // 「貼り付けて実行」に貼ったら、サムネイルのタブへ案内する
   await pasteCode("#GG-SETUP\ntitle: x");
   assert.match(await page.innerText("#choice-message"), /サムネイル/);
   await page.locator("#choice-buttons button").click();
-  assert.equal(await page.inputValue("#code"), kept);
+  assert.equal(await page.inputValue("#code"), last);
 
   // AI が名前を書かなくても動く。あとの版で名前が来たら入る
   await page.click('[data-tab="projects"]');

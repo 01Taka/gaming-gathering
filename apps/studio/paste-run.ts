@@ -76,7 +76,7 @@ async function takePasted(text: string): Promise<boolean> {
   }
   if (parseSetup(text) && !/GG\s*\.\s*defineGame/.test(text)) {
     await warnPasteMistake(
-      "これは、サムネイル（名前・説明）の答えです。\n「サムネイル」のタブにある「📋 AIの答えを貼り付ける」を押してください。",
+      "これは、サムネイル（名前・説明・操作の説明）の答えです。\n「サムネイル」のタブにある「📋 AIの答えを貼り付ける」を押してください。",
     );
     if (draft.code.trim()) showView("thumb");
     return false;

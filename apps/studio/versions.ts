@@ -1,9 +1,11 @@
 // 作品の版（これまでに貼ったコード）を記録して、読むところ
 import {
+  CONTROL_NAMES,
   hideMeta,
   parseNotes,
   parseRequest,
   readMeta,
+  setControlTexts,
   setMetaFields,
 } from "../../packages/shared/src/index.ts";
 import { addHistory, askPersist, type HistoryItem, listHistory, putHistory } from "./db.ts";
@@ -50,18 +52,23 @@ export async function rememberVersion() {
   }
 }
 
-/** 作品ID・名前・説明など、画面で変えられる項目だけが違う（中身は同じ版） */
+/** 作品ID・名前・説明・操作の説明など、画面で変えられる項目だけが違う（中身は同じ版） */
 export function sameExceptNames(a: string, b: string): boolean {
-  const blank = (code: string) => hideMeta(setMetaFields(code, { gameId: "" }));
+  const noText = Object.fromEntries(Object.keys(CONTROL_NAMES).map((icon) => [icon, ""]));
+  const blank = (code: string) =>
+    hideMeta(setControlTexts(setMetaFields(code, { gameId: "" }), noText));
   return blank(a) === blank(b);
 }
 
 /** 画面で直した名前・説明などを、コードに書き戻す（版は増やさない） */
 export function editNames(fields: Parameters<typeof setMetaFields>[1]) {
   const { code } = getStudio().draft;
-  if (!code.trim()) return;
-  const next = setMetaFields(code, fields);
-  if (next === code) return;
+  if (code.trim()) editSameVersion(setMetaFields(code, fields));
+}
+
+/** 名前や操作の説明だけを直したコードを入れる（版は増やさない） */
+export function editSameVersion(next: string) {
+  if (next === getStudio().draft.code) return;
   editDraft({ code: next });
   rememberVersion();
 }

@@ -4,7 +4,9 @@
 import {
   assetFieldsText,
   BUILTIN_SE,
-  controlsText,
+  CONTROL_NAMES,
+  type ControlIcon,
+  controlItems,
   type GameAssets,
   hideMeta,
   readMeta,
@@ -578,16 +580,25 @@ export function buildPrompt(purposeId: string, ctx: PromptContext): BuiltPrompt 
 export const THUMB_MARK = "## 今の #GG-SETUP";
 
 /**
- * サムネイル（名前・説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る。
+ * サムネイル（名前・説明・操作の説明）だけを直してもらう文章。答えは #GG-SETUP の形で返る。
  * ゲームを作った会話の続きでも、新しい会話でも同じ結果になるよう、必要なものを全部入れて、会話の前の内容は使わせない
- * wish は直してほしいこと（空なら、説明を書いてもらう・見直してもらう）
+ * wish は直してほしいこと（空なら、説明を書いてもらう・見直してもらう）。locked の操作の説明は変えさせない
  */
-export function buildThumbPrompt(code: string, wish = ""): string {
+export function buildThumbPrompt(
+  code: string,
+  wish = "",
+  locked: readonly ControlIcon[] = [],
+): string {
   const { title, description, controls } = readMeta(code);
   const how = description.replace(/\s*\n\s*/g, " ");
+  const all = controlItems(controls);
+  const items = all.filter(({ icon }) => !locked.includes(icon));
+  const fixed = all.filter(({ icon }) => locked.includes(icon));
+  const lines = ["title", "description", ...items.map(({ icon }) => icon)];
+  const keep = items.length ? "名前と操作の説明" : "名前";
   return (
     [
-      "下のゲームのタイトル画面に出す、名前（title）と説明（description）だけを直してください。ゲームのコードは変えないので、game.js は出さないでください。",
+      "下のゲームのタイトル画面に出す、名前（title）・説明（description）・操作の説明だけを直してください。ゲームのコードは変えないので、game.js は出さないでください。",
       "",
       "この会話の前のほうに、ほかの game.js や #GG-SETUP があっても使わないでください。この文章に書いてあるコードと値だけをもとにしてください。",
       "",
@@ -601,16 +612,24 @@ export function buildThumbPrompt(code: string, wish = ""): string {
       "#GG-SETUP",
       `title: ${title}`,
       `description: ${how}`,
+      ...items.map(({ icon, text }) => `${icon}: ${text}`),
       "```",
       "",
-      `操作は、説明の下に別に出ます（${controlsText(controls)}）。`,
+      ...(items.length
+        ? [
+            `${items.map(({ icon }) => `${icon}（${CONTROL_NAMES[icon]}）`).join("・")} の行は、その操作で何をするかの説明です。説明（description）の下に、操作のアイコンと並べて出ます。`,
+          ]
+        : []),
+      ...fixed.map(
+        ({ icon, text }) => `${CONTROL_NAMES[icon]}の説明は「${text}」のまま変えません。`,
+      ),
       "",
       "## 直してほしいこと",
       "",
       wish.trim() ||
         (how
-          ? "説明を、はじめて遊ぶ人にもっと分かりやすくしてください。名前は変えないでください。"
-          : "説明がまだないので、書いてください。名前は変えないでください。"),
+          ? `説明を、はじめて遊ぶ人にもっと分かりやすくしてください。${keep}は変えないでください。`
+          : `説明がまだないので、書いてください。${keep}は変えないでください。`),
       "",
       "## お願い",
       "",
@@ -620,11 +639,18 @@ export function buildThumbPrompt(code: string, wish = ""): string {
       "#GG-SETUP",
       "title: 名前",
       "description: 説明",
+      ...items.map(({ icon }) => `${icon}: 操作の説明`),
       "```",
       "",
-      "- 2行とも必ず書く。直さない項目は、今の値を1文字も変えずに書き写す（今の値が空なら、新しく書く）。",
-      "- どちらも1行で書き、途中で改行しない。",
+      `- ${lines.length}行とも必ず書く。直さない項目は、今の値を1文字も変えずに書き写す（今の値が空なら、新しく書く）。`,
+      "- どれも1行で書き、途中で改行しない。",
       "- 説明は、上のコードの実際の動きに合わせて、どんなゲームで、何をめざし、何に気をつけるのかが分かる文にする（60文字まで）。操作の方法やキーの名前は書かない。",
+      ...(items.length
+        ? [
+            "- 操作の説明は、上のコードの実際の動きに合わせて、短く書く（10文字くらいまで）。キャラクターになって遊ぶなら名詞（例: 移動、ジャンプ）、物を手で動かすように遊ぶなら動詞（例: カゴを動かす）で書く。キーを押し続ける操作には、前に「長押しで」を付ける。",
+          ]
+        : []),
+      "- 行は足さない・消さない。使うキーを変える・操作を増やすなど、ゲームの動きを変えることは、ここではできない。「直してほしいこと」に入っていたら、その分は変えずに、コードブロックの前に「それは、ゲームを作ったチャットで頼んでください」と1行だけ書く。",
     ].join("\n") + "\n"
   );
 }

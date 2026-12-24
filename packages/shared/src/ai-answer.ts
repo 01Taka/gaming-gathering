@@ -1,11 +1,12 @@
 // AI の答えに入っている目印（#GG-SETUP・#GG-REQUEST・#GG-NOTES）を読み取る
+import { CONTROL_NAMES, type ControlIcon } from "./controls.ts";
 import { NOTES_RE } from "./game-code.ts";
 
-const SETUP_KEYS = ["title", "slug", "description"] as const;
-type SetupKey = (typeof SETUP_KEYS)[number];
-const isSetupKey = (key: string): key is SetupKey => SETUP_KEYS.some((k) => k === key);
+type SetupKey = "title" | "slug" | "description" | ControlIcon;
+const isSetupKey = (key: string): key is SetupKey =>
+  ["title", "slug", "description"].includes(key) || Object.hasOwn(CONTROL_NAMES, key);
 
-/** AI が書いた #GG-SETUP（名前・説明）を読み取る。目印がなければ null。書いていない項目は入れない */
+/** AI が書いた #GG-SETUP（名前・説明・操作の説明）を読み取る。目印がなければ null。書いていない項目は入れない */
 export function parseSetup(text: unknown): Partial<Record<SetupKey, string>> | null {
   const m = /#GG-SETUP[^\n]*\n([\s\S]*?)(?:\*\/|```|$)/.exec(String(text ?? ""));
   if (!m) return null;

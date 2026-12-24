@@ -1,5 +1,7 @@
 // game.js に書いてある作品の情報（meta）と素材（imports・standIns）の読み書き。実行はしない
 
+import type { ControlIcon } from "./controls.ts";
+
 /** AI のメモ（中身は ai-answer.ts の parseNotes が読む） */
 export const NOTES_RE = /\/\*\s*#GG-NOTES([\s\S]*?)\*\//;
 
@@ -43,36 +45,49 @@ function pickText(code: string, key: string): string {
   return m ? unescapeText(m[2]) : "";
 }
 
-/** controls: の値（文字か、文字だけの { }）を読む。ないとき・読み取れないときは null */
-function readControls(top: string): unknown {
-  // 文字の中の // はそのままにして、コメントだけを消す
+type ControlsAt = {
+  /** 書いてあるままの値。ないとき・読み取れないときは null */
+  value: unknown;
+  /** 説明の文字の場所（引用符もふくむ） */
+  texts: { icon: string; from: number; to: number }[];
+};
+
+/** controls: の値（文字か、文字だけの { }）を読む */
+function readControls(top: string): ControlsAt {
+  // 文字の中の // はそのままにして、コメントだけを同じ長さの空白にする（場所がずれないように）
   const code = top.replace(
     /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, text: string | undefined) => text ?? " ",
+    (all: string, text: string | undefined) => text ?? " ".repeat(all.length),
   );
   const at = /["']?\bcontrols["']?\s*:\s*/.exec(code);
-  if (!at) return null;
+  const texts: ControlsAt["texts"] = [];
+  if (!at) return { value: null, texts };
   let rest = code.slice(at.index + at[0].length);
   const eat = (re: RegExp) => {
     const m = re.exec(rest);
     if (m) rest = rest.slice(m[0].length);
     return m;
   };
-  const value = (depth: number): unknown => {
-    const text = eat(/^(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*/);
-    if (text) return unescapeText(text[2]);
+  const value = (depth: number, icon: string): unknown => {
+    const from = code.length - rest.length;
+    const text = eat(/^(["'`])((?:\\.|(?!\1)[^\\])*)\1/);
+    if (text) {
+      texts.push({ icon, from, to: from + text[0].length });
+      eat(/^\s+/);
+      return unescapeText(text[2]);
+    }
     if (depth > 1 || !eat(/^\{\s*/)) return undefined;
     const out: [string, unknown][] = [];
     while (!eat(/^\}\s*/)) {
       const key = eat(/^(["']?)(\w+)\1\s*:\s*/);
-      const inside = key ? value(depth + 1) : undefined;
+      const inside = key ? value(depth + 1, key[2]) : undefined;
       if (!key || inside === undefined) return undefined;
       out.push([key[2], inside]);
       if (!eat(/^,\s*/) && !rest.startsWith("}")) return undefined;
     }
     return Object.fromEntries(out);
   };
-  return value(0) ?? null;
+  return { value: value(0, "") ?? null, texts };
 }
 
 /** game.js から作品の情報（作品ID・使う操作・制限時間と、meta の中身）を読み取る（実行はしない） */
@@ -85,7 +100,7 @@ export function readMeta(source: unknown): GameMeta {
   const ver = /\bver\s*:\s*(\d+)/.exec(meta);
   return {
     id: pickText(top, "gameId"),
-    controls: readControls(top),
+    controls: readControls(top).value,
     timeLimit: limit ? Number(limit[1]) : null,
     ver: ver ? Number(ver[1]) : null,
     author: pickText(meta, "author"),
@@ -215,6 +230,28 @@ export function readAssets(code: unknown): GameAssets {
       writtenStandIns(code).map(([id, to]) => [id, to ?? defaultStandIn(id)]),
     ),
   };
+}
+
+/** 操作の説明（controls）を書き換える。書いてある操作の、texts にある分だけを変える（キーは足さない・消さない） */
+export function setControlTexts(
+  source: unknown,
+  texts: Partial<Record<ControlIcon, string>>,
+): string {
+  const code = String(source ?? "");
+  const meta = META_RE.test(code) ? readMeta(code) : null;
+  const [head, top, rest] = splitTop(hideMeta(code));
+  const { value, texts: places } = readControls(top);
+  if (value === null) return code;
+  const news = new Map(Object.entries(texts));
+  let out = top;
+  // 後ろから変えれば、前の場所はずれない
+  for (const { icon, from, to } of places.toReversed()) {
+    const text = news.get(icon);
+    if (text !== undefined) out = out.slice(0, from) + JSON.stringify(text) + out.slice(to);
+  }
+  if (out === top) return code;
+  const body = head + out + rest;
+  return meta ? setMetaFields(body, metaOnly(meta)) : body;
 }
 
 /** 取り込みの一覧（imports）だけを外したコード。使っていない素材まで、作品のファイルに入れないために使う */

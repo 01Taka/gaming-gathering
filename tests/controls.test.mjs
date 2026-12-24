@@ -13,7 +13,16 @@ import {
   controlsProblem,
   controlsText,
   readMeta,
+  setControlTexts,
+  setMetaFields,
 } from "../packages/shared/src/index.ts";
+import {
+  mergeControlTexts,
+  noteEdits,
+  readControlTexts,
+  setLock,
+  textsIn,
+} from "../apps/studio/control-texts.ts";
 
 // 上下左右をまとめた move と、左右・上下に分けた move
 const together = { click: "選ぶ", move: "移動", space: "ジャンプ" };
@@ -116,3 +125,97 @@ assert.match(check("").errors[0], /controls/);
 assert.match(check('controls: "move",').errors[0], /"move"/);
 
 console.log("controls: ok");
+
+// 説明だけを書き換える。コメントや書き方、ゲームの中の同じ言葉はそのまま
+{
+  const code = `/* #GG-NOTES
+メッセージ:
+- controls: { space: "メモ" }
+*/
+GG.defineGame({
+  api: 1,
+  gameId: "k7q2xm4p",
+  // controls: { space: "前" }
+  controls: { move: { horizontal: '移動' }, /* "x" */ space: "ジャンプ" }, // 使う操作
+  setup(g) { this.controls = { space: "ジャンプ" }; },
+});`;
+  const edited = code
+    .replace("'移動'", '"カゴを\\"動かす\\""')
+    .replace('/* "x" */ space: "ジャンプ"', '/* "x" */ space: "はねる"');
+  const texts = { horizontal: 'カゴを"動かす"', space: "はねる", click: "ない操作" };
+  assert.equal(setControlTexts(code, texts), edited);
+  // 作品の情報（meta）があっても、同じところだけが変わる
+  const meta = { ver: 2, author: "a", title: "t", slug: "ab", description: "d" };
+  assert.equal(setControlTexts(setMetaFields(code, meta), texts), setMetaFields(edited, meta));
+  assert.equal(setControlTexts("GG.defineGame({ api: 1 })", texts), "GG.defineGame({ api: 1 })");
+}
+
+// 直した説明と、次に AI が書いた説明を合わせる
+{
+  const game = (controls) => `GG.defineGame({ api: 1, controls: ${controls}, setup() {} });`;
+  let code = game('{ space: "ジャンプ" }');
+  let saved = {};
+  const edit = (texts) => {
+    saved = noteEdits(saved, code, texts);
+    code = setControlTexts(code, texts);
+  };
+  const lock = (icon, on) => (saved = setLock(saved, code, icon, on));
+  let notices = [];
+  const paste = (controls) => {
+    ({ code, controlTexts: saved, notices } = mergeControlTexts(game(controls), code, saved));
+    return textsIn(code);
+  };
+
+  // AI が前と同じ言葉なら、自分の言葉が残る。続けて2回直しても同じ
+  edit({ space: "ハイジャンプ" });
+  assert.deepEqual(paste('{ space: "ジャンプ" }'), { space: "ハイジャンプ" });
+  edit({ space: "大ジャンプ" });
+  assert.deepEqual(paste('{ space: "ジャンプ" }'), { space: "大ジャンプ" });
+  assert.deepEqual(notices, []);
+  // 直したあとのコードを渡した AI が、自分の言葉で返してきても残る
+  assert.deepEqual(paste('{ space: "大ジャンプ" }'), { space: "大ジャンプ" });
+  assert.deepEqual(saved, {});
+  // 違う言葉なら AI の言葉に替わる。覚えるのは直前だけなので、前の言葉に戻っても替わる
+  edit({ space: "スーパージャンプ" });
+  assert.deepEqual(paste('{ space: "ダッシュ" }'), { space: "ダッシュ" });
+  assert.match(notices[0], /「ダッシュ」に変えました（前は「スーパージャンプ」）/);
+  edit({ space: "スーパーダッシュ" });
+  assert.deepEqual(paste('{ space: "ジャンプ" }'), { space: "ジャンプ" });
+  assert.deepEqual(saved, {});
+  // 直していない操作は、知らせずに AI の言葉になる。増えた操作も出る
+  assert.deepEqual(paste('{ space: "回避", shift: "攻撃" }'), { space: "回避", shift: "攻撃" });
+  assert.deepEqual(notices, []);
+
+  // ロックすると、違う言葉でも残る。外しても、次に AI が新しい言葉を書くまでは変わらない
+  edit({ space: "よける" });
+  lock("space", true);
+  assert.deepEqual(paste('{ space: "防御" }'), { space: "よける" });
+  assert.match(notices[0], /ロックしているので「よける」のまま/);
+  // 同じ言葉のままなら、くり返し知らせない
+  paste('{ space: "防御" }');
+  assert.deepEqual(notices, []);
+  // ロックした操作は、なくなっても覚えている
+  assert.deepEqual(paste('{ click: "押す" }'), { click: "押す" });
+  assert.deepEqual(paste('{ space: "防御" }'), { space: "よける" });
+  lock("space", false);
+  assert.deepEqual(paste('{ space: "防御" }'), { space: "よける" });
+  // ロックしていなければ、なくなったら忘れる
+  paste('{ click: "押す" }');
+  assert.deepEqual(saved, {});
+  assert.deepEqual(paste('{ space: "防御" }'), { space: "防御" });
+
+  // controls の書きまちがいをはさんでも、自分の言葉は消えない
+  edit({ space: "まもる" });
+  paste('["space"]');
+  paste('["space"]');
+  assert.deepEqual(paste('{ space: "防御" }'), { space: "まもる" });
+
+  // 書き出した ZIP から読む
+  assert.deepEqual(
+    readControlTexts({ space: { ai: "防御", locked: 1 }, up: { ai: "x" }, move: 3 }),
+    {
+      space: { ai: "防御", locked: false },
+    },
+  );
+  assert.deepEqual(readControlTexts(undefined), {});
+}

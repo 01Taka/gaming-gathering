@@ -9,6 +9,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { ask, type Choice } from "./ask.ts";
 import { takePastedAssets } from "./asset-state.ts";
+import { mergeControlTexts } from "./control-texts.ts";
 import { newProjectKey, type Project } from "./db.ts";
 import { createProject, openWork } from "./projects.ts";
 import { revertTarget } from "./prompt-form.ts";
@@ -64,6 +65,9 @@ export async function placePastedCode(code: string, setup: Setup): Promise<boole
   const before = hasWork ? (revertTarget() ?? draft).code : null;
   const taken = await takePastedAssets(code, before, notices);
   code = taken.code;
+  const merged = mergeControlTexts(code, draft.code, draft.controlTexts);
+  code = merged.code;
+  notices.push(...merged.notices);
 
   const prevMeta = readMeta(draft.code);
   const ver = hasWork ? (sameExceptNames(code, draft.code) ? prevMeta.ver : nextVer()) : 1;
@@ -78,7 +82,7 @@ export async function placePastedCode(code: string, setup: Setup): Promise<boole
     ver,
     notices,
   });
-  setDraft({ wishes: taken.wishes });
+  setDraft({ wishes: taken.wishes, controlTexts: merged.controlTexts });
   putCode(fixed, curId, ver === prevMeta.ver && hasWork ? draft.basedOn : { ver, prev: base });
   if (!hasWork) takePendingId(curId);
   return true;
@@ -169,6 +173,7 @@ function putCode(code: string, gameId: string, basedOn: Project["basedOn"]) {
     remember("lastProject", key);
   }
   editDraft({ key, gameId, basedOn, code });
+  setStudio({ thumbUndo: null }); // 貼ったコードの操作の説明まで、前に戻さないように
   if (getStudio().lastRun === "ok") setStudio({ lastRun: null });
   reloadVersions();
 }

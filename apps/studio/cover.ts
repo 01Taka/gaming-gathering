@@ -3,10 +3,11 @@
 // X キーを押すと、オフのあいだも、その場面が届く。
 // 最初の1枚はそのままサムネイルになり、2枚目からは候補に足すだけ。候補は新しい6枚まで残り、ピン留めした絵は消えない。
 // 作品に保存するものは db.ts の Project
-import { coverBytes, hideMeta, setMetaFields } from "../../packages/shared/src/index.ts";
+import { coverBytes } from "../../packages/shared/src/index.ts";
 import type { Project } from "./db.ts";
 import { editDraft, getStudio } from "./state.ts";
 import { toast } from "./ui.ts";
+import { sameExceptNames } from "./versions.ts";
 
 /** 残しておく候補の数 */
 export const PAST_MAX = 6;
@@ -14,9 +15,6 @@ export const PAST_MAX = 6;
 export const PINS_MAX = 3;
 
 const work = () => getStudio().draft;
-
-/** ゲームの中身。作品ID・名前・説明などを直しただけなら変わらない */
-const bodyOf = (code: string) => hideMeta(setMetaFields(code, { gameId: "" }));
 
 // ---------------- 絵を替える ----------------
 
@@ -47,7 +45,7 @@ function addShot(image: string) {
 }
 
 /** 前の版を遊んだときは、今の作品の場面ではないので足さない */
-const isNow = (code: string) => bodyOf(code) === bodyOf(work().code);
+const isNow = (code: string) => sameExceptNames(code, work().code);
 
 // 画像は作品のコードが動く枠から届くので、決まった形のもの（coverBytes）だけを受け取る
 

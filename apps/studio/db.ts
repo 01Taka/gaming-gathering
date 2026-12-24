@@ -2,6 +2,7 @@
 // 同じPC・同じブラウザでしか見えないので、別のPCで続けるときはバックアップの ZIP を使う（backup.ts）。
 
 import type { Genre, Notes } from "../../packages/shared/src/index.ts";
+import type { ControlTexts } from "./control-texts.ts";
 import type { FeedbackItem } from "./feedback.ts";
 
 /** 作品の鍵で提出したときの ID */
@@ -67,6 +68,8 @@ export type Project = {
   coverPast: string[];
   /** ピン留めした絵。消えない */
   coverPins: string[];
+  /** 操作の説明を直したときの覚え書き（control-texts.ts） */
+  controlTexts: ControlTexts;
   /** 撮ったあと、まだ「サムネイル」のタブを見ていない */
   coverNew: boolean;
   requests: SavedRequest[];
