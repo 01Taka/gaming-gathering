@@ -47,6 +47,15 @@ try {
   assert.ok(!(await shown("#stage")), "遊ぶ画面は、まだ出さない");
   assert.equal(await page.innerText("#phone-title"), "作品いち");
 
+  // カードのどこを押しても開き、「作る」に移る
+  await page.locator("#project-list li").nth(1).locator(".note").tap();
+  await until(async () => (await page.innerText("#phone-title")) === "作品に", "作品が開く");
+  assert.match(await now(), /作る/);
+  await nav("作品").tap();
+  await page.locator("#project-list li").nth(0).locator("img, .aspect-video").first().tap();
+  await until(async () => (await page.innerText("#phone-title")) === "作品いち", "作品が開く");
+  await studio.playing();
+
   // 下のメニューで1つずつ切り替わり、どの画面も横にはみ出さない
   for (const [name, inside] of [
     ["作品", "#tab-projects"],

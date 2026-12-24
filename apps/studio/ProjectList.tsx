@@ -79,27 +79,26 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
   return (
     <li
       className={cx(
-        "flex cursor-pointer items-center gap-3 rounded-lg border p-2 hover:border-accent",
+        "relative flex cursor-pointer items-center gap-3 rounded-lg border p-2 hover:border-accent",
         current ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-line bg-panel",
       )}
       aria-current={current || undefined}
       onClick={() => open(project)}
     >
       <Cover image={project.cover?.image} />
-      {/* スマホの幅では、名前の右に「削除」、その下に説明と「開く」を並べ、文字の入る幅を広げる */}
+      {/* スマホの幅では、名前の右に「削除」、その下に説明だけを出し、文字の入る幅を広げる。
+          カードを押せば開くので「開く」は見せず、読み上げのためにだけ残す */}
       <div className="flex min-w-0 flex-1 items-center gap-3 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:gap-x-1.5 max-lg:gap-y-0">
         <div className="min-w-0 flex-1 max-lg:contents">
           <strong className="block truncate">
             {title || (project.code.trim() ? "（タイトルなし）" : "（まだコードがありません）")}
           </strong>
-          <span className="note max-lg:order-1">{facts.filter(Boolean).join("・")}</span>
+          <span className="note max-lg:col-span-2 max-lg:row-start-2">
+            {facts.filter(Boolean).join("・")}
+          </span>
         </div>
         <div className="flex flex-none gap-1.5 max-lg:contents">
-          <Button
-            size="small"
-            look={current ? "plain" : "primary"}
-            className={cx("max-lg:order-1 max-lg:self-end", current && "max-lg:hidden")}
-          >
+          <Button size="small" look={current ? "plain" : "primary"} className="max-lg:sr-only">
             {current ? "編集中" : "開く"}
           </Button>
           <Button
