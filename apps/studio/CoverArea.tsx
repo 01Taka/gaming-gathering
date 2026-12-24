@@ -27,7 +27,7 @@ export function CoverArea() {
     <section className="flex flex-col gap-2.5" id="covers">
       <Heading
         title="サムネイル"
-        tip={`ギャラリーとタイトル画面に出る絵です。ゲームが終わる0.5秒前${isTouch ? "と、途中で閉じたときの場面" : "の場面"}を、自動で撮ります。最初の1枚はそのままサムネイルになり、2枚目からは候補に入ります。候補は5枚まで残り、古いものから消えます。青い枠が今のサムネイルで、候補の中にあるあいだは、先頭に残って消えません。残したい絵は、右上のピンを押すと、3枚までピン留めできます。もう一度押すと外れます。「自動で撮る」のチェックを外すと、自分で撮れるようになります。「撮り直す」は裏で適当に遊んで1枚撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
+        tip={`ギャラリーとタイトル画面に出る絵です。ゲームが終わる0.5秒前${isTouch ? "と、途中で閉じたときの場面" : "の場面"}を、自動で撮ります。最初の1枚はそのままサムネイルになり、2枚目からは候補に入ります。候補は6枚まで残り、古いものから消えます。青い枠が今のサムネイルで、候補の中にあるあいだは、先頭に残って消えません。残したい絵は、右上のピンを押すと、3枚までピン留めできます。もう一度押すと外れます。「自動で撮る」のチェックを外すと、自分で撮れるようになります。「撮り直す」は裏で適当に遊んで1枚撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
       />
       <div className="flex flex-wrap gap-4">
         <div className="relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg bg-linear-to-b from-(--cover-top) to-(--cover-bottom)">
@@ -131,7 +131,7 @@ function Shots(props: { id: string; title: string; images: string[]; pinned?: bo
   return (
     <div id={id}>
       <span className="note">{title}</span>
-      <ul className="mt-1 grid grid-cols-[repeat(5,minmax(0,120px))] gap-2 max-lg:grid-cols-3">
+      <ul className="mt-1 grid grid-cols-[repeat(6,minmax(0,120px))] gap-2 max-lg:grid-cols-3">
         {images.map((image, i) => (
           <li key={image} className="relative">
             <button

@@ -1,6 +1,6 @@
 // サムネイルの絵を、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・遊び終わる0.5秒前を撮る。最初の1枚はサムネイルになり、2枚目からは候補に足して、タブに印を付ける
-//   ・候補は5枚まで。押すとサムネイルになって青い枠が付き、候補なら先頭に固定する。ピン留めした3枚は消えず、並びも変わらない
+//   ・候補は6枚まで。押すとサムネイルになって青い枠が付き、候補なら先頭に固定する。ピン留めした3枚は消えず、並びも変わらない
 //   ・サムネイルがないあいだは提出できない
 //   ・「自動で撮る」をオフにすると、遊びながら自分で撮るか、裏で適当に遊ばせて撮り直せる
 //   ・スマホでは、途中で閉じたときの場面も撮る
@@ -343,15 +343,15 @@ try {
   await until(() => page.getByText("ピン留めは3枚までです").isVisible(), "3枚までの知らせ");
   assert.equal((await pins()).length, 3);
   const shots = [row[1], still];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     await again();
     shots.push(await cover());
   }
-  assert.deepEqual(await past(), shots.slice(1).reverse(), "候補は新しい5枚");
+  assert.deepEqual(await past(), shots.slice(1).reverse(), "候補は新しい6枚");
   assert.deepEqual(await pins(), [second, first, hand]);
 
-  // 候補のいちばん古い絵を選ぶと先頭に移り、遊んでも先頭のまま、残りの4枚が入れ替わる
-  await choose("#cover-past", 4);
+  // 候補のいちばん古い絵を選ぶと先頭に移り、遊んでも先頭のまま、残りの5枚が入れ替わる
+  await choose("#cover-past", 5);
   assert.deepEqual(await past(), [still, ...shots.slice(2).reverse()]);
   await page.check("#cover-auto");
   await openGame();
@@ -375,12 +375,12 @@ try {
     [await pins(), await past()],
     [
       [second, hand],
-      [first, ...line.slice(0, 4)],
+      [first, ...line.slice(0, 5)],
     ],
   );
   assert.deepEqual(await marked(), [first]);
   await pinIn("#cover-pins", 0).click();
-  assert.deepEqual(await past(), [first, second, ...line.slice(0, 3)]);
+  assert.deepEqual(await past(), [first, second, ...line.slice(0, 4)]);
   await choose("#cover-pins", 0);
   assert.deepEqual([await cover(), await marked()], [hand, [hand]]);
   console.log("ピン留め: OK");
