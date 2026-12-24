@@ -112,7 +112,7 @@ function PickerBody({ target }: { target: PickTarget }) {
                 type="button"
                 role="tab"
                 className={cx(
-                  "cursor-pointer rounded-lg border px-3 py-1.5",
+                  "cursor-pointer rounded-lg border px-3 py-1.5 max-lg:py-2",
                   g === genre ? "border-accent font-bold text-accent" : "border-line",
                 )}
                 data-genre={g}

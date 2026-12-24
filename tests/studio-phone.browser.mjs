@@ -71,6 +71,20 @@ try {
     assert.equal(await page.evaluate(() => scrollY), 0, "上から見せる");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.equal(wide, 390, `${name} が横にはみ出している`);
+    // 指で押せる大きさで、押しても iPhone で拡大されない（文字が 16px 以上）
+    const hard = await page.evaluate(() =>
+      [...document.querySelectorAll("button, select, textarea, input:not([type=checkbox])")]
+        .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 2)
+        .filter((el) => {
+          const typed = !el.matches("button, #code");
+          return (
+            el.getBoundingClientRect().height < 39 ||
+            (typed && parseFloat(getComputedStyle(el).fontSize) < 16)
+          );
+        })
+        .map((el) => el.id || el.textContent),
+    );
+    assert.deepEqual(hard, [], `${name} に押しにくいものがある`);
     await shot(name);
   }
 

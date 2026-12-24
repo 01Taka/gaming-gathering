@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 
 import { readMeta } from "../../packages/shared/src/index.ts";
+import { isTouch } from "../site/touch.ts";
 import { setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 
@@ -38,8 +39,8 @@ export function CodeView() {
         <span className="flex-1" />
         <Tip>
           コードは見るだけで、ここでは書きかえられません（間違えて壊さないため）。直したいときは AI
-          に頼んで、新しいコードを「📋 貼り付けて実行」してください。Ctrl + Enter
-          で最初から動かせます。
+          に頼んで、新しいコードを「📋 貼り付けて実行」してください。
+          {!isTouch && "Ctrl + Enter で最初から動かせます。"}
         </Tip>
       </div>
       <div className="flex min-h-70 flex-1 overflow-hidden max-lg:h-[62dvh] max-lg:flex-none rounded-lg border border-line bg-bg font-mono text-sm/5">

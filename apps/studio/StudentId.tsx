@@ -17,7 +17,7 @@ export function StudentBadge() {
       type="button"
       id="student-badge"
       className={cx(
-        "cursor-pointer rounded-lg border px-2.5 py-1 text-[13px] text-white",
+        "cursor-pointer rounded-lg border px-2.5 py-1 text-[13px] text-white max-lg:py-2.5",
         ok ? "border-white/35 hover:border-white" : "border-warn bg-warn font-bold",
       )}
       onClick={() => setStudio({ askingId: true })}
@@ -106,7 +106,7 @@ function StudentForm({ close }: { close: () => void }) {
       <h2 className="mb-2">学籍番号を入れてください</h2>
       <p className="mb-3">
         学籍番号から、作者として公開される「メンバーID」（例:
-        2026-maple-otter）が自動で決まります。学籍番号そのものは公開されません。このPCのこのブラウザに保存されるので、次からは入れなくて大丈夫です。
+        2026-maple-otter）が自動で決まります。学籍番号そのものは公開されません。このブラウザに保存されるので、次からは入れなくて大丈夫です。
       </p>
       <input className="w-full text-lg" id="student-dialog-input" {...inputProps} />
       <p className="my-1.5 min-h-[1.5em] font-bold" id="student-dialog-preview" aria-live="polite">

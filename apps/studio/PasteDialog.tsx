@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from "react";
 
+import { isTouch } from "../site/touch.ts";
 import { Button } from "./kit.tsx";
 import { Modal } from "./Modal.tsx";
 import { setStudio, useStudio } from "./state.ts";
@@ -18,7 +19,10 @@ export function PasteDialog() {
   }
   return (
     <Modal id="paste-dialog" open={Boolean(then)} onClose={close}>
-      <p>AIの答えを、下の欄に貼り付けてください（Ctrl + V）。貼り付けるとすぐに反映されます。</p>
+      <p>
+        AIの答えを、下の欄に貼り付けてください（
+        {isTouch ? "欄を長押しして「ペースト」" : "Ctrl + V"}）。貼り付けるとすぐに反映されます。
+      </p>
       <textarea
         className="my-3 w-full font-mono"
         id="paste-box"

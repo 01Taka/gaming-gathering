@@ -131,7 +131,7 @@ function OwnCard(props: { asset: OwnAsset; editKey: string; children: ReactNode 
       <AssetLine item={item} meta={`${asset.id}・${formatSize(asset.size)}`}>
         {children}
         <Button
-          className="size-9 flex-none p-0!"
+          className="size-9 max-lg:size-10 flex-none p-0!"
           data-ui="icon"
           title="名前・フォルダ・削除"
           aria-label={`${asset.label} の名前やフォルダを変える・削除する`}

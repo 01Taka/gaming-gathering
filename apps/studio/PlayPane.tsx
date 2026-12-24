@@ -80,7 +80,7 @@ function PlayBar() {
             ))}
         </select>
       </InlineLabel>
-      <span className="note ml-auto" id="play-status">
+      <span className="note ml-auto max-lg:hidden" id="play-status">
         {playStatus}
       </span>
     </div>

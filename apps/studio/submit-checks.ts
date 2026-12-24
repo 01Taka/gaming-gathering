@@ -47,7 +47,7 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
 
   // 説明の中身は、使う操作と並べてカードに出す（Checks.tsx）
   if (code.trim() && !meta.description.trim())
-    add("warn", "説明が空です（右側の「サムネイル」のタブで書けます）");
+    add("warn", "説明が空です（「サムネイル」のタブで書けます）");
 
   if (!GAME_ID_RE.test(gameId))
     add("ng", "作品ID がありません（コードを貼り付けて実行してください）");

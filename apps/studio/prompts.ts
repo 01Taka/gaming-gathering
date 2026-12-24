@@ -156,7 +156,7 @@ export const PURPOSES: Purpose[] = [
         type: "version",
         label: "戻る版",
         required: true,
-        tip: "どの版がよかったか分からないときは、右上の「遊ぶ版」で試しに遊んで確かめられます。",
+        tip: "どの版がよかったか分からないときは、「遊ぶ版」で試しに遊んで確かめられます。",
       },
       {
         key: "wish",
