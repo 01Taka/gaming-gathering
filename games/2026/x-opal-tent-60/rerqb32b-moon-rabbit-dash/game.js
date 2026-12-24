@@ -14,7 +14,7 @@ GG.defineGame({
   gameId: "rerqb32b",
   meta: {
     ver: 1,
-    author: "2026-ivory-snail",
+    author: "x-opal-tent-60",
     title: "月夜のうさぎダッシュ",
     slug: "moon-rabbit-dash",
     description: "キノコや岩に当たらないようにジャンプして、おだんごを集めよう！",
