@@ -139,7 +139,7 @@ function moveText(s: LastSubmit): Text {
     return {
       tone: "ok",
       title: `✔ 作品を ${s.to} に移しました`,
-      text: `${when} に受け付けました。先輩が確かめてから、ギャラリーの作者の表示が変わります。`,
+      text: `${when} に受け付けました。ギャラリーの作者の表示は、${s.prUrl ? "先輩が確かめてから" : "数分で"}変わります。`,
     };
   return { tone: "danger", title: "❌ 作品の移動ができませんでした", text: `${when} の移動です。` };
 }

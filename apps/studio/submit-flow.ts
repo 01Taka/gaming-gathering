@@ -163,7 +163,10 @@ export async function moveWork(p: Project) {
   await updateProject(p.key, { lastSubmit: last });
   toast(`「${name}」を ${memberId} に移しています（1〜3分）…`, 6000);
   const result = await waitAndRecord(p.key, last);
-  if (isMoved(result)) toast(`「${name}」を ${memberId} に移しました`, 4000);
+  const done = `「${name}」を ${memberId} に移しました`;
+  // 先輩の確認が要るときや、自信作の印が外れたとき
+  if (isMoved(result) && result?.message) notify(`${done}。\n${result.message}`);
+  else if (isMoved(result)) toast(done, 4000);
   else if (result?.timeout)
     notify(
       `「${name}」を移した結果が、まだ届いていません。\n少しあとで、このページを開き直してください。`,

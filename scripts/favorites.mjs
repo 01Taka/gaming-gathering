@@ -22,6 +22,28 @@ export function parseMarks(text) {
   return ok ? marks.map(([gameId, mark]) => ({ gameId, on: mark === "on" })) : null;
 }
 
+/** メンバーの作品と、自信作の印のファイル。年をまたいで数える */
+const worksOf = (root, memberId) =>
+  listGameRefs(join(root, "games"))
+    .filter((ref) => ref.split("/")[1] === memberId && !ref.startsWith("samples/"))
+    .map((ref) => {
+      const path = `games/${ref}/${FAVORITE_FILE}`;
+      return { ref, path, marked: existsSync(join(root, path)) };
+    });
+
+/**
+ * 移してきた作品（folder）を入れると自信作が決まりの数を超えるなら、その作品の印を外す。外したら true
+ * （別のメンバーIDで付けた自信作を集めて、数を超えられないように）
+ */
+export function trimFavorite(root, memberId, folder) {
+  const path = join(root, folder, FAVORITE_FILE);
+  if (!existsSync(path)) return false;
+  const works = worksOf(root, memberId);
+  if (works.filter((w) => w.marked).length <= favoriteLimit(works.length)) return false;
+  rmSync(path);
+  return true;
+}
+
 /**
  * 印を付け外しする。数が決まりを超えるときや、公開されていない作品に付けるときは、何も変えずに理由を返す
  * @param {string} root リポジトリの場所
@@ -29,14 +51,12 @@ export function parseMarks(text) {
  * @returns {{ errors: string[], paths: string[] }} paths は変わったファイル
  */
 export function applyFavorites(root, memberId, marks) {
-  // 作品の数は、年をまたいで数える
-  const works = listGameRefs(join(root, "games"))
-    .filter((ref) => ref.split("/")[1] === memberId && !ref.startsWith("samples/"))
-    .map((ref) => {
-      const path = `games/${ref}/${FAVORITE_FILE}`;
-      const before = existsSync(join(root, path));
-      return { ref, path, before, after: before };
-    });
+  const works = worksOf(root, memberId).map(({ ref, path, marked }) => ({
+    ref,
+    path,
+    before: marked,
+    after: marked,
+  }));
   const errors = [];
   for (const { gameId, on } of marks) {
     const work = works.find((w) => w.ref.split("/")[2].startsWith(`${gameId}-`));

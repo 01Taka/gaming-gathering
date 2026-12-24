@@ -1,4 +1,4 @@
-// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱い・自動マージ・自信作を確かめる。
+// 提出のスクリプト（scripts/submission.mjs）の、サムネイルの扱い・自動マージ・自信作・作品の移動を確かめる。
 // 使い捨てのリポジトリと、にせの GitHub API の上で動かす（ネットにはつながない）
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -279,6 +279,77 @@ try {
   // 年をまたいで4本になったので、2つ目も付けられる
   assert.equal(await mark(`${ids[3]}:on`), 1);
   assert.equal(favorites().length, 2);
+
+  // 作品の移動: 確かめることがなければ、PR を作らずに main に入れて、サイトを公開する
+  const GULL = "2026-kind-gull";
+  const move = async (id, from, to, env = { GG_AUTO_MERGE: "on" }) => {
+    calls = [];
+    pr = null;
+    await run({ mode: "move", ticket: "t000088", member: to, game: id, from }, env);
+    const of = (end) => calls.filter((c) => c.path.endsWith(end));
+    return { prs: of("/pulls"), deploys: of("/pages.yml/dispatches").length };
+  };
+  const inMain = (path) => {
+    try {
+      return git(origin, "show", `main:${path}`);
+    } catch {
+      return null;
+    }
+  };
+  const gullPlace = (id) => place(id).replace(MEMBER, GULL);
+  let m = await move(ids[1], MEMBER, GULL);
+  assert.deepEqual([m.prs.length, m.deploys], [0, 1]);
+  assert.equal(inMain(`${place(ids[1])}/game.js`), null);
+  assert.ok(inMain(`${gullPlace(ids[1])}/game.js`).includes(`author: "${GULL}"`));
+  // 1本目なので、自信作のまま。もう移してあれば、何もしない
+  assert.ok(favorites().includes(`${gullPlace(ids[1])}/favorite`));
+  m = await move(ids[1], MEMBER, GULL);
+  assert.deepEqual([m.prs.length, m.deploys], [0, 0]);
+  // その間に main が進んでいても、やり直して入れる。2つ目の自信作は、2本では多いので印が外れる
+  git(other, "pull", "-q", "origin", "main");
+  writeFileSync(join(other, "note.txt"), "x");
+  git(other, "add", "-A");
+  git(other, "commit", "-q", "-m", "other");
+  git(other, "push", "-q", "origin", "main");
+  assert.equal(await mark(`${ids[3]}:off,${ids[0]}:on`), 1);
+  writeFileSync(join(other, "note.txt"), "y");
+  git(other, "add", "-A");
+  git(other, "commit", "-q", "-m", "other2");
+  git(other, "pull", "-q", "--no-rebase", "origin", "main");
+  git(other, "push", "-q", "origin", "main");
+  m = await move(ids[0], MEMBER, GULL);
+  assert.deepEqual([m.prs.length, m.deploys], [0, 1]);
+  assert.equal(inMain("note.txt").trim(), "y");
+  assert.ok(inMain(`${gullPlace(ids[0])}/game.js`));
+  assert.ok(!favorites().includes(`${gullPlace(ids[0])}/favorite`));
+  // 文化祭のセットに入っている作品と、自動マージが off のときは、PR にする
+  git(work, "checkout", "-q", "-f", "main");
+  git(work, "pull", "-q", "origin", "main");
+  mkdirSync(join(work, "festival"), { recursive: true });
+  const set = `GG_FESTIVAL({ sets: [{ games: ["${place(ids[2]).replace("games/", "")}"] }] });`;
+  writeFileSync(join(work, "festival/2027.js"), set);
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "festival");
+  git(work, "push", "-q", "origin", "main");
+  m = await move(ids[2], MEMBER, GULL);
+  assert.deepEqual([m.prs.length, m.deploys], [1, 0]);
+  assert.match(m.prs[0].body.body, /文化祭のセットに入っている作品なので/);
+  assert.ok(inMain(`${place(ids[2])}/game.js`), "main はまだ変わらない");
+  m = await move(ids[1], GULL, MEMBER, {});
+  assert.deepEqual([m.prs.length, m.deploys], [1, 0]);
+  // 元に戻す（まだマージされていない PR があれば、続きも PR にする）
+  const open = { number: 7, html_url: "https://github.com/o/r/pull/7" };
+  const back = async (head) => {
+    calls = [];
+    pr = head && { ...open, head };
+    const inputs = { mode: "move", ticket: "t000089", member: MEMBER, game: ids[1], from: GULL };
+    await run(inputs, { GG_AUTO_MERGE: "on" });
+    return calls.some((c) => c.path.endsWith("/pages.yml/dispatches"));
+  };
+  assert.equal(await back(`submission/${MEMBER}/${ids[1]}`), false);
+  assert.equal(await back(null), true);
+  assert.ok(inMain(`${place(ids[1])}/game.js`).includes(`author: "${MEMBER}"`));
+
   // 出し直しても、名前が変わっても、自信作のまま
   pr = null;
   const again = code(9).replace(GAME, ids[1]).replace("cat-fish", "dog");

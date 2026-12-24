@@ -1,9 +1,10 @@
 // チェックに通った提出を、人を待たずにマージしてよいかを決める（scripts/submission.mjs の launch-report で使う）。
+// 作品をほかのメンバーIDに移すときに、人が確かめなくてよいかも決める（moveReason）。
 // 自分の作品のフォルダだけを変える提出に限る。文化祭のセットに入っている作品は、本番の直前に中身が変わらないよう人が確かめる
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { FAVORITE_FILE } from "../packages/shared/src/index.ts";
+import { COVER_FILE, FAVORITE_FILE } from "../packages/shared/src/index.ts";
 import { readFestival } from "./festival-config.mjs";
 
 /** 今の文化祭のセット（festival/ のいちばん新しい年度。ビルドと同じ選び方）に入っている作品の場所 */
@@ -36,5 +37,30 @@ export function manualReason({ files, memberId, gameId, refs }) {
   if (inFestival) return "文化祭のセットに入っている作品なので、先輩が確かめてから載ります。";
   if (!paths.every((p) => own.test(p)))
     return "この作品のフォルダ以外も変わるので、先輩が確かめてから載ります。";
+  return "";
+}
+
+/**
+ * 作品の移動を、PR にして人が確かめる理由。確かめなくてよければ空の文字。
+ * 本人かどうかは中継が作品の鍵で確かめてあり、中身も作者の名前しか変わらないので、ふつうの移動は確かめることがない
+ * @param {string} root リポジトリの場所
+ * @param {{ folder: string, pending: boolean, exists: boolean }} o
+ *   folder は今の場所、pending はまだマージされていない提出や移動があるか、exists は移動先にもう同じ作品があるか
+ */
+export function moveReason(root, { folder, pending, exists }) {
+  if (pending) return "まだ載っていない提出がある作品なので、先輩が確かめてから移ります。";
+  if (exists) return "移動先に同じ作品があるので、先輩が確かめてから移ります。";
+  const ref = folder.slice("games/".length);
+  // 前の年度のセットも見る（移すと、セットに書いてある場所も書き換わるため）
+  const festival = join(root, "festival");
+  const inFestival =
+    existsSync(festival) &&
+    readdirSync(festival)
+      .filter((f) => f.endsWith(".js"))
+      .some((f) => readFileSync(join(festival, f), "utf8").includes(ref));
+  if (inFestival) return "文化祭のセットに入っている作品なので、先輩が確かめてから移ります。";
+  const known = ["game.js", COVER_FILE, FAVORITE_FILE];
+  if (!readdirSync(join(root, folder)).every((f) => known.includes(f)))
+    return "ふつうの作品にはないファイルがあるので、先輩が確かめてから移ります。";
   return "";
 }
