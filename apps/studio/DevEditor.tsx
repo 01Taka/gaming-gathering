@@ -214,7 +214,7 @@ function ChatGuide() {
       <p className="text-base font-bold">
         このゲームを作ったAIのチャットに、変えたいところを続けて書いて送ってください。
       </p>
-      <ChatExample text="例: 敵を遅くして、ボスも出して" />
+      <ChatExample text="敵を遅くして、ボスも出して" />
       <p>返ってきたコードをコピーして「📋 貼り付けて実行」を押すと、新しい版になります。</p>
       <p>
         ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
@@ -241,7 +241,7 @@ function ChatExample({ text }: { text: string }) {
       className="flex cursor-default items-center gap-3 rounded-full border border-line bg-panel px-4 py-3 shadow-sm select-none"
       id="chat-example"
       role="img"
-      aria-label={text}
+      aria-label={`例: ${text}`}
     >
       <svg {...icon}>
         <path d="M12 5v14M5 12h14" />
