@@ -143,6 +143,7 @@ h2 {
 
 /* ギャラリー: ピックアップ（pickup.ts） */
 .pickup {
+  position: relative;
   overflow: hidden;
   border-radius: var(--radius-l);
   background: var(--night);
@@ -199,7 +200,7 @@ h2 {
   outline-color: var(--night-ink);
   outline-offset: -3px;
 }
-/* 残り時間のバー。このアニメーションが終わると、次の作品に切り替わる */
+/* 次の作品までのバー。左から右へ満ちて、終わると、次の作品に切り替わる */
 .pickup-bar {
   height: 4px;
   background: rgb(255 255 255 / 15%);
@@ -209,31 +210,26 @@ h2 {
   height: 100%;
   background: var(--star);
   transform-origin: left;
-  animation: pickup-left 6s linear both;
+  animation: pickup-fill 6s linear both;
 }
-@keyframes pickup-left {
+@keyframes pickup-fill {
   from {
-    transform: scaleX(1);
-  }
-  to {
     transform: scaleX(0);
   }
 }
-.pickup:is(.is-held, .is-away) .pickup-bar span,
+.pickup:is(.is-held, .is-stopped, .is-away) .pickup-bar span,
 .pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
   animation-play-state: paused;
 }
-/* 自分で動かしたあとは、押さなくなって2秒たってから、バーが進み始める */
-.pickup.is-chosen .pickup-bar span {
-  animation-delay: 2s;
-}
+/* 操作は枠の右下の角、バーのすぐ上に置く */
 .pickup-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
   display: flex;
-  justify-content: center;
-  padding: 0 8px;
 }
 .pickup-controls button {
-  width: 64px;
+  width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
@@ -246,27 +242,14 @@ h2 {
   opacity: 0.3;
   cursor: default;
 }
-
-/* 広い画面では、下はバーだけにして、操作は枠の右下の角に置く */
-@media (min-width: 701px) {
-  .pickup {
-    position: relative;
-  }
-  .pickup-controls {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    padding: 0;
-  }
-  .pickup-controls button {
-    width: 44px;
-  }
-}
 /* 動きを減らす設定の人には、自動で切り替えない（ボタンとスワイプでは選べる） */
 @media (prefers-reduced-motion: reduce) {
   .pickup-bar span {
     animation: none;
     visibility: hidden;
+  }
+  .pickup-toggle {
+    display: none;
   }
 }
 

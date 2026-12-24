@@ -144,8 +144,8 @@ try {
   assert.equal(await bar(), "running");
   assert.equal(await page.locator("#pickup .cover img").count(), 2, "画像は、次の作品の分まで");
   const top = () => page.locator("#filter").evaluate((e) => e.getBoundingClientRect().top);
-  // 操作は、右下の角にまとめる。幅が狭めの PC でも「遊ぶ」に重ならない
-  for (const width of [701, 1280]) {
+  // 操作は、右下の角にまとめる。スマホの幅でも「遊ぶ」に重ならない
+  for (const width of [320, 375, 701, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     const box = (selector) => page.locator(selector).boundingBox();
     const [button, controls, line] = [
@@ -190,26 +190,38 @@ try {
   await away();
   assert.equal(await picked(), playing);
   assert.equal(await bar(), "running");
-  // 自分で動かしたら、バーは2秒待ってから進む。押すたびに、待ち直す。戻ると、さっきの作品が出る
-  const wait = () =>
-    page.locator(".pickup-bar span").evaluate((e) => {
-      const [a] = e.getAnimations();
-      return a.effect.getTiming().delay - a.currentTime;
+  // 停止ボタンで止まり、もう一度押すと、続きから進む
+  // 止めた瞬間は、まだ1コマ進むことがある。止まり切ってから測る
+  const filled = () =>
+    page.locator(".pickup-bar span").evaluate(async (e) => {
+      await e.getAnimations()[0].ready;
+      return e.getBoundingClientRect().width / e.parentElement.clientWidth;
     });
-  assert.ok((await wait()) <= 0);
+  const early = await filled();
+  await page.waitForTimeout(300);
+  await page.click(".pickup-toggle");
+  const paused = await filled();
+  assert.ok(paused > early, "バーは、左から右へ満ちていく");
+  assert.equal(await bar(), "paused");
+  await page.waitForTimeout(300);
+  assert.equal(await filled(), paused);
+  await page.click(".pickup-toggle");
+  assert.equal(await bar(), "running");
+  assert.ok((await filled()) >= paused);
+  // 自分で動かしたら、「自動」を押すまで進まない。戻ると、さっきの作品が出る
   await page.click("[aria-label=次の作品]");
   const after = await picked();
   assert.notEqual(after, playing);
-  assert.ok((await wait()) > 1000);
-  await page.waitForTimeout(1200);
-  assert.ok((await wait()) < 1000);
+  assert.equal(await bar(), "paused");
+  assert.equal(await filled(), 0);
   await page.click("[aria-label=前の作品]");
   assert.equal(await picked(), playing);
-  assert.ok((await wait()) > 1000, "押したら、待ち直す");
   await page.click("[aria-label=次の作品]");
   assert.equal(await picked(), after);
-  await next(after);
-  assert.ok((await wait()) <= 0, "自動で切り替わったあとは、待たない");
+  await page.waitForTimeout(2500);
+  assert.equal(await bar(), "paused");
+  await page.click(".pickup-toggle");
+  assert.equal(await bar(), "running");
   // 動きを減らす設定なら、自動では切り替えない
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
@@ -282,9 +294,9 @@ try {
   await swipe(300, 100);
   const [swiped, swipedBar] = await state();
   assert.notEqual(swiped, works[0], "左へのスワイプで次へ");
-  assert.equal(swipedBar, "running");
+  assert.equal(swipedBar, "paused");
   await swipe(100, 300);
-  assert.deepEqual(await state(), [works[0], "running"], "右へのスワイプで前へ");
+  assert.deepEqual(await state(), [works[0], "paused"], "右へのスワイプで前へ");
   assert.ok(await swiper.isHidden("#player"));
   await swiper.close();
   assert.deepEqual(problems, []);
