@@ -97,8 +97,9 @@ async function shoot(base: string) {
   if (shooting !== job) return done;
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
-  // 画面の外に置く（display: none だと描かれない）
-  frame.className = "pointer-events-none fixed top-0 -left-500 h-90 w-160";
+  // 透明にして、右端の 1px だけを画面に重ねる。display: none だと描かれず、
+  // 画面の外に出しきると、Safari ではゲームが進まないので撮れない
+  frame.className = "pointer-events-none fixed top-0 -left-[639px] h-90 w-160 opacity-0";
   frame.name = "cover";
   frame.tabIndex = -1;
   frame.setAttribute("aria-hidden", "true");
