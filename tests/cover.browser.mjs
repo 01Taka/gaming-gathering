@@ -165,7 +165,15 @@ const paste = async (n) => {
 };
 /** 見えているゲームを、始めてから結果の画面が出るまで遊ぶ。key があれば、押しておく */
 const playToEnd = async (key) => {
-  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
+  // 混んだ機械では、画面が押せるようになるのが遅れるので、始まるまで押す
+  const stage = page.locator("#stage iframe");
+  const frame = await (await stage.elementHandle()).contentFrame();
+  await until(async () => {
+    await stage.click({ position: { x: 300, y: 150 } });
+    await page.waitForTimeout(200);
+    const phase = await frame.evaluate(() => window.GG?.snapshot()?.phase);
+    return phase === "countdown" || phase === "play";
+  }, "ゲームを始める");
   // カウントダウンのうちから押しておく（混んだ機械で始まるのが遅れても、遊んでいるあいだに届くように）
   if (key) await page.keyboard.down(key);
   await page.waitForTimeout(4500);

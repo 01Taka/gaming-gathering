@@ -242,8 +242,10 @@ try {
   assert.ok((await shown("#cover-image")) && !(await shown("#thumb-dot")));
   assert.equal(await page.locator("#cover-past li").count(), 1);
   await page.tap('[data-view="game"]');
+  const from = (await state()).time;
   await page.tap("#play-open");
-  await page.waitForTimeout(3500);
+  // 混んだ機械ではゲームがゆっくり進むので、ゲームの時間で3秒たつまで待つ
+  await until(async () => (await state()).time > from + 3.2, "3秒遊ぶ");
   await page.tap("#player-close");
   await page.locator("#thumb-dot").waitFor();
   await page.tap('[data-view="thumb"]');

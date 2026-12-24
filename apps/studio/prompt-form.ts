@@ -1,5 +1,5 @@
 // 開発エディタの入力欄: 選んでいる状況、書いた文章、送る文章の組み立て。画面は DevEditor.tsx
-import { GAME_ID_RE, readMeta } from "../../packages/shared/src/index.ts";
+import { GAME_ID_RE } from "../../packages/shared/src/index.ts";
 import { codeAssets, hasWishes, importedAssetsText } from "./asset-state.ts";
 import { catalogText } from "./asset-store.ts";
 import type { FormValues } from "./db.ts";
@@ -128,6 +128,3 @@ export function revertTarget() {
   if (copiedForm?.id !== "revert" || copiedForm.key !== draft.key) return undefined;
   return versions.find((h) => String(h.seq) === copiedForm.values.ver);
 }
-
-/** 今のコードの版 */
-export const currentVer = () => readMeta(getStudio().draft.code).ver;

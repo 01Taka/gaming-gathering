@@ -1,13 +1,6 @@
 import type { titleLayout } from "../../shared/src/title-screen.ts";
 import type { PadOptions, TouchState } from "./touch-pad";
-import type { ButtonName, EngineMode, FestivalMessage, GameDefinition, GameMeta } from "./types";
-
-export interface Pilot {
-  down: Set<ButtonName>;
-  x: number;
-  y: number;
-  mouse: boolean;
-}
+import type { EngineMode, FestivalMessage, GameDefinition, GameMeta } from "./types";
 
 /** エンジン全体で共有する状態 */
 export const runtime = {
@@ -33,12 +26,8 @@ export const runtime = {
   } | null,
   /** 見出しの書体（data URL）。なければ、ふつうの太字 */
   fontUrl: "",
-  /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。適当に押すか、何も押さないか。音は出さない。ふつうは空 */
-  capture: "" as "" | "random" | "none",
   /** 人が遊び終わったか途中で閉じたら、その場面を親ページに送る（制作ページ） */
   record: false,
-  /** 自動で遊ぶときに押すボタンとマウス。ふつうに遊ぶときは null */
-  pilot: null as Pilot | null,
   /** スマホの画面のボタン。出していないときは null */
   touch: null as TouchState | null,
   pad: { place: "auto", lock: true } as PadOptions,
