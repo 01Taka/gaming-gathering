@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ギャラリー | Gaming Gathering</title>
+    <!-- iPhone のブラウザは全画面にできないので、ホーム画面に追加すると、枠のない画面で開くようにする -->
+    <link rel="manifest" href="gallery.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="home-icon-180.png" vite-ignore />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Gaming Gathering" />
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="site.css" />
   </head>
@@ -33,7 +38,14 @@
     <script type="module">
       import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
       import { showPickup } from "./pickup.ts";
-      import { addTouchSettings, isTouch, playUrl } from "./touch.ts";
+      import {
+        addFullscreenButton,
+        addTouchSettings,
+        enterFullscreen,
+        isTouch,
+        leaveFullscreen,
+        playUrl,
+      } from "./touch.ts";
       import { el, fromToday, keysOf, workCard } from "./works.ts";
 
       const $ = (id) => document.getElementById(id);
@@ -52,6 +64,7 @@
         frame.addEventListener("load", () => frame.focus());
         $("player").classList.toggle("full", isTouch);
         $("player").hidden = false;
+        enterFullscreen($("player"));
         $("pickup").hidden = true;
         $("stage").replaceChildren(frame);
         $("player-title").textContent = work.title;
@@ -68,6 +81,7 @@
       function close() {
         $("stage").replaceChildren();
         $("player").hidden = true;
+        leaveFullscreen();
         $("player").classList.remove("full"); // 残すと、ページがスクロールできないままになる
         $("pickup").hidden = !$("pickup").childElementCount;
         mark(null);
@@ -84,6 +98,7 @@
       }
       $("player-close").addEventListener("click", close);
       addTouchSettings($("player-close"), () => $("stage").querySelector("iframe"));
+      addFullscreenButton($("player").querySelector(".player-settings"), $("player"));
 
       // ---------------- ピックアップ（毎日、違う作品から始まる） ----------------
       showPickup($("pickup"), fromToday(games.length ? games : samples), play);

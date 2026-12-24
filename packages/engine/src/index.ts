@@ -14,11 +14,11 @@ import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
-import { applyPadOptions, createTouchPad, type PadOptions } from "./touch-pad";
+import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./touch-pad";
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.12.0";
+const ENGINE_VERSION = "0.13.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -58,7 +58,7 @@ function config(opts: {
   if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
   if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
   if (opts.pad) {
-    if (typeof opts.pad.overlay === "boolean") runtime.pad.overlay = opts.pad.overlay;
+    if (opts.pad.place && PAD_PLACES.includes(opts.pad.place)) runtime.pad.place = opts.pad.place;
     if (typeof opts.pad.lock === "boolean") runtime.pad.lock = opts.pad.lock;
     if (booted && runtime.touch) applyPadOptions(runtime.pad);
   }

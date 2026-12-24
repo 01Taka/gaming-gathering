@@ -290,6 +290,11 @@ h2 {
 body:has(.player.full) {
   overflow: hidden;
 }
+/* ブラウザによっては、カメラの切り欠きの横にページの背景が見える */
+html:has(.player.full),
+body:has(.player.full) {
+  background: #10142b;
+}
 .player.full {
   position: fixed;
   inset: 0;
@@ -322,6 +327,8 @@ body:has(.player.full) {
 }
 .player.full .stage {
   flex: 1;
+  /* 100% のままだと、下の余白の分だけ右にはみ出す */
+  width: auto;
   min-height: 0;
   margin: 0;
   border-radius: 0;
@@ -333,6 +340,20 @@ body:has(.player.full) {
   margin-left: auto;
   padding-inline: 10px;
   font-size: 18px;
+}
+.player-bar button svg {
+  display: block;
+  margin: auto;
+}
+.player.full .player-bar .player-fullscreen {
+  margin-left: auto;
+  padding-inline: 10px;
+  font-size: 18px;
+}
+@media (orientation: portrait) {
+  .player.full .player-bar .player-fullscreen:not([hidden]) + .player-settings {
+    margin-left: 0;
+  }
 }
 .touch-settings {
   width: min(440px, calc(100vw - 32px));
@@ -347,9 +368,23 @@ body:has(.player.full) {
 .touch-settings::backdrop {
   background: rgb(0 0 0 / 60%);
 }
+.touch-settings li {
+  margin: 6px 0;
+}
 .touch-settings h2 {
   margin: 0 0 8px;
   font-size: 18px;
+}
+.touch-settings fieldset {
+  margin: 0;
+  padding: 0 0 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.touch-settings legend {
+  padding: 0;
+  color: var(--quiet);
+  font-size: 14px;
 }
 .touch-settings label {
   display: flex;
@@ -401,6 +436,15 @@ body:has(.player.full) {
   }
   .player.full #player-close {
     order: -1;
+  }
+  /* 画面の小さいスマホでもゲームにかからないように、「閉じる」の下に置く */
+  .player.full .player-bar .player-fullscreen {
+    position: absolute;
+    top: 46px;
+    left: 0;
+  }
+  .player.full .player-bar .player-settings {
+    margin-left: auto;
   }
   .player.full #player-close span {
     display: none;

@@ -246,6 +246,9 @@ writeFileSync(player, bust(readFileSync(player, "utf8")));
 await bundlePage("site", "index.html", "top", site);
 await bundlePage("site", "gallery.html", "gallery", site);
 await bundlePage("site", "playtest.html", "playtest", site);
+// ホーム画面に追加したときの名前とアイコン
+for (const name of ["gallery.webmanifest", "home-icon-180.png", "home-icon-512.png"])
+  cpSync(join(root, "apps", "site", name), join(site, name));
 await bundlePage("studio", "index.html", "studio", studio, [tailwindcss()]);
 // 作品を動かす枠は、部員のコードを閉じ込める場所なので、まとめずにそのまま置く
 writeFileSync(

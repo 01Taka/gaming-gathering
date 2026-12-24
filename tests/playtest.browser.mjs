@@ -279,7 +279,7 @@ try {
   await apart.click(".player-settings");
   await apart.uncheck('.touch-settings [name="lock"]');
   if (process.env.SHOTS) await apart.screenshot({ path: join(process.env.SHOTS, "settings.png") });
-  await apart.click(".touch-settings button");
+  await apart.click(".touch-settings[open] button");
   await apart.waitForTimeout(500); // 閉じた直後の一瞬は、テストのタッチがまだ枠に届かない
   await slide("touchStart", 0.8, 0, "right");
   await slide("touchMove", 0, -0.8, "up");
