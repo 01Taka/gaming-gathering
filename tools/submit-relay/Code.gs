@@ -4,6 +4,10 @@
 // GitHub には GitHub App として入る。その秘密鍵を持つので、改善案のシート（tools/feedback-sheet）とは別の、管理者だけが開けるスプレッドシートに付ける。
 // 使い方は同じフォルダの README.md を見てください。
 
+// この Code.gs の版（日付。同じ日に2回目なら "2026-12-25.2"）。中身を変えたら必ず変える（忘れると PR のチェックで止まる）。
+// 「提出の記録」の右端と、ウェブアプリの URL を開いた画面に出るので、本番で動いている版が分かる
+const VERSION = "2026-12-25";
+
 const SHEET_KEYS = "作品の鍵";
 const SHEET_LOG = "提出の記録";
 // 作品の鍵: メンバーID＋作品ID ごとに1行。鍵そのものは残さず、ハッシュだけを残す
@@ -29,6 +33,7 @@ const LOG_HEADERS = [
   "チェックが終わった日時",
   "タイトル", // 部員が読むため（照合には使わない）
   "起動テスト", // 提出のとき、ゲームを実際に動かしたチェックの結果（空 = まだ）: OK / 固まった / 起動できない / とばした
+  "中継の版", // 受け付けたときの VERSION（空 = 版を付ける前）
 ];
 // 起動テストの結果（GitHub Actions から）と、シートに書く言葉
 const LAUNCH_LABELS = {
@@ -56,10 +61,10 @@ const RATE_ALL = 120;
 /** 最初に1回だけ手で実行する: シートと見出しを作る（何度実行してもよい） */
 function setup() {
   const book = SpreadsheetApp.getActiveSpreadsheet();
-  // textColumns: ID が日付や数字に変わらないように、文字のまま入れる列（例: 作品ID「1-2」）
+  // textColumns: ID が日付や数字に変わらないように、文字のまま入れる列（例: 作品ID「1-2」、中継の版）
   for (const [name, headers, textColumns] of [
     [SHEET_KEYS, KEY_HEADERS, ["A:C"]],
-    [SHEET_LOG, LOG_HEADERS, ["B:F"]],
+    [SHEET_LOG, LOG_HEADERS, ["B:F", "M:M"]],
   ]) {
     const sheet = book.getSheetByName(name) || book.insertSheet(name);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
@@ -68,9 +73,9 @@ function setup() {
   }
 }
 
-/** 動いているかの確認用（ブラウザで URL を開くと ok と出る） */
+/** 動いているかの確認用（ブラウザで URL を開くと、ok と動いている版が出る） */
 function doGet() {
-  return json({ ok: true });
+  return json({ ok: true, version: VERSION });
 }
 
 function doPost(e) {
@@ -179,19 +184,13 @@ function handleSubmit(body) {
   } else {
     keys.getRange(row.index, 5, 1, 2).setValues([[new Date(), clean(body.title, 100)]]);
   }
-  logSheet().appendRow([
-    new Date(),
-    ticket,
-    "提出",
-    memberId,
-    gameId,
-    "",
-    "受付",
-    "",
-    "",
-    "",
-    clean(body.title, 100),
-  ]);
+  addLog({
+    受付番号: ticket,
+    種類: "提出",
+    メンバーID: memberId,
+    作品ID: gameId,
+    タイトル: clean(body.title, 100),
+  });
   return { ok: true, ticket, first, cover: Boolean(cover) };
 }
 
@@ -225,19 +224,17 @@ function handleMove(body) {
   // もう移してある（結果を受け取る前にページを閉じた、など）: 移さずに「変更なし」で返す
   if (!fromRow && toRow && toRow.hash === hash) {
     const ticket = takeTicket(body.ticket);
-    logSheet().appendRow([
-      new Date(),
-      ticket,
-      "移動",
-      to,
-      gameId,
-      from,
-      "same",
-      "もう移してあります",
-      "",
-      new Date(),
-      clean(body.title, 100),
-    ]);
+    addLog({
+      受付番号: ticket,
+      種類: "移動",
+      メンバーID: to,
+      作品ID: gameId,
+      移動元: from,
+      チェックの状態: "same",
+      チェックのメッセージ: "もう移してあります",
+      チェックが終わった日時: new Date(),
+      タイトル: clean(body.title, 100),
+    });
     return { ok: true, ticket };
   }
   // 前のIDでの提出のチェックがまだ終わっていないと、その PR が移動のあとにできてしまう
@@ -261,19 +258,14 @@ function handleMove(body) {
 
   const ticket = takeTicket(body.ticket);
   dispatch(conf, defaultBranch(conf), { mode: "move", ticket, member: to, game: gameId, from });
-  logSheet().appendRow([
-    new Date(),
-    ticket,
-    "移動",
-    to,
-    gameId,
-    from,
-    "受付",
-    "",
-    "",
-    "",
-    clean(body.title, 100),
-  ]);
+  addLog({
+    受付番号: ticket,
+    種類: "移動",
+    メンバーID: to,
+    作品ID: gameId,
+    移動元: from,
+    タイトル: clean(body.title, 100),
+  });
   return { ok: true, ticket };
 }
 
@@ -320,19 +312,12 @@ function handleFavorite(body) {
     from: "",
     marks: marks.join(","),
   });
-  logSheet().appendRow([
-    new Date(),
-    ticket,
-    "自信作",
-    memberId,
-    marks.join(","),
-    "",
-    "受付",
-    "",
-    "",
-    "",
-    "",
-  ]);
+  addLog({
+    受付番号: ticket,
+    種類: "自信作",
+    メンバーID: memberId,
+    作品ID: marks.join(","),
+  });
   return { ok: true, ticket };
 }
 
@@ -664,6 +649,12 @@ function logSheet() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
   if (!sheet) throw new Error("setup を先に実行してください（提出の記録のシートがありません）");
   return sheet;
+}
+
+/** 「提出の記録」に1行足す。values は見出し → 値（書かない列は空） */
+function addLog(values) {
+  const row = { 受付日時: new Date(), チェックの状態: "受付", 中継の版: VERSION, ...values };
+  logSheet().appendRow(LOG_HEADERS.map((name) => (name in row ? row[name] : "")));
 }
 
 /** @returns {{ index: number, hash: string } | null} index はシートの行番号 */
