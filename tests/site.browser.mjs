@@ -191,10 +191,12 @@ try {
   assert.equal(await picked(), playing);
   assert.equal(await bar(), "running");
   // 停止ボタンで止まり、もう一度押すと、続きから進む
+  // 止めた瞬間は、まだ1コマ進むことがある。止まり切ってから測る
   const filled = () =>
-    page
-      .locator(".pickup-bar span")
-      .evaluate((e) => e.getBoundingClientRect().width / e.parentElement.clientWidth);
+    page.locator(".pickup-bar span").evaluate(async (e) => {
+      await e.getAnimations()[0].ready;
+      return e.getBoundingClientRect().width / e.parentElement.clientWidth;
+    });
   const early = await filled();
   await page.waitForTimeout(300);
   await page.click(".pickup-toggle");
