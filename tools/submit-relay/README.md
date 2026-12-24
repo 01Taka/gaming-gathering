@@ -31,19 +31,21 @@
 
 中継は **GitHub App** として GitHub に入ります。人のトークンと違い、作った人が抜けても止まらず、期限ごとの作り直しもいりません。`inbox/<受付番号>` ブランチの記録も、人ではなく「App の名前[bot]」になります。
 
-**作る**: リポジトリの持ち主のアカウントで Settings → Developer settings → GitHub Apps → **New GitHub App**（組織のリポジトリなら、組織の Settings から）
+App は、リポジトリの場所に関係なく **サークルの組織（org）に作ります**。リポジトリが個人のアカウント（01Taka）にあるあいだも使え、あとで組織に移しても作り直さずに済みます。今の App は `gg-submit-relay` です。
+
+**作る**: 右上のアイコン → Your organizations → 組織の横の Settings → Developer settings → GitHub Apps → **New GitHub App**（組織の Owner か、App の管理を任された人だけが作れる）
 
 - GitHub App name: たとえば `gg-submit-relay`（GitHub 全体でほかと重ならない名前）
 - Homepage URL: このリポジトリの URL
 - Webhook: **Active のチェックを外す**
 - Repository permissions: **Contents: Read and write**、**Actions: Read and write**（ほかは触らない。Metadata は自動で Read-only になる）
-- Where can this GitHub App be installed?: **Only on this account**
+- Where can this GitHub App be installed?: **Any account**（Only on this account だと組織のリポジトリにしか入れられない。ほかの人が自分のリポジトリに入れても、このリポジトリに触れるようにはならない）
 
 **入れる**: 作ったあとの App のページで
 
 1. 上のほうにある **App ID**（数字）を控える
 2. 下のほうの Private keys → **Generate a private key** を押す（`.pem` ファイルがダウンロードされる）
-3. 左の **Install App** → Install → **Only select repositories** でこのリポジトリだけを選ぶ
+3. 左の **Install App** → このリポジトリの持ち主（今は 01Taka）の横の Install → **Only select repositories** でこのリポジトリだけを選ぶ
 
 `.pem` はパスワードと同じです。次の 3 で貼ったら、パソコンから消します（なくしても、同じ所で作り直せます）。
 
@@ -122,13 +124,12 @@ Issue からの提出・作品の移動・文化祭のセットに入ってい�
 
 ## リポジトリを組織（org）に移したとき
 
-「Only on this account」の App は、持ち主のアカウントにしか入れられません。App も組織に移します。移し終わるまで提出は失敗するので、生徒が使っていない時間に行います。
+App はもう組織にあるので、そのまま使えます。3 が終わるまで提出は失敗するので、生徒が使っていない時間に行います。
 
-1. リポジトリを組織に移す
-2. App のページの **Advanced** → **Transfer ownership** で、App を組織に移す
-3. 組織の側で **Install App** → このリポジトリだけを選んで入れる
-4. `GITHUB_REPO` を新しい場所に書き換え、`checkGitHub` で確かめる（401 と出たら、秘密鍵を作り直す）。デプロイし直しはいらない
-5. 「★ 自信作を選ぶ」で印を1つ変えて、動くことを確かめる。制作ページの URL も変わるので、サイトの公開と変数・シークレットも確かめる
+1. 先に、部員に制作ページの全作品のバックアップを取ってもらう。リポジトリを移すとサイトの URL が変わり（前の URL からは自動で移らない）、ブラウザに保存した下書きは新しい URL では見えない
+2. リポジトリを組織に移し、App のページの **Install App** で、組織にも入れる（**Only select repositories** でこのリポジトリだけ）
+3. `GITHUB_REPO` を新しい場所に書き換え、`checkGitHub` で確かめる（デプロイし直しはいらない）
+4. 変数・シークレットが残っているかを確かめて、サイトを公開し直し、「★ 自信作を選ぶ」で印を1つ変えて、動くことを確かめる
 
 ## そのほかの変更
 
