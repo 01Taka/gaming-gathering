@@ -1,7 +1,15 @@
 // スマホの画面に出すスティックとボタン。
 // 親ページではなくゲームと同じ文書に置く。文書が分かれていると、スティックを押している間、ゲームの画面へのタッチが届かないブラウザがある
 import type { ControlItem } from "../../shared/src/controls.ts";
-import { buttonLabel, buttonsAt, knobAt, pickAngle, stickAngles } from "./stick";
+import {
+  buttonLabel,
+  buttonsAt,
+  ENTER,
+  FIRST_ENTER,
+  knobAt,
+  pickAngle,
+  stickAngles,
+} from "./stick";
 import type { ButtonName } from "./types";
 
 /** 画面のボタンの様子 */
@@ -162,7 +170,8 @@ function addStick(area: HTMLElement, all: number[], state: TouchState, options: 
       const half = box.width / 2;
       const x = (e.clientX - box.left) / half - 1;
       const y = (e.clientY - box.top) / half - 1;
-      set(pickAngle(angles, x, y, current));
+      const enter = options.lock && angles.length === 4 ? FIRST_ENTER : ENTER;
+      set(pickAngle(angles, x, y, current, enter));
       if (current !== null) {
         const axis = current % 180;
         if (options.lock && angles.length === 4) limit(all.filter((a) => a % 180 === axis));
@@ -170,8 +179,8 @@ function addStick(area: HTMLElement, all: number[], state: TouchState, options: 
         put(knobPlace.x, knobPlace.y, "snap");
         return;
       }
-      // 遊びの中では指についていく。使わない向きには、遊びの幅までしか動かさない
-      const scale = Math.min(1, 0.3 / (Math.hypot(x, y) || 1));
+      // 遊びの中では指についていく。遊びが広くても同じ所までにして、入ったときにカチッと動く幅を残す
+      const scale = ENTER / Math.max(enter, Math.hypot(x, y));
       put(x * scale, y * scale, "");
     },
     () => {
