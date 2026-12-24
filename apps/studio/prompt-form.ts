@@ -36,11 +36,11 @@ export function setFormValues(id: string, fields: FormValues) {
   } else editDraft({ prompts: { ...getStudio().draft.prompts, [id]: values } });
 }
 
-/** 状況の入力欄のうち、クリアで消すもの（チェックボックスは書いた文章ではなく設定なので残す） */
+/** 状況の入力欄のうち、クリアで消すもの（チェックボックスは設定、記録は遊んだときに付くものなので残す） */
 export function clearableKeys(id: string): string[] {
   if (id === SYNC_FORM) return ["wish"];
   return purposeById(id)
-    .fields.filter((f) => f.type !== "check")
+    .fields.filter((f) => f.type !== "check" && f.type !== "record")
     .map((f) => f.key);
 }
 
@@ -119,6 +119,7 @@ export function currentPrompt(state = getStudio()): BuiltPrompt {
     requests: draft.requests,
     engineVersion: window.GG_SITE?.engineVersion ?? "",
     revertTo,
+    record: state.playRecord,
   });
 }
 

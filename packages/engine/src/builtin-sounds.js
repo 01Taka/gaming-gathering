@@ -31,6 +31,12 @@ const BUILTIN = {
 };
 
 /**
+ * その名前の内蔵の効果音があるか
+ * @param {string} name
+ */
+export const hasBuiltin = (name) => Object.hasOwn(BUILTIN, name);
+
+/**
  * 内蔵の効果音を鳴らす。その名前の音がなければ何もしない
  * @param {AudioContext} ctx
  * @param {AudioNode} out つなぐ先
@@ -38,7 +44,7 @@ const BUILTIN = {
  * @param {number} volume
  */
 export function playBuiltin(ctx, out, name, volume = 1) {
-  if (!Object.hasOwn(BUILTIN, name)) return;
+  if (!hasBuiltin(name)) return;
   const now = ctx.currentTime;
   for (const tone of BUILTIN[name]) {
     const start = now + (tone.delay ?? 0);

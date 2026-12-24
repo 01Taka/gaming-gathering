@@ -11,7 +11,12 @@ import { findChrome } from "../scripts/find-chrome.mjs";
 
 const dist = resolve(import.meta.dirname, "..", "dist", "site");
 export const RELAY = "https://script.google.com/macros/s/test/exec";
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const MIME = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".ogg": "audio/ogg", // これがないと、エンジンが音として読み込まない
+};
 
 export async function until(check, what, ms = 15000) {
   const end = Date.now() + ms;

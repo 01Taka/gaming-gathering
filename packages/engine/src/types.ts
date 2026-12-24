@@ -63,6 +63,8 @@ export type FestivalMessage =
   | { source: "gg"; type: "alive" }
   /** 人が遊び終わる0.5秒前か、途中で閉じたときの場面（制作ページだけ。640×360 の JPEG の data URL） */
   | { source: "gg"; type: "played"; image: string }
+  /** ゲームから離れたか遊び終わった瞬間の、直前10秒の記録（制作ページだけ） */
+  | { source: "gg"; type: "play-record"; data: unknown }
   /** 効かない操作を何度も押した（制作ページだけ。操作ごとに1回）。used は作品のコードがその操作を見ているか */
   | {
       source: "gg";

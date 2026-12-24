@@ -176,9 +176,15 @@ const playToEnd = async (key) => {
   }, "ゲームを始める");
   // カウントダウンのうちから押しておく（混んだ機械で始まるのが遅れても、遊んでいるあいだに届くように）
   if (key) await page.keyboard.down(key);
-  await page.waitForTimeout(4500);
+  const reaches = (...phases) =>
+    until(
+      async () => phases.includes(await frame.evaluate(() => window.GG?.snapshot()?.phase)),
+      `${phases.at(-1)} になる`,
+    );
+  await reaches("ending", "result");
   if (key) await page.keyboard.up(key);
-  await page.waitForTimeout(3200);
+  await reaches("result");
+  await page.waitForTimeout(1000); // 撮らないはずの場面を、遅れて撮っていないかも見る
 };
 /** 提出ボタンから送り終わるまで。サムネイルについては何も聞かれない */
 const submitWork = async (count) => {
