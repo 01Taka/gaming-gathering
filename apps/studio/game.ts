@@ -12,6 +12,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { playAssets, warnUnknownAssets } from "./asset-state.ts";
 import { ensureCover, setHandShot } from "./cover.ts";
+import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
 import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
 import { setFormValues } from "./prompt-form.ts";
 import { recordRequest } from "./requests.ts";
@@ -24,19 +25,12 @@ import {
   setStudio,
   useStudio,
 } from "./state.ts";
-import { toast } from "./ui.ts";
+import { isNarrow, toast } from "./ui.ts";
 import { playingVersion, rememberVersion } from "./versions.ts";
 import { showTab, showView } from "./views.ts";
 
 /** 始まらないときに、エラーにするまでの時間 */
 const START_MS = 10 * 1000;
-
-/** 今出しているゲームの枠 */
-let frame: HTMLIFrameElement | null = null;
-export const attachFrame = (el: HTMLIFrameElement | null) => {
-  frame = el;
-};
-export const focusGame = () => frame?.focus();
 
 let runs = 0;
 let startTimer = 0;
@@ -71,8 +65,9 @@ export function runGame() {
     request: null,
     lastRun: null,
     titleChanged: false,
+    // 作品を開いただけでも動かすので、スマホの幅で「遊ぶ」に移るかは、呼ぶ側が決める
+    view: "game",
   });
-  showView("game");
   startTimer = setTimeout(() => {
     if (getStudio().play?.id !== id || getStudio().lastRun !== null) return;
     showError({
@@ -100,26 +95,22 @@ export function backToGame() {
 
 // ---------------- 動いているゲームに頼む ----------------
 
-function post(msg: { type: string; [key: string]: unknown }) {
-  frame?.contentWindow?.postMessage({ source: "gg-studio", ...msg }, "*");
-}
-
 /** 画面の状態を聞く。答えは「ゲームがバグった」の欄に入る */
 export function takeSnapshot() {
-  if (!frame) return toast("先にゲームを動かして、おかしな場面で押してください");
-  post({ type: "snapshot" });
+  if (!gameFrame()) return toast("先にゲームを動かして、おかしな場面で押してください");
+  postToGame({ type: "snapshot" });
 }
 
 /** 今の場面をサムネイルにする */
 export function takeShot() {
-  if (!frame) return toast("ゲームが始まってから押してください");
-  post({ type: "shot" });
+  if (!gameFrame()) return toast("ゲームが始まってから押してください");
+  postToGame({ type: "shot" });
   focusGame();
 }
 
 export function setDebug(debug: DebugMode) {
   setStudio({ debug });
-  post({ type: "debug", on: debugOption() });
+  postToGame({ type: "debug", on: debugOption() });
   focusGame();
 }
 
@@ -131,7 +122,8 @@ function debugOption() {
 
 // サムネイルの自動更新がオフのあいだだけ、X キーで撮れる
 useStudio.subscribe(({ draft }, before) => {
-  if (draft.coverAuto !== before.draft.coverAuto) post({ type: "shotKey", on: !draft.coverAuto });
+  if (draft.coverAuto !== before.draft.coverAuto)
+    postToGame({ type: "shotKey", on: !draft.coverAuto });
 });
 
 /** 止まったゲームの修正依頼 */
@@ -142,16 +134,20 @@ export function currentErrorText(): string {
 
 function showError(error: GameError) {
   clearTimeout(startTimer);
-  setStudio({ error, lastRun: "error", playStatus: "エラーで止まりました" });
-  showTab("prompt");
+  setStudio({ error, errorCopied: false, lastRun: "error", playStatus: "エラーで止まりました" });
+  // スマホの幅では、「作る」に急に出てくるものを増やさないよう、ゲームのあった所に出す
+  if (isNarrow()) {
+    if (!getStudio().full) showView("game");
+  } else if (!getStudio().full) showTab("prompt");
   // ゲーム画面のエラー表示の「修正依頼をコピー」でも、同じ文章をコピーできるようにする
-  post({ type: "error-text", text: currentErrorText() });
+  postToGame({ type: "error-text", text: currentErrorText() });
 }
 
 // ---------------- ゲームから届く知らせ ----------------
 
 window.addEventListener("message", (e) => {
   const { play } = getStudio();
+  const frame = gameFrame();
   if (!frame || !play || e.source !== frame.contentWindow) return;
   const msg = e.data || {};
   if (msg.source === "gg-play") {
@@ -168,11 +164,11 @@ window.addEventListener("message", (e) => {
 
 /** ゲームの枠に、コードと素材（ライブラリ＋オリジナル素材での差し替え）を渡して動かす */
 async function sendRun(code: string) {
-  const target = frame;
+  const target = gameFrame();
   const assets = await playAssets(code);
-  if (frame !== target) return; // 待っているあいだに動かし直した
+  if (gameFrame() !== target) return; // 待っているあいだに動かし直した
   const { cover, coverAuto } = getStudio().draft;
-  post({
+  postToGame({
     type: "run",
     code: guardLoops(code, parse),
     assets,
@@ -188,8 +184,8 @@ function started(title: string, code: string) {
   tellBothInputs(code);
   focusGame();
   // 遊び始めの読み込みと重ならないよう、少し待ってからサムネイルを撮る
-  const now = frame;
-  setTimeout(() => frame === now && ensureCover(), 1000);
+  const now = gameFrame();
+  setTimeout(() => gameFrame() === now && ensureCover(), 1000);
 }
 
 function failed({ line, code, message }: { line?: number; code?: number; message?: string }) {

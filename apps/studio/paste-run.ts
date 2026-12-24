@@ -13,6 +13,7 @@ export async function pasteAndRun(text: string) {
   setStudio({ playSeq: null }); // 貼り付けたら最新の版を遊ぶ
   if (!(await takePasted(text))) return;
   stopShooting();
+  showView("game");
   runGame();
 }
 

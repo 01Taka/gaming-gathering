@@ -94,8 +94,9 @@ export function Tab({
       aria-selected={selected}
       className={cx(
         "-mb-px cursor-pointer rounded-t-lg border px-3.5 py-2",
+        "max-lg:relative max-lg:mb-0 max-lg:flex-1 max-lg:rounded-md max-lg:border-0 max-lg:px-1 max-lg:text-sm",
         selected
-          ? "border-line border-b-panel bg-panel font-bold"
+          ? "border-line border-b-panel bg-panel font-bold max-lg:text-accent max-lg:shadow-sm"
           : "border-transparent text-quiet hover:text-ink",
         className,
       )}
@@ -104,8 +105,15 @@ export function Tab({
   );
 }
 
-export const Tabs = ({ children }: { children: ReactNode }) => (
-  <nav className="z-1 flex flex-wrap" role="tablist">
+/** スマホの幅では、つながったボタンの形にする */
+export const Tabs = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <nav
+    className={cx(
+      "z-1 flex flex-wrap max-lg:mb-3 max-lg:flex-nowrap max-lg:rounded-lg max-lg:bg-line/60 max-lg:p-1",
+      className,
+    )}
+    role="tablist"
+  >
     {children}
   </nav>
 );
@@ -116,6 +124,7 @@ export function TabPanel({ className, ...props }: ComponentProps<"div">) {
       role="tabpanel"
       className={cx(
         "flex min-h-0 flex-1 flex-col overflow-auto rounded-xl rounded-tl-none border border-line bg-panel p-4",
+        "max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0",
         className,
       )}
       {...props}

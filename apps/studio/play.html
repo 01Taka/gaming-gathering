@@ -25,7 +25,7 @@
       生徒のコードはここでだけ動くので、制作ページの下書きなどには触れられない。
       ・制作ページとテストプレイから: postMessage で { type: "run", code, assets } が届く
       ・ギャラリーから: ?game=games/... で、公開済みの作品を読み込む
-      ・ギャラリーとテストプレイは、スマホなら ?touch=1 を付ける
+      ・どこから開いても、スマホなら ?touch=1 を付ける
     -->
     <div id="gg-root"></div>
     <script src="../gg-font.js"></script>
@@ -135,6 +135,10 @@
           }
           if (msg.type === "shot") {
             sendShot();
+            return;
+          }
+          if (msg.type === "pause") {
+            GG.pause(msg.on === true);
             return;
           }
           if (msg.type === "shotKey") {

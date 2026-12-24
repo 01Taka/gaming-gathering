@@ -1,4 +1,5 @@
 // 制作ページの画面で共通に使う小さな部品（お知らせ・コピー・ファイルの変換）
+import { useSyncExternalStore } from "react";
 
 /** ビルド番号（?v=...）を付けた場所。覚えられた古いファイルが使われないようにする（assemble-gg.mjs の bust） */
 export const fresh = (path: string) => path + new URL(import.meta.url).search;
@@ -14,7 +15,7 @@ export function toast(text: string, ms = 2600, { warn = false } = {}) {
     box = document.createElement("div");
     box.dataset.ui = "toasts";
     box.className =
-      "pointer-events-none fixed inset-auto bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 overflow-visible bg-transparent";
+      "pointer-events-none fixed inset-auto bottom-(--toast) left-1/2 flex max-lg:w-[92vw] -translate-x-1/2 flex-col items-center gap-2 overflow-visible bg-transparent";
     document.body.append(box);
   }
   box.querySelector(`[data-ui=${name}]`)?.remove();
@@ -50,6 +51,16 @@ export async function copyText(text: string, kind = "other") {
   }
   toast("コピーしました");
 }
+
+const narrow = matchMedia("(max-width: 1023px)");
+/** 画面を1つずつ出す、スマホの幅か（見た目の lg: と同じ境目） */
+export const isNarrow = () => narrow.matches;
+/** 幅が変わったら描き直す */
+export const useNarrow = () =>
+  useSyncExternalStore((redraw) => {
+    narrow.addEventListener("change", redraw);
+    return () => narrow.removeEventListener("change", redraw);
+  }, isNarrow);
 
 /** ファイル名に付ける日付（このPCの時刻。例 2026-12-23） */
 export function today() {

@@ -7,7 +7,10 @@ import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { takeSnapshot } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
-import { Button, buttonClass, cx, InlineLabel } from "./kit.tsx";
+import { Button, cx, InlineLabel } from "./kit.tsx";
+import { OpenAi } from "./OpenAi.tsx";
+import { readPasted } from "./paste.ts";
+import { pasteAndRun } from "./paste-run.ts";
 import {
   clearableKeys,
   clearForm,
@@ -21,8 +24,7 @@ import {
 import { type Field, PURPOSES } from "./prompts.ts";
 import { remember, setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
-import { copyText, toast } from "./ui.ts";
-import { useCloseOutside } from "./use-close-outside.ts";
+import { copyText, toast, useNarrow } from "./ui.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showTab } from "./views.ts";
 
@@ -31,11 +33,15 @@ const PROMPT_WARN_CHARS = 30000;
 
 export function DevEditor() {
   const state = useStudio();
+  const narrow = useNarrow();
   const form = useRef<HTMLDivElement>(null);
   const hasCode = Boolean(state.draft.code.trim());
   const purpose = currentPurpose(state);
   const values = formValues(purpose.id, state);
   const { text, missing, problems } = currentPrompt(state);
+
+  // コピーしてから、答えを貼り付けるまで
+  const copied = state.copiedForm?.key === state.draft.key && state.copiedForm.id === purpose.id;
 
   function copy() {
     if (!state.guide) {
@@ -53,7 +59,7 @@ export function DevEditor() {
 
   return (
     <>
-      {state.error && <ErrorBox error={state.error} />}
+      {state.error && !narrow && !state.full && <ErrorBox error={state.error} />}
 
       <div className="row">
         <h2>{hasCode ? "今どうしたい？" : "どんなゲームを作りたい？"}</h2>
@@ -66,7 +72,7 @@ export function DevEditor() {
       {/* コードがまだないときは「新しく作る」しか選べないので、出さない */}
       {hasCode && (
         <div
-          className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2"
+          className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 max-lg:hidden"
           id="purpose-list"
           role="radiogroup"
         >
@@ -93,6 +99,22 @@ export function DevEditor() {
         </div>
       )}
 
+      {hasCode && (
+        <select
+          className="min-h-12 border-accent! bg-accent-soft! text-base font-bold lg:hidden"
+          id="phone-purpose"
+          aria-label="今どうしたい？"
+          value={purpose.id}
+          onChange={(e) => selectPurpose(e.target.value)}
+        >
+          {PURPOSES.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      )}
+
       {purpose.id === "assets" && <AssetsArea />}
 
       <div className="flex flex-col gap-3" id="purpose-form" ref={form}>
@@ -107,21 +129,6 @@ export function DevEditor() {
         ))}
       </div>
       <div className="row">
-        {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
-        {hasCode && (
-          <InlineLabel className="text-[13px]" id="auto-clear-row">
-            <input
-              type="checkbox"
-              id="auto-clear"
-              checked={state.autoClear}
-              onChange={(e) => {
-                setStudio({ autoClear: e.target.checked });
-                remember("autoClearForm", e.target.checked);
-              }}
-            />{" "}
-            貼り付けて実行したら、送った文章を自動で消す
-          </InlineLabel>
-        )}
         <span className="flex-1" />
         <Button
           look="link"
@@ -148,13 +155,16 @@ export function DevEditor() {
           look="primary"
           size={hasCode ? "normal" : "big"}
           id="copy-prompt"
+          className="max-lg:hidden"
           disabled={problems.length > 0}
           onClick={copy}
         >
           📋 AIに送る文章をコピー
         </Button>
         {/* 新しいチャットになるので、新しく始めるときだけ出す */}
-        {(purpose.id === "new" || purpose.id === "newai") && <OpenAi />}
+        {(purpose.id === "new" || purpose.id === "newai") && (
+          <OpenAi id="open-ai" className="max-lg:hidden" />
+        )}
         <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
@@ -168,6 +178,60 @@ export function DevEditor() {
         </pre>
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
+      <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
+      {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
+      {hasCode && (
+        <InlineLabel className="text-[13px]" id="auto-clear-row">
+          <input
+            type="checkbox"
+            id="auto-clear"
+            checked={state.autoClear}
+            onChange={(e) => {
+              setStudio({ autoClear: e.target.checked });
+              remember("autoClearForm", e.target.checked);
+            }}
+          />{" "}
+          貼り付けて実行したら、送った文章を自動で消す
+        </InlineLabel>
+      )}
+      <PhoneActions copy={copy} canCopy={!problems.length} copied={copied} />
+    </>
+  );
+}
+
+/** スマホの幅で、いつも画面の下に出しておく、次に押すボタン。コピーする前はコピー、したあとは貼り付け */
+function PhoneActions(props: { copy: () => void; canCopy: boolean; copied: boolean }) {
+  const { copy, canCopy, copied } = props;
+  const shape = "min-h-12 short:min-h-10";
+  return (
+    <>
+      <div className="h-(--actions) lg:hidden" />
+      <div
+        className="fixed inset-x-0 bottom-[calc(var(--nav)+env(safe-area-inset-bottom))] z-10 border-t border-line bg-panel px-safe-4 lg:hidden"
+        id="phone-actions"
+      >
+        <div className="flex h-(--actions) items-center gap-2">
+          <Button
+            look={copied ? "plain" : "primary"}
+            className={cx(shape, !copied && "flex-1")}
+            id="phone-copy"
+            disabled={!canCopy}
+            onClick={copy}
+          >
+            {copied ? "もう一度コピー" : "📋 AIに送る文章をコピー"}
+          </Button>
+          {copied && (
+            <Button
+              look="primary"
+              className={cx(shape, "flex-1")}
+              id="phone-paste"
+              onClick={() => readPasted(pasteAndRun)}
+            >
+              📋 貼り付けて実行
+            </Button>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -182,38 +246,6 @@ function PromptLength({ length }: { length: number }) {
       約 {length.toLocaleString()} 文字
       {long && "（長いので、貼れないときは部員に相談してください）"}
     </span>
-  );
-}
-
-const AI_SITES = [
-  ["ChatGPT", "https://chatgpt.com/"],
-  ["Gemini", "https://gemini.google.com/app"],
-  ["Claude", "https://claude.ai/new"],
-];
-
-/** 選んだら閉じる（外を押したときも閉じる） */
-function OpenAi() {
-  const menu = useCloseOutside();
-  return (
-    <details className="relative" id="open-ai" ref={menu}>
-      <summary className={cx(buttonClass(), "list-none")}>AIを開く ▾</summary>
-      <div className="absolute top-full left-0 z-5 mt-1 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg">
-        {AI_SITES.map(([name, url]) => (
-          <a
-            key={name}
-            className="rounded-md px-2.5 py-2 text-ink no-underline hover:bg-accent-soft"
-            href={url}
-            target="_blank"
-            rel="noopener"
-            onClick={() => {
-              if (menu.current) menu.current.open = false;
-            }}
-          >
-            {name}
-          </a>
-        ))}
-      </div>
-    </details>
   );
 }
 

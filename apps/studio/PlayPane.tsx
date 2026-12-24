@@ -6,14 +6,21 @@ import { CodeView } from "./CodeView.tsx";
 import type { HistoryItem } from "./db.ts";
 import { backToGame, runGame } from "./game.ts";
 import { GameView } from "./GameView.tsx";
-import { Box, Button, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
+import { Box, Button, cx, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { Messages } from "./Messages.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
+import { openPlayer } from "./player.ts";
 import { setStudio, useStudio, type ViewName } from "./state.ts";
 import { ThumbTab } from "./ThumbTab.tsx";
+import { useNarrow } from "./ui.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showView } from "./views.ts";
+
+function restart() {
+  runGame();
+  openPlayer();
+}
 
 /** 遊ぶ版を選んで動かす（最新なら null） */
 function playVersion(playSeq: number | null) {
@@ -21,10 +28,10 @@ function playVersion(playSeq: number | null) {
   runGame();
 }
 
-export function PlayPane() {
+export function PlayPane({ className }: { className: string }) {
   const old = useStudio(playingVersion);
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-2.5">
+    <section className={cx("flex min-h-0 min-w-0 flex-col gap-2.5", className)}>
       <PlayBar />
       {old && <OldVersion version={old} />}
       <Views />
@@ -33,14 +40,22 @@ export function PlayPane() {
 }
 
 function PlayBar() {
-  const { draft, versions, playSeq, playStatus } = useStudio();
+  const { draft, versions, playSeq, playStatus, error, view } = useStudio();
   const { ver } = readMeta(draft.code);
+  // エラーの所にも「貼り付けて実行」が出るので、どちらを押すか迷わないように、こちらは押せなくする
+  const narrow = useNarrow();
+  const atError = narrow && Boolean(error) && view === "game";
   return (
     <div className="row">
-      <Button look="primary" id="paste-run" onClick={() => readPasted(pasteAndRun)}>
+      <Button
+        look="primary"
+        id="paste-run"
+        disabled={atError}
+        onClick={() => readPasted(pasteAndRun)}
+      >
         📋 貼り付けて実行
       </Button>
-      <Button id="run" disabled={!draft.code.trim()} onClick={runGame}>
+      <Button id="run" disabled={!draft.code.trim()} onClick={restart}>
         ↻ 最初から
       </Button>
       <InlineLabel className="min-w-0">
@@ -154,7 +169,7 @@ function Views() {
             メッセージ
             {unread && (
               <span
-                className="ml-1.5 inline-block size-2 rounded-full bg-danger"
+                className="ml-1.5 inline-block size-2 rounded-full bg-danger max-lg:absolute max-lg:top-1 max-lg:right-1"
                 id="message-dot"
               />
             )}

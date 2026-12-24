@@ -58,7 +58,7 @@
 
 - Phaser 4 を中に包んだ IIFE。`window.GG` だけを出す。
 - 画面は 1280×720 固定。入力は `up/down/left/right/space/shift` とマウス（`g.input.pointer`）。マウスの位置は、押している間だけ変わる（スマホと同じにするため）。`controls`（`packages/shared/src/controls.ts`）に書いていない操作は効かない。制作ページでは、効かない操作を3回押すと `blocked-input` の連絡を送る。
-- スマホ: ギャラリーとテストプレイは、指でさわるのが主な端末なら遊ぶ画面を画面いっぱいに出し、`play.html?touch=1` を開く。エンジンがゲームのまわりにスティックとボタンを出す（`touch-pad.ts`、計算は `stick.ts`）。出すのは `controls` にある操作だけで、ボタンの文字もそこから取る。遊ぶ人の設定（横持ちでのボタンの置き場所、上下か左右に固定するか）は `apps/site/touch.ts` が localStorage に覚え、アドレス（`place`・`lock=0`）と `pad` の連絡でエンジンに伝える。
+- スマホ: ギャラリー・テストプレイ・制作ページは、指でさわるのが主な端末なら遊ぶ画面を画面いっぱいに出し、`play.html?touch=1` を開く。エンジンがゲームのまわりにスティックとボタンを出す（`touch-pad.ts`、計算は `stick.ts`）。出すのは `controls` にある操作だけで、ボタンの文字もそこから取る。遊ぶ人の設定（横持ちでのボタンの置き場所、上下か左右に固定するか）は `apps/site/touch.ts` が localStorage に覚え、アドレス（`place`・`lock=0`）と `pad` の連絡でエンジンに伝える。見た目は `apps/site/player.css`。制作ページでは、閉じているあいだ `pause` の連絡でゲームと音を止める（`apps/studio/player.ts`）。
 - 作品の形:
 
 ```js
@@ -126,6 +126,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 
 - **状態は `state.ts` の1か所**（Zustand）: 開いている作品・作品の一覧・版・入力中の文章・動かしているゲーム。画面は `useStudio` で読み、変えるときは `setDraft` / `editDraft`（保存もする）/ `setStudio` で新しい値に替える。中身を直接書きかえると画面が変わらない。
 - **画面の中身を直接書きかえない**（`document.getElementById(…).textContent = …` など）: 状態を変えれば画面が合う。例外は、いちばん手前に出すお知らせ（`ui.ts` の `toast`）だけ。
+- **スマホの幅（1024px 未満）では、画面を1つずつ出す**: 左右のどちらを出すかは状態の `pane` で、`showTab` は左、`showView` は右（下のメニューの「遊ぶ」）に移る。エラーは、「作る」ではなくゲームのあった所に出す。違いは Tailwind の `max-lg:`・`lg:hidden`・`short:`（低い画面）で書き、画面の下に固定するものの高さは `studio.css` の `--nav`・`--actions` で決める。
 - 作品を動かすのは `game.ts`。枠（iframe）は `GameView.tsx` が出し、`runGame` のたびに新しくする。枠の中（`play.html`）とのやり取りはすべて `game.ts` にある。
 - 「📋 貼り付けて実行」は `paste-run.ts`（何を貼ったかを見分ける）→ `place-code.ts`（作品に入れる）→ `game.ts`（動かす）の順。
 - 確認・警告・入力の画面は `ask.ts` の関数で出す: 知らせるだけなら `notify`、進めてよいか確かめるなら `askOk`（元に戻せないことは `danger`）、選んでもらうなら `ask`、文字を入れてもらうなら `askText`。ブラウザの `alert`・`confirm`・`prompt` は使わない（ESLint がエラーにする）。
@@ -332,4 +333,5 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 - `pages.yml`: main への push で `npm test` → build → Pages に公開。
 - `festival/<年度>.js` に `games/` にない作品があれば、ビルドと `npm test` を止める（`scripts/festival-config.mjs`）。
 - `npm run test:browser`: 本物の Chrome で動かす。制作ページのオリジナル素材（追加、AI のコード、変更を目立たせる・やめる、代わりの素材、入れ替え、前の版、ZIP、削除）と全作品のバックアップ（`tests/studio.browser.mjs`）と、文化祭プレイヤーが固まる・エラー・ない作品を飛ばし、二重に数えないこと（`tests/festival.browser.mjs`）。
+- `tests/studio-phone.browser.mjs`: 制作ページを、スマホの大きさの画面で確かめる。
 - `tests/studio-flow.browser.mjs`: 制作ページの、ほかの作品のコードを貼ったとき・前の版・「できない」答え・エラーの行・作品の削除と移動。準備は `tests/studio-page.mjs` にまとめた。

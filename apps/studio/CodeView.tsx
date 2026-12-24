@@ -42,7 +42,7 @@ export function CodeView() {
           で最初から動かせます。
         </Tip>
       </div>
-      <div className="flex min-h-70 flex-1 overflow-hidden rounded-lg border border-line bg-bg font-mono text-sm/5">
+      <div className="flex min-h-70 flex-1 overflow-hidden max-lg:h-[62dvh] max-lg:flex-none rounded-lg border border-line bg-bg font-mono text-sm/5">
         <pre
           className="min-w-12 overflow-hidden border-r border-line p-2 text-right text-quiet/70 select-none"
           id="gutter"
