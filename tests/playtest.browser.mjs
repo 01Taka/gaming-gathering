@@ -269,7 +269,11 @@ try {
         assert.equal(now, wanted, `${type} ${x},${y}`);
       });
   };
-  await slide("touchStart", 0.8, 0, "right");
+  // 向きを決めるときは遊びが広く、決まったあとは、ふつうの遊びに戻る
+  await slide("touchStart", 0.4, 0, "");
+  await slide("touchMove", 0.8, 0, "right");
+  await slide("touchMove", 0, 0, "");
+  await slide("touchMove", 0.4, 0, "right");
   await slide("touchMove", 0, -0.8, "");
   await slide("touchMove", -0.2, -0.8, "left");
   await slide("touchEnd", 0, 0, "");
@@ -281,7 +285,7 @@ try {
   if (process.env.SHOTS) await apart.screenshot({ path: join(process.env.SHOTS, "settings.png") });
   await apart.click(".touch-settings[open] button");
   await apart.waitForTimeout(500); // 閉じた直後の一瞬は、テストのタッチがまだ枠に届かない
-  await slide("touchStart", 0.8, 0, "right");
+  await slide("touchStart", 0.4, 0, "right");
   await slide("touchMove", 0, -0.8, "up");
   await slide("touchEnd", 0, 0, "");
   await apart.reload();

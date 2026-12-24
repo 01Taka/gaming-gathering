@@ -14,8 +14,10 @@ export function stickAngles(items: ControlItem[]): number[] {
 }
 
 /** 入れるのに必要な傾きと、入ったあとに抜ける傾き（1 がふち）。差を付けて、境目でふらつかないようにする */
-const ENTER = 0.3;
+export const ENTER = 0.3;
 const LEAVE = 0.2;
+/** 左右か上下のどちらに固定するかを決めるとき。まちがった向きに決まらないように、大きく傾けさせる */
+export const FIRST_ENTER = 0.5;
 /** 左右だけ（上下だけ）のとき、指がどちら側にあるか。傾いてさえいれば、使わない向きに傾いていても、このわずかなずれで入る */
 const SIDE_ENTER = 0.1;
 const SIDE_LEAVE = 0.04;
@@ -24,14 +26,15 @@ const STICKY = 7;
 
 const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 
-/** 指の位置（中心から。1 がふち）から、入る方向を決める。入らなければ null。current は今入っている方向 */
+/** 指の位置（中心から。1 がふち）から、入る方向を決める。入らなければ null。current は今入っている方向、enter は入れるのに必要な傾き */
 export function pickAngle(
   angles: number[],
   x: number,
   y: number,
   current: number | null,
+  enter = ENTER,
 ): number | null {
-  if (!angles.length || Math.hypot(x, y) < (current === null ? ENTER : LEAVE)) return null;
+  if (!angles.length || Math.hypot(x, y) < (current === null ? enter : LEAVE)) return null;
   if (angles.length === 2) {
     const side = angles[0] === 0 ? x : y;
     if (Math.abs(side) < (current === null ? SIDE_ENTER : SIDE_LEAVE)) return null;
