@@ -240,14 +240,14 @@ try {
   assert.ok(await shown("#thumb-dot"));
   await page.tap('[data-view="thumb"]');
   assert.ok((await shown("#cover-image")) && !(await shown("#thumb-dot")));
-  assert.equal(await page.locator("#cover-past li").count(), 0);
+  assert.equal(await page.locator("#cover-past li").count(), 1);
   await page.tap('[data-view="game"]');
   await page.tap("#play-open");
   await page.waitForTimeout(3500);
   await page.tap("#player-close");
   await page.locator("#thumb-dot").waitFor();
   await page.tap('[data-view="thumb"]');
-  assert.equal(await page.locator("#cover-past li").count(), 1, "候補に足す");
+  assert.equal(await page.locator("#cover-past li").count(), 2, "候補に足す");
   await shot("cover");
   await page.tap('[data-view="game"]');
   await page.tap("#play-open");

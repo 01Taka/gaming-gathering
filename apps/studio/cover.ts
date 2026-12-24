@@ -112,15 +112,22 @@ window.addEventListener("message", (e) => {
 
 // ---------------- 絵を替える ----------------
 
-/** サムネイルを替える。前の絵は、候補のいちばん前に残す */
+/** 候補に1枚足す。今のサムネイルが候補の中にあれば先頭のままにし、その次に入れる。あふれたら古いものから消える */
+function withShot(image: string, coverPast: string[], now?: string): string[] {
+  const rest = coverPast.filter((p) => p !== image);
+  const kept = now && now !== image && rest[0] === now ? rest.splice(0, 1) : [];
+  return [...kept, image, ...rest].slice(0, PAST_MAX);
+}
+
+/** サムネイルを替える。候補の絵は先頭に移し、ピン留めの絵は場所を変えない */
 function setCover(image: string) {
   // 画像は作品のコードが動く枠から届くので、決まった形のものだけを受け取る
   if (!coverBytes(image)) return false;
-  const { cover, coverPast, coverPins } = work();
-  const now = cover?.image;
-  const past = coverPast.filter((p) => p !== image);
-  if (now && now !== image && !coverPins.includes(now)) past.unshift(now);
-  editDraft({ cover: { image }, coverPast: past.slice(0, PAST_MAX) });
+  const { coverPast, coverPins } = work();
+  editDraft({
+    cover: { image },
+    ...(!coverPins.includes(image) && { coverPast: withShot(image, coverPast) }),
+  });
   return true;
 }
 
@@ -129,8 +136,8 @@ export function addPlayedShot(image: string, code: string) {
   const { code: codeNow, cover, coverAuto, coverPast, coverPins } = work();
   // 前の版を遊んだときは、今の作品の場面ではないので足さない
   if (!coverAuto || !coverBytes(image) || bodyOf(code) !== bodyOf(codeNow)) return;
-  if ([cover?.image, ...coverPast, ...coverPins].includes(image)) return;
-  if (cover) editDraft({ coverPast: [image, ...coverPast].slice(0, PAST_MAX) });
+  if ([...coverPast, ...coverPins].includes(image)) return;
+  if (cover) editDraft({ coverPast: withShot(image, coverPast, cover.image) });
   else setCover(image);
   if (getStudio().view !== "thumb") editDraft({ coverNew: true });
 }
@@ -149,18 +156,19 @@ export function chooseCover(image: string) {
   setCover(image);
 }
 
-/** ピン留めする・外す。外した絵は、候補のいちばん前に戻る */
+/** ピン留めする・外す。外した絵は、新しい候補として戻る */
 export function togglePin(image: string) {
   const { cover, coverPast, coverPins } = work();
-  const past = coverPast.filter((p) => p !== image);
-  if (coverPins.includes(image)) {
-    if (cover?.image !== image) past.unshift(image);
+  if (coverPins.includes(image))
     editDraft({
       coverPins: coverPins.filter((p) => p !== image),
-      coverPast: past.slice(0, PAST_MAX),
+      coverPast: withShot(image, coverPast, cover?.image),
     });
-  } else if (coverPins.length < PINS_MAX)
-    editDraft({ coverPins: [...coverPins, image], coverPast: past });
+  else if (coverPins.length < PINS_MAX)
+    editDraft({
+      coverPins: [...coverPins, image],
+      coverPast: coverPast.filter((p) => p !== image),
+    });
 }
 
 /** 「撮り直す」: 「自動で撮る」がオフのときに、1回だけ裏で撮る */
@@ -174,15 +182,21 @@ export async function shootAgain() {
 
 // ---------------- 保存してある・読み込んだ値を確かめる ----------------
 
-/** 使えなければ null */
-export const readCover = (cover?: Project["cover"]): Project["cover"] =>
-  coverBytes(cover?.image) ? { image: cover!.image } : null;
-
 /** 裏で撮るときの動き。知らない値は "random" */
 export const readCoverInput = (input: unknown): Project["coverInput"] =>
   input === "none" ? "none" : "random";
 
 const usable = (images: unknown): string[] =>
   (Array.isArray(images) ? images : []).filter((image) => coverBytes(image));
-export const readCoverPast = (past: unknown) => usable(past).slice(0, PAST_MAX);
-export const readCoverPins = (pins: unknown) => usable(pins).slice(0, PINS_MAX);
+
+/** 今のサムネイル・候補・ピン留め。今のサムネイルは、必ずどちらかの列に入れる */
+export function readCovers(p: Partial<Project>) {
+  const cover = coverBytes(p.cover?.image) ? { image: p.cover!.image } : null;
+  const coverPins = usable(p.coverPins).slice(0, PINS_MAX);
+  const past = usable(p.coverPast);
+  const coverPast =
+    cover && !coverPins.includes(cover.image)
+      ? withShot(cover.image, past)
+      : past.slice(0, PAST_MAX);
+  return { cover, coverPast, coverPins };
+}

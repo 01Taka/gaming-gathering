@@ -19,7 +19,7 @@ import { ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import { readWishes } from "./asset-work.ts";
 import { BACKUP_MARK, BACKUP_MAX_BYTES } from "./backup.ts";
 import { restoreAll } from "./backup-all.ts";
-import { readCoverInput, readCoverPast, readCoverPins } from "./cover.ts";
+import { readCoverInput, readCovers } from "./cover.ts";
 import { type Project, saveOwnAsset } from "./db.ts";
 import { fillAuthor } from "./identity.ts";
 import { absorbAssets, LABEL_MAX, type ZipAsset } from "./own-assets.ts";
@@ -124,8 +124,8 @@ function readInfo(files: ZipFile[]): Partial<WorkInfo> & { id?: string } {
       wishes: readWishes(info.wishes),
       coverAuto: info.coverAuto !== false,
       coverInput: readCoverInput(info.coverInput),
-      coverPast: readCoverPast(info.coverPast),
-      coverPins: readCoverPins(info.coverPins),
+      coverPast: readCovers(info).coverPast,
+      coverPins: readCovers(info).coverPins,
       assetLabels: Object(info.assetLabels),
       assetMeta: Object(info.assetMeta),
       ...(canResubmit && {
