@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <title>テストプレイ | Gaming Gathering</title>
     <link rel="stylesheet" href="tokens.css" />
@@ -20,20 +20,14 @@
     <main>
       <h1 id="title">テストプレイ</h1>
       <p class="lead" id="lead"></p>
-      <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
+      <section class="player" id="player" aria-label="遊ぶ画面">
+        <div class="player-bar" id="bar" hidden>
+          <strong id="player-title"></strong>
+          <button type="button" id="player-close">✕ 閉じる</button>
+        </div>
+        <div class="stage" id="stage"><p id="status">読み込んでいます…</p></div>
+      </section>
       <p class="error" id="error" role="alert" hidden></p>
-      <div class="pad" id="pad" hidden>
-        <div class="pad-arrows">
-          <button type="button" data-key="ArrowUp" aria-label="上">▲</button>
-          <button type="button" data-key="ArrowLeft" aria-label="左">◀</button>
-          <button type="button" data-key="ArrowRight" aria-label="右">▶</button>
-          <button type="button" data-key="ArrowDown" aria-label="下">▼</button>
-        </div>
-        <div class="pad-ab">
-          <button type="button" data-key="ShiftLeft">シフト</button>
-          <button type="button" data-key="Space">スペース</button>
-        </div>
-      </div>
       <p class="tools">
         <button type="button" id="again" disabled>最初から遊ぶ</button>
         <a id="pr" hidden>GitHub の PR を見る</a>
@@ -43,7 +37,6 @@
       import { parse } from "acorn";
       import {
         ASSET_TYPES,
-        controlInputs,
         controlsText,
         COVER_FILE,
         coverBytes,
@@ -56,25 +49,10 @@
         readMeta,
         SLUG_RE,
       } from "../../packages/shared/src/index.ts";
+      import { isTouch, playUrl } from "./touch.ts";
 
       const $ = (id) => document.getElementById(id);
       const repo = window.GG_SITE.repo;
-      const KEY_CODES = {
-        ArrowLeft: 37,
-        ArrowUp: 38,
-        ArrowRight: 39,
-        ArrowDown: 40,
-        Space: 32,
-        ShiftLeft: 16,
-      };
-      const INPUTS = {
-        ArrowLeft: "horizontal",
-        ArrowRight: "horizontal",
-        ArrowUp: "vertical",
-        ArrowDown: "vertical",
-        Space: "space",
-        ShiftLeft: "shift",
-      };
       let work = null; // { code, assets, cover }
       let frame = null;
 
@@ -133,6 +111,7 @@
       function showError(text) {
         $("error").textContent = text;
         $("error").hidden = false;
+        full(false); // 知らせが見えるように
       }
 
       function play() {
@@ -144,8 +123,9 @@
         frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock");
         frame.setAttribute("allow", "autoplay; gamepad");
         frame.title = "game";
-        frame.src = "studio/play.html";
+        frame.src = playUrl({});
         $("stage").appendChild(frame);
+        full(isTouch);
       }
 
       const send = (msg) => frame?.contentWindow.postMessage({ source: "gg-studio", ...msg }, "*");
@@ -165,31 +145,17 @@
         }
       });
 
-      // キーボードのない端末（スマホ・タブレット）では、画面のボタンをキーのかわりにする
-      $("pad").hidden = !matchMedia("(any-pointer: coarse)").matches;
-      for (const button of $("pad").querySelectorAll("button")) {
-        const code = button.dataset.key;
-        const key = (down) => send({ type: "key", code, keyCode: KEY_CODES[code], down });
-        let pressedAt = 0;
-        let release = 0; // 離す合図を待たせているタイマー
-        const up = () => {
-          clearTimeout(release);
-          release = 0;
-          key(false);
-        };
-        button.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          button.setPointerCapture(e.pointerId);
-          if (release) up();
-          pressedAt = performance.now();
-          key(true);
-        });
-        // すばやく叩くと、1コマのうちに押して離したことになり、ゲームが気づかない。最低でも80ミリ秒は押す
-        button.addEventListener("lostpointercapture", () => {
-          release = setTimeout(up, Math.max(0, 80 - (performance.now() - pressedAt)));
-        });
-        button.addEventListener("contextmenu", (e) => e.preventDefault());
+      // スマホ: 遊ぶ画面を画面いっぱいに出す。閉じると、ゲームも止める
+      function full(on) {
+        $("player").classList.toggle("full", on);
+        $("bar").hidden = !on;
       }
+      $("player-close").addEventListener("click", () => {
+        full(false);
+        frame?.remove();
+        frame = null;
+        stop("「最初から遊ぶ」で、もう一度始められます");
+      });
       $("again").addEventListener("click", play);
 
       const game = target();
@@ -210,11 +176,7 @@
             const code = await res.text();
             const meta = readMeta(code);
             const title = meta.title || "（タイトルなし）";
-            const inputs = controlInputs(meta.controls);
-            for (const button of $("pad").querySelectorAll("button")) {
-              button.hidden = !inputs.has(INPUTS[button.dataset.key]);
-            }
-            $("title").textContent = title;
+            $("title").textContent = $("player-title").textContent = title;
             document.title = `${title} | テストプレイ`;
             $("lead").textContent =
               `作: ${game.member}。操作は、${controlsText(meta.controls)}。確認中の作品です。出し直した直後は、前の版が5分ほど出ることがあります。`;

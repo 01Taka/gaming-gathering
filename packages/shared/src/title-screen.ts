@@ -14,7 +14,7 @@ const GAP = 20;
 export const LINE_HEIGHT = 1.4;
 
 /** 折り返してよいところで分ける。助詞や記号は前の言葉に付けて、行の頭に来ないようにする */
-function phrases(text: string): string[] {
+export function phrases(text: string): string[] {
   const words = [...new Intl.Segmenter("ja", { granularity: "word" }).segment(text)];
   const units: string[] = [];
   for (const { segment, isWordLike } of words) {
@@ -55,9 +55,11 @@ export function titleLayout(work: {
   description: string;
   controls: ControlItem[];
   hasShot: boolean;
+  /** スマホ。キーの代わりに、画面のスティックとボタンの絵を出す */
+  touch?: boolean;
 }) {
-  const { title, description, controls: items, hasShot } = work;
-  const controls = controlsImage(items, COLUMN_WIDTH, Math.min(84 * items.length, 216));
+  const { title, description, controls: items, hasShot, touch } = work;
+  const controls = controlsImage(items, COLUMN_WIDTH, Math.min(84 * items.length, 216), touch);
   const room = TITLE_SHOT.height - controls.height - GAP;
   const heightOf = (lines: string[], size: number) => lines.length * size * LINE_HEIGHT;
   let size = 34;

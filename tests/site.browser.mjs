@@ -148,6 +148,58 @@ try {
   await noOverflow();
   assert.deepEqual(problems, []);
   console.log("スマホの幅: OK");
+
+  // タッチの端末: 画面いっぱいに出し、横に持つとゲームの左右の外にスティックとボタンを置く
+  const phone = await browser.newPage({
+    viewport: { width: 844, height: 340 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await phone.goto(`${base}/gallery.html?play=games/samples/ball-dodge`);
+  const inside = phone.frameLocator(".player.full iframe");
+  await inside.locator("canvas").waitFor();
+  const boxOf = (selector) => inside.locator(selector).boundingBox();
+  const layout = async () => ({
+    game: await boxOf("canvas"),
+    stick: await boxOf(".gg-stick"),
+    space: await boxOf(".gg-space"),
+  });
+  const wide = await layout();
+  assert.ok(wide.stick.x >= 0 && wide.stick.x + wide.stick.width <= wide.game.x);
+  assert.ok(wide.space.x >= wide.game.x + wide.game.width);
+  assert.ok(wide.space.x + wide.space.width <= 844 && wide.space.y + wide.space.height <= 340);
+  const closeBox = await phone.locator("#player-close").boundingBox();
+  assert.ok(closeBox.x + closeBox.width <= wide.game.x, "閉じるボタンがゲームに重なっている");
+  // 縦に持ちかえると、ゲームの下に移る
+  await phone.setViewportSize({ width: 390, height: 664 });
+  await phone.waitForTimeout(500);
+  const tall = await layout();
+  assert.equal(Math.round(tall.game.width), 390);
+  assert.ok(Math.min(tall.stick.y, tall.space.y) >= tall.game.y + tall.game.height);
+  await phone.click("#player-close");
+  assert.ok(await phone.isHidden("#player"));
+  // 縦持ちで、スティックだけ・ボタンだけの作品なら、まん中に置く。横持ちでは端のまま
+  for (const [title, selector] of [
+    ["いん石よけ", ".gg-stick"],
+    ["だるまさんがころんだ", ".gg-space"],
+  ]) {
+    await phone.setViewportSize({ width: 390, height: 664 });
+    await phone.locator("#groups .card", { hasText: title }).first().click();
+    await inside.locator("canvas").waitFor();
+    const center = async () => {
+      const box = await boxOf(selector);
+      return box.x + box.width / 2;
+    };
+    assert.ok(Math.abs((await center()) - 195) < 2, `${title}: まん中にない`);
+    if (process.env.SHOTS)
+      await phone.screenshot({ path: join(process.env.SHOTS, `phone${selector}.png`) });
+    await phone.setViewportSize({ width: 844, height: 340 });
+    await phone.waitForTimeout(300);
+    assert.ok(Math.abs((await center()) - 422) > 300, `${title}: 横持ちで端にない`);
+    await phone.click("#player-close");
+  }
+  await phone.close();
+  console.log("スマホのスティックとボタン: OK");
 } catch (err) {
   console.error(problems);
   throw err;
