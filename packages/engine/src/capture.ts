@@ -1,4 +1,6 @@
-// サムネイルを撮る: 見えないところで適当に操作して（または何もせずに）遊び、終わる0.5秒前の場面を1枚だけ親ページに送る。
+// サムネイルを撮る: 終わる0.5秒前の場面を1枚だけ親ページに送る。
+//   ・startCapture: 見えないところで適当に操作して（または何もせずに）遊ぶ
+//   ・recordPlay: 人が最後まで遊ぶたびに撮る（制作ページ）
 // いつ終わるかは前もって分からないので、短い間隔で小さな絵を描いておき、終わったときに0.5秒前のものを選ぶ。
 import type Phaser from "phaser";
 
@@ -17,25 +19,71 @@ const MAX_PLAY_SEC = 30;
 const BEFORE_SEC = 0.5;
 /** 絵を描いておく間隔（秒） */
 const KEEP_EVERY_SEC = 0.25;
+/** 人が遊んだとき、これより早く終わったら撮らない（秒） */
+const MIN_PLAY_SEC = 3;
 /** 押すボタンを変える間隔（コマ数） */
 const CHANGE_EVERY = 8;
 
 const pick = <T>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
+
+/** 描いておいた絵（古い順）。0.5秒前までが分かる分だけ残し、古い絵は次の絵に使い回す */
+class Shots {
+  private kept: { at: number; canvas: HTMLCanvasElement }[] = [];
+  private spare: HTMLCanvasElement[] = [];
+
+  /** 間隔があいていれば、今の場面を描いておく */
+  keep(elapsed: number) {
+    const last = this.kept.at(-1);
+    if (last && elapsed - last.at < KEEP_EVERY_SEC - 0.001) return;
+    if (this.kept.length > BEFORE_SEC / KEEP_EVERY_SEC + 1)
+      this.spare.push(this.kept.shift()!.canvas);
+    const canvas = runtime.takeShot?.(this.spare.pop());
+    if (canvas) this.kept.push({ at: elapsed, canvas });
+  }
+
+  /** end 秒で終わったときの1枚（data URL） */
+  pick(end: number): string {
+    // ちょうどの絵がなければ、それより前でいちばん近いもの。すぐ終わった作品では、いちばん古いもの
+    const shot = this.kept.filter((k) => k.at <= end - BEFORE_SEC + 0.001).at(-1) ?? this.kept[0];
+    return shot?.canvas.toDataURL("image/jpeg", 0.85) ?? "";
+  }
+
+  clear() {
+    this.spare.push(...this.kept.splice(0).map((k) => k.canvas));
+  }
+}
+
+/** 人が遊んでいるあいだ絵を残し、最後まで遊んだら送る。runtime.record がオフのあいだは何もしない */
+export function recordPlay(game: Phaser.Game) {
+  const shots = new Shots();
+  let playing = false;
+  // 前のコマを描き終えて、次のコマを進める前。当たり判定の枠は、このあと描き直される
+  game.events.on("prestep", () => {
+    const scene = game.scene.getScene("gg") as GGScene | null;
+    if (!scene?.sys.isActive()) return;
+    const { phase, elapsed } = scene.progress();
+    if (phase === "play" && runtime.record) {
+      playing = true;
+      shots.keep(elapsed);
+    } else if (playing) {
+      playing = false;
+      if (phase === "ending" && elapsed >= MIN_PLAY_SEC)
+        runtime.post({ source: "gg", type: "played", image: shots.pick(elapsed) });
+      shots.clear();
+    }
+  });
+}
 
 /** input が false なら、何も押さずに見ているだけにする */
 export function startCapture(game: Phaser.Game, input: boolean) {
   let timer = 0;
   let time = 0;
   let steps = 0;
-  /** 描いておいた絵（古い順）。0.5秒前までが分かる分だけ残す */
-  const kept: { at: number; canvas: HTMLCanvasElement }[] = [];
+  const shots = new Shots();
 
   const finish = (end: number) => {
     clearInterval(timer);
-    // ちょうどの絵がなければ、それより前でいちばん近いもの。すぐ終わった作品では、いちばん古いもの
-    const shot = kept.filter((k) => k.at <= end - BEFORE_SEC + 0.001).at(-1) ?? kept[0];
-    const image = shot?.canvas.toDataURL("image/jpeg", 0.85) ?? "";
-    runtime.post({ source: "gg", type: "shot", image });
+    runtime.post({ source: "gg", type: "shot", image: shots.pick(end) });
   };
 
   /** 1コマ進める。撮り終わったら true */
@@ -55,19 +103,14 @@ export function startCapture(game: Phaser.Game, input: boolean) {
       // 何も押さない
     } else if (steps++ % CHANGE_EVERY === 0) {
       const button = pick(BUTTON_NAMES.filter((n) => allowed.has(inputOfButton(n))));
-      const at = pick(points) ?? { x: 640, y: 360 };
+      const at = pick(points()) ?? { x: 640, y: 360 };
       runtime.pilot = { down: new Set(button ? [button] : []), ...at, mouse: true };
     } else if (runtime.pilot && steps % CHANGE_EVERY === CHANGE_EVERY - 1) {
       // 押しっぱなしにならないよう、いったん離す
       runtime.pilot = { ...runtime.pilot, down: new Set(), mouse: false };
     }
 
-    const last = kept.at(-1);
-    if (!last || elapsed - last.at >= KEEP_EVERY_SEC - 0.001) {
-      const old = kept.length > BEFORE_SEC / KEEP_EVERY_SEC + 1 ? kept.shift() : undefined;
-      const canvas = runtime.takeShot?.(old?.canvas);
-      if (canvas) kept.push({ at: elapsed, canvas });
-    }
+    shots.keep(elapsed);
     return false;
   };
 

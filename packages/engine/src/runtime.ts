@@ -35,6 +35,8 @@ export const runtime = {
   fontUrl: "",
   /** サムネイルを撮るために、見えないところで自動で遊ぶ（capture.ts）。適当に押すか、何も押さないか。音は出さない。ふつうは空 */
   capture: "" as "" | "random" | "none",
+  /** 人が最後まで遊んだら、終わる少し前の場面を親ページに送る（制作ページ） */
+  record: false,
   /** 自動で遊ぶときに押すボタンとマウス。ふつうに遊ぶときは null */
   pilot: null as Pilot | null,
   /** スマホの画面のボタン。出していないときは null */
@@ -42,6 +44,8 @@ export const runtime = {
   pad: { place: "auto", lock: true } as PadOptions,
   /** 今の場面を撮る。今動いているシーンが入れる。遊んでいる途中でなければ null を返す */
   takeShot: null as ((into?: HTMLCanvasElement) => HTMLCanvasElement | null) | null,
+  /** サムネイルが替わったので、タイトル画面に出し直す。今動いているシーンが入れる */
+  redrawTitle: null as (() => void) | null,
   /** 状態の書き出し用。今動いているシーンが入れる */
   snapshot: null as (() => unknown) | null,
   pause: null as ((on: boolean) => void) | null,

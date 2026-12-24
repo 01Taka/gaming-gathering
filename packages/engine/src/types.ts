@@ -63,6 +63,8 @@ export type FestivalMessage =
   | { source: "gg"; type: "alive" }
   /** サムネイル（見えないところで自動で撮ったもの。640×360 の JPEG の data URL。撮れなければ空） */
   | { source: "gg"; type: "shot"; image: string }
+  /** 人が最後まで遊んだときの、終わる0.5秒前の場面（制作ページだけ。形は shot と同じ） */
+  | { source: "gg"; type: "played"; image: string }
   /** 効かない操作を何度も押した（制作ページだけ。操作ごとに1回）。used は作品のコードがその操作を見ているか */
   | {
       source: "gg";

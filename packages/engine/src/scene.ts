@@ -88,6 +88,9 @@ interface PointerState {
 /** 効かない操作をこれだけ押したら、制作ページに知らせる（1〜2回は押しまちがいとみなす） */
 const BLOCKED_PRESSES = 3;
 
+/** タイトル画面の背景の絵の名前 */
+const TITLE_KEY = "__gg-title";
+
 /**
  * サムネイルをぼかした小さな絵。画面いっぱいに引きのばして使う。
  * Safari では canvas の filter が使えないので、まわりの点との平均を自分で計算する
@@ -195,6 +198,7 @@ export class GGScene extends Phaser.Scene {
     });
 
     runtime.takeShot = (into) => this.takeShot(into);
+    runtime.redrawTitle = () => this.redrawTitle();
 
     if (runtime.skipTitleOnce) {
       runtime.skipTitleOnce = false;
@@ -374,7 +378,7 @@ export class GGScene extends Phaser.Scene {
    * 絵を重ねると描画の遅い PC でコマ数が大きく落ちるので、先に1枚の絵にしておく
    */
   private titleBackground() {
-    const key = "__gg-title";
+    const key = TITLE_KEY;
     if (!this.textures.exists(key)) {
       const texture = this.textures.createCanvas(key, WIDTH, HEIGHT);
       if (!texture) return;
@@ -446,6 +450,14 @@ export class GGScene extends Phaser.Scene {
     author.setOrigin(0, 0.5);
     const start = this.uiText(WIDTH / 2, 647, `${startAction()}でスタート`, 32, INK);
     this.uiPill(start, 34, 12, "#ffd54f");
+  }
+
+  /** サムネイルが替わったとき。タイトル画面を出していれば、すぐ描き直す */
+  private redrawTitle() {
+    const shown = this.phase === "title" && this.ui.length > 0;
+    if (shown) this.clearUi();
+    this.textures.remove(TITLE_KEY);
+    if (shown) this.showTitle();
   }
 
   private startCountdown() {
@@ -619,12 +631,13 @@ export class GGScene extends Phaser.Scene {
   // ---------- サムネイルを撮る ----------
   /** 自動で遊ぶ側（capture.ts）が見る様子 */
   progress() {
-    const objects = this.objects.filter((o) => o.alive && o.layer >= 0);
     return {
       phase: this.phase,
       elapsed: this.elapsed,
       allowed: this.allowed,
-      points: objects.map((o) => ({ x: o.x, y: o.y })),
+      /** 押す場所の候補 */
+      points: () =>
+        this.objects.filter((o) => o.alive && o.layer >= 0).map((o) => ({ x: o.x, y: o.y })),
     };
   }
 

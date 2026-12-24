@@ -16,7 +16,7 @@ import {
   resumeAudio,
   unlockAudioOnFirstInput,
 } from "./audio";
-import { startCapture } from "./capture";
+import { recordPlay, startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
@@ -24,7 +24,7 @@ import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.14.0";
+const ENGINE_VERSION = "0.15.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -49,6 +49,7 @@ function config(opts: {
   cover?: string;
   font?: string;
   capture?: "random" | "none";
+  record?: boolean;
   touch?: boolean;
   pad?: Partial<PadOptions>;
 }) {
@@ -58,10 +59,11 @@ function config(opts: {
     runtime.speed = opts.speed;
   if (typeof opts.debug === "boolean" || opts.debug === "only") runtime.debug = opts.debug;
   if (typeof opts.cover === "string" && opts.cover.startsWith("data:image/jpeg;base64,"))
-    runtime.coverUrl = opts.cover;
+    setCover(opts.cover);
   if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
     runtime.fontUrl = opts.font;
   if (opts.capture === "random" || opts.capture === "none") runtime.capture = opts.capture;
+  if (typeof opts.record === "boolean") runtime.record = opts.record;
   if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
   if (opts.pad) {
     if (opts.pad.place && PAD_PLACES.includes(opts.pad.place)) runtime.pad.place = opts.pad.place;
@@ -96,6 +98,18 @@ function addAssets(assets: Record<string, string>) {
       );
     }
   }
+}
+
+/** 動かしたあとで新しいサムネイルが届いたら、タイトル画面を出し直す */
+function setCover(url: string) {
+  if (url === runtime.coverUrl) return;
+  runtime.coverUrl = url;
+  const def = runtime.definition;
+  if (!booted || !def) return;
+  titleReady = titleReady
+    .then(loadCover)
+    .then(() => loadTitle(def))
+    .then(() => runtime.redrawTitle?.());
 }
 
 /** サムネイルを読み込む。読めなければ、サムネイルのない作品と同じにする */
@@ -188,6 +202,8 @@ function reportBootError(title: string, message: string, line?: number) {
 }
 
 let booted = false;
+/** タイトル画面の絵の用意。順番が入れかわらないように、つないでいく */
+let titleReady = Promise.resolve();
 
 async function boot() {
   if (booted) return;
@@ -229,8 +245,8 @@ async function boot() {
 
   getAudioContext();
   unlockAudioOnFirstInput();
-  const title = loadCover().then(() => loadTitle(def));
-  await Promise.all([...runtime.pendingAssets, title, loadFont()]);
+  titleReady = loadCover().then(() => loadTitle(def));
+  await Promise.all([...runtime.pendingAssets, titleReady, loadFont()]);
 
   if (runtime.mode === "festival") {
     // 準備画面でスペースが押されたら、親ページから届く
@@ -285,6 +301,8 @@ async function boot() {
     startCapture(game, runtime.capture === "random");
     return;
   }
+
+  if (runtime.mode === "studio") recordPlay(game);
 
   // 親ページ（制作ページ・文化祭プレイヤー）へ準備完了を知らせる
   runtime.post({

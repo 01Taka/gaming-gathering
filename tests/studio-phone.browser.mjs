@@ -174,6 +174,14 @@ try {
   // 貼り付けると「遊ぶ」に移り、「▶ 遊ぶ」で、スティック付きで画面いっぱいに出る
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
   await until(async () => /遊ぶ/.test(await now()), "遊ぶに移る");
+  // 裏でサムネイルを撮る枠は、見えないが、画面に少し重なっている（外に出しきると、Safari では撮れない）
+  const hidden = page.locator('iframe[name="cover"]');
+  await hidden.waitFor({ state: "attached" });
+  const { right, opacity } = await hidden.evaluate((el) => ({
+    right: el.getBoundingClientRect().right,
+    opacity: getComputedStyle(el).opacity,
+  }));
+  assert.ok(right > 0 && right <= 1 && opacity === "0", `${right} ${opacity}`);
   await studio.playing();
   await until(async () => (await studio.code()).includes("this.n = 2"), "コードが入る");
   const full = () => page.locator("#player.full").isVisible();
