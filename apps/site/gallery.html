@@ -68,6 +68,7 @@
       function close() {
         $("stage").replaceChildren();
         $("player").hidden = true;
+        $("player").classList.remove("full"); // 残すと、ページがスクロールできないままになる
         $("pickup").hidden = !$("pickup").childElementCount;
         mark(null);
         history.replaceState(null, "", location.pathname);
