@@ -9,9 +9,8 @@ import type { Favorites } from "./favorites.ts";
 import { flush } from "./feedback.ts";
 import { runGame, takeShot } from "./game.ts";
 import { hasMemberId, setIdentity } from "./identity.ts";
-import { isMine } from "./owner.ts";
 import { lastPlace, returnTo } from "./place.ts";
-import { openProject, startNewDraft } from "./projects.ts";
+import { canOpen, openProject, startNewDraft } from "./projects.ts";
 import { type CopiedForm, getStudio, setDraft, setStudio, useStudio } from "./state.ts";
 import { resumeWaiting } from "./submit-flow.ts";
 import { fresh, toast } from "./ui.ts";
@@ -49,7 +48,7 @@ async function start() {
   const { projects } = getStudio();
   const place = lastPlace();
   // ほかのIDの作品は、押して切り替えるまで開かない
-  const mine = projects.filter((p) => isMine(p));
+  const mine = projects.filter(canOpen);
   const back = mine.find((p) => p.key === place?.key);
   if (place && (back || !place.key)) {
     await (back ? openProject(back) : startNewDraft());

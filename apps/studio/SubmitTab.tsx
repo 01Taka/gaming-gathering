@@ -9,7 +9,7 @@ import { hasMemberId, identityLabel } from "./identity.ts";
 import { Button } from "./kit.tsx";
 import { useStudio } from "./state.ts";
 import { NeedStudentId } from "./StudentId.tsx";
-import { oneClickEnabled, type SubmitState } from "./submit.ts";
+import { isMoving, oneClickEnabled, type SubmitState } from "./submit.ts";
 import { submitChecks } from "./submit-checks.ts";
 import { submitWork } from "./submit-flow.ts";
 import { SubmitStatus, useSubmitState } from "./SubmitStatus.tsx";
@@ -105,7 +105,13 @@ function OneClick({ state, blocked }: { state: SubmitState | null; blocked: bool
   const last = useStudio((s) => s.draft.lastSubmit);
   const ver = useStudio((s) => readMeta(s.draft.code).ver);
   // 今の内容がもう届いていれば押せない。結果が届かないままのときは、送り直せる
-  const done = state === "latest" ? "提出済み" : state === "sending" ? "チェック中…" : "";
+  const done = isMoving(last)
+    ? "作者を変えています…"
+    : state === "latest"
+      ? "提出済み"
+      : state === "sending"
+        ? "チェック中…"
+        : "";
   const locked = done && !last?.timeout;
   const label =
     state !== "changed"

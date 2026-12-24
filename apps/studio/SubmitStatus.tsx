@@ -131,15 +131,19 @@ function moveText(s: LastSubmit): Text {
     return s.timeout
       ? {
           tone: "warn",
-          title: "⏳ 作品の移動の結果がまだ届いていません",
+          title: "⏳ 作者を変えた結果がまだ届いていません",
           text: `${when} に受け付けました。${LATE}`,
         }
-      : { tone: "plain", title: "⏳ 作品の移動をチェックしています（1〜3分）" };
+      : { tone: "plain", title: "⏳ 作者を変えています（1〜3分）" };
   if (s.state === "ok" || s.state === "same")
     return {
       tone: "ok",
-      title: `✔ 作品を ${s.to} に移しました`,
+      title: `✔ 作者を ${s.to} に変えました`,
       text: `${when} に受け付けました。ギャラリーの作者の表示は、${s.prUrl ? "先輩が確かめてから" : "数分で"}変わります。`,
     };
-  return { tone: "danger", title: "❌ 作品の移動ができませんでした", text: `${when} の移動です。` };
+  return {
+    tone: "danger",
+    title: "❌ 作者を変えられませんでした",
+    text: `${when} に受け付けました。`,
+  };
 }

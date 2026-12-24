@@ -57,12 +57,15 @@ async function changeId(page, studentId) {
   await page.click("#student-dialog-ok");
   await page.locator("#other-projects").waitFor();
 }
-/** 「ほかのIDの作品」を開いて（閉じていれば）作品を押し、「（今のID）に移す」を選ぶ。出ていた文章を返す */
+/** 「ほかのIDの作品」を開いて（閉じていれば）作品を押し、「ゲームの作者を（今のID）に変える」を選ぶ。出ていた文章を返す */
 const moveIn = (page) => async (title) => {
   const others = page.locator("#other-projects");
   if ((await others.getAttribute("open")) === null) await others.locator("summary").click();
   await others.locator("li", { hasText: title }).click();
-  return choose(page, `${memberIn(await page.innerText("#student-badge"))} に移す`);
+  return choose(
+    page,
+    `ゲームの作者を ${memberIn(await page.innerText("#student-badge"))} に変える`,
+  );
 };
 const shot = async (page, name) =>
   process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
@@ -79,7 +82,7 @@ const browser = await openBrowser({
       return { ok: true, ticket: body.works.length > 2 ? "t0000ng" : "t000003" };
     }
     if (body.ticket === "t000002")
-      return { ok: true, state: "ok", message: "先輩が確かめてから移ります。", prUrl: "" };
+      return { ok: true, state: "ok", message: "先輩が確かめてから変わります。", prUrl: "" };
     if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
     if (body.action === "submit" && body.title === "届く")
       return { ok: true, ticket: body.ticket, cover: true };
@@ -415,7 +418,7 @@ const scenes = [
       await card("作品に").click();
       await page.locator("#choice-dialog").waitFor();
       await shot(page, "switch-ask");
-      await choose(page, `${OLD_ID} に切り替えて開く`);
+      await choose(page, `${OLD_ID} として開く`);
       await until(async () => (await s.code()).includes(`gameId: "${B}"`), "切り替えて開く");
       // 学籍番号も、そのIDのものに戻る
       assert.ok((await badge()).includes(`${OLD_ID}（A26123）`));
@@ -424,7 +427,7 @@ const scenes = [
       await s.playing();
       await s.paste(game("よそ", A, 5));
       await choose(page, "「作品いち」を開く");
-      await choose(page, `${newId} に切り替えて開く`);
+      await choose(page, `${newId} として開く`);
       await until(async () => (await s.code()).includes(`gameId: "${A}"`), "貼ったコードの作品");
       assert.ok((await badge()).includes(`${newId}（B26999）`));
 
@@ -450,7 +453,15 @@ const scenes = [
     const move = moveIn(page);
     const saved = async (key) => (await s.saved()).find((p) => p.key === key);
 
-    assert.match(await move("移る"), /移すと、提出した作品なので1〜3分かかります/);
+    assert.match(await move("移る"), /提出した作品なので、作者を変えるのに1〜3分かかります/);
+    // 結果が届くまでは、開くことも消すこともできない
+    const card = page.locator("#other-projects li", { hasText: "移る" });
+    await card.getByText(`作者を ${to} に変えています…`).waitFor();
+    assert.equal(await card.getAttribute("aria-disabled"), "true");
+    for (const button of await card.getByRole("button").all()) assert.ok(await button.isDisabled());
+    await card.click({ position: { x: 5, y: 5 } });
+    assert.equal(await page.locator("#choice-dialog").isVisible(), false);
+    await shot(page, "moving");
     await until(async () => (await saved("p1")).submittedAs.memberId === to, "移動の結果");
     assert.ok((await saved("p1")).code.includes(`author: "${to}"`));
     // 頼むのは、選んだ作品だけ
@@ -460,12 +471,12 @@ const scenes = [
     );
     await page.locator("#project-list li", { hasText: "移る" }).click();
     await page.click('[data-tab="submit"]');
-    await page.locator("#submit-status").getByText("に移しました").waitFor();
+    await page.locator("#submit-status").getByText("に変えました").waitFor();
 
     // 断られた作品は、前のメンバーIDのまま
     await page.click('[data-tab="projects"]');
     await move("断る");
-    assert.match(await choose(page), /「断る」を移せませんでした/);
+    assert.match(await choose(page), /「断る」の作者を変えられませんでした/);
     assert.equal((await saved("p2")).submittedAs.memberId, OLD_ID);
   }),
 
@@ -490,7 +501,7 @@ const scenes = [
     const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
     await until(async () => (await moved()) !== OLD_ID, "移動の結果");
     // 人が確かめる移動なら、わけを知らせる
-    assert.match(await choose(page), /に移しました。\n先輩が確かめてから移ります/);
+    assert.match(await choose(page), /に変えました。\n先輩が確かめてから変わります/);
   }),
 
   // サイトにある4本のうち、3本がこのブラウザから提出したもの。2本まで選べる
