@@ -1,7 +1,7 @@
 // トップページとギャラリーを、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・サムネイルのカードから、その作品が開く。遊ぶ画面は、選んだときだけ出る
 //   ・「ピックアップ」は日付で決まる作品から始まり、自動で切り替わる。押そうとしている間は止まる
-//   ・操作のボタンと「自信作だけ」で絞り込める
+//   ・「フィルター」を開いて、操作と自信作で絞り込める
 //   ・スマホの幅でも、横にはみ出さない
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -271,6 +271,9 @@ try {
   // 絞り込み
   const all = await titles();
   assert.ok(all.includes("りんごキャッチ") && all.includes("ふうせんわり"));
+  assert.ok(await page.isHidden("#filter-keys"), "はじめは閉じている");
+  await page.click("#filter-open");
+  await shot("gallery-filter-open");
   for (const kind of ["space", "shift", "mouse"]) await page.click(`#filter [value=${kind}]`);
   const moveOnly = await titles();
   assert.ok(moveOnly.includes("りんごキャッチ") && !moveOnly.includes("ふうせんわり"));
@@ -282,6 +285,14 @@ try {
   for (const kind of ["move", "space", "shift", "mouse"])
     await page.click(`#filter [value=${kind}]`);
   assert.deepEqual(await titles(), all);
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isHidden("#filter-keys"), "Esc で閉じる");
+  await page.click("#filter-open");
+  await page
+    .locator("#groups h2")
+    .first()
+    .click({ position: { x: 600, y: 5 } });
+  assert.ok(await page.isHidden("#filter-keys"), "外を押すと閉じる");
   console.log("絞り込み: OK");
 
   // QRコード: 選んだページの URL が出て、QRコードも変わる
@@ -323,6 +334,8 @@ try {
     });
   await setFavorites(0);
   await page.goto(`${base}/gallery.html`);
+  await page.click("#filter-open");
+  assert.ok(await page.isVisible("#filter-keys"));
   assert.ok(await page.isHidden("#favorites-only"));
   await page.unroute("**/config.js*");
   await setFavorites(2);
@@ -331,6 +344,7 @@ try {
   assert.equal(await page.locator("#pickup").getByText("ピックアップ・★ 自信作").count(), 2);
   await coversLoaded();
   await shot("gallery-favorites");
+  await page.click("#filter-open");
   await page.click("#favorites-only");
   assert.equal((await titles()).length, 2);
   assert.match(await page.innerText("#filter-count"), /^自信作: 2 本/);
@@ -350,6 +364,11 @@ try {
   await coversLoaded();
   await noOverflow();
   await shot("gallery-phone");
+  await page.click("#filter-open");
+  await noOverflow();
+  await page.locator("#filter").scrollIntoViewIfNeeded();
+  await shot("gallery-phone-filter");
+  await page.click("#filter-open");
   await page.click("#pickup .is-on button");
   await noOverflow();
   // 指のスワイプで選べる
