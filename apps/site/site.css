@@ -217,8 +217,7 @@ h2 {
     transform: scaleX(0);
   }
 }
-.pickup:is(.is-held, .is-stopped, .is-away) .pickup-bar span,
-.pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
+.pickup:is(.is-paused, .is-away) .pickup-bar span {
   animation-play-state: paused;
 }
 /* 操作は枠の右下の角、バーのすぐ上に、2段で置く（上に再生・停止、下に前へ・次へ） */
@@ -231,7 +230,20 @@ h2 {
 }
 .pickup-controls .pickup-toggle {
   grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
   justify-self: center;
+}
+/* 文字の ❚❚ と ▶ は端末で大きさが変わるので、矢印と同じくらいの大きさの図形にする */
+.pickup-toggle::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(10% 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 90% 0, 90% 100%, 10% 100%);
+}
+.is-paused .pickup-toggle::before {
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%);
 }
 .pickup-controls button {
   width: 44px;

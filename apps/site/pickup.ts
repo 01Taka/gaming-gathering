@@ -4,6 +4,7 @@
 //   ・次の作品は、まだ出ていないものから抽選する。全部出たら、また全部から抽選する。
 //     出た作品の記録はこの画面の中だけに持つので、別のページへ移ると消える
 //   ・前へ・次へのボタンかスワイプで自分で動かすか、停止ボタンを押したら、再生ボタンを押すまで進めない
+//   ・カーソルを乗せたまま再生ボタンを押したら、離れてもう一度乗せるまでは進める
 //   ・動きを減らす設定の人には、自動で切り替えない（site.css）
 import { coverOf, el, keysOf, type SiteWork } from "./works.ts";
 
@@ -51,7 +52,8 @@ export function showPickup(
     button.type = "button";
     button.addEventListener("click", () => {
       if (performance.now() - changedAt < JUST_CHANGED) return;
-      release(); // 隠れると、カーソルが外れたことが伝わらない
+      hovered = false; // 隠れると、カーソルが外れたことが伝わらない
+      update();
       play(work, button);
     });
     text.append(
@@ -108,25 +110,32 @@ export function showPickup(
     back.disabled = position === 0;
     bar.replaceChildren(el("span")); // 新しい要素にすると、バーが最初から始まる
   }
-  function setStopped(stopped: boolean) {
-    root.classList.toggle("is-stopped", stopped);
-    // \uFE0E がないと、iPhone では絵文字になる
-    toggle.textContent = stopped ? "▶\uFE0E" : "❚❚";
-    toggle.title = stopped ? "自動で切り替える" : "切り替えを止める";
+  let stopped = false; // 停止ボタンか、自分で動かして止めた
+  let hovered = false; // カーソルが枠に乗っているか、指が作品に触れている
+  let focused = false; // 「遊ぶ」をキーボードで選んでいる
+  let forced = false; // 乗せたまま再生を押した。離れるまでは、乗せていても進める
+  const isPaused = () => stopped || ((hovered || focused) && !forced);
+  /** 今の状態を、バーとボタンの絵に出す */
+  function update() {
+    if (!hovered && !focused) forced = false;
+    const paused = isPaused();
+    root.classList.toggle("is-paused", paused);
+    toggle.title = paused ? "自動で切り替える" : "切り替えを止める";
     toggle.setAttribute("aria-label", toggle.title);
     // 自動で切り替わっている間は、読み上げソフトに伝えない
     slides.setAttribute("aria-live", stopped ? "polite" : "off");
   }
   function choose(step: 1 | -1) {
     if (position + step < 0) return;
-    setStopped(true);
+    stopped = true;
     show(step);
+    focused = false;
+    update();
   }
-  const release = () => root.classList.remove("is-held");
 
   show(0);
   if (works.length === 1) return;
-  setStopped(false);
+  update();
   const controls = el("div", "pickup-controls");
   controls.append(toggle, back, forward);
   root.append(bar, controls);
@@ -134,12 +143,33 @@ export function showPickup(
   bar.addEventListener("animationend", () => {
     changedAt = performance.now();
     show(1);
+    focused = false; // 選んでいた「遊ぶ」は、作品ごと隠れた
+    update();
   });
-  toggle.addEventListener("click", () => setStopped(!root.classList.contains("is-stopped")));
+  toggle.addEventListener("click", () => {
+    stopped = !isPaused();
+    forced = !stopped;
+    update();
+  });
 
-  // 指のときも、触れると enter、離すと leave が来る
-  slides.addEventListener("pointerenter", () => root.classList.add("is-held"));
-  slides.addEventListener("pointerleave", release);
+  // カーソルは枠のどこに乗せても止める。指は、触れると enter、離すと leave が来るので、作品の上だけにする
+  // （ボタンを指で押すたびに、絵が変わってちらつかないように）
+  const hover = (on: boolean) => {
+    hovered = on;
+    update();
+  };
+  root.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && hover(true));
+  root.addEventListener("pointerleave", () => hover(false));
+  slides.addEventListener("pointerenter", (e) => e.pointerType === "touch" && hover(true));
+  slides.addEventListener("pointerleave", (e) => e.pointerType === "touch" && hover(false));
+  slides.addEventListener("focusin", (e) => {
+    focused = (e.target as HTMLElement).matches(":focus-visible");
+    update();
+  });
+  slides.addEventListener("focusout", () => {
+    focused = false;
+    update();
+  });
   document.addEventListener("visibilitychange", () =>
     root.classList.toggle("is-away", document.hidden),
   );
