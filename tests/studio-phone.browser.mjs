@@ -38,6 +38,8 @@ try {
   };
   const nav = (name) => page.locator("#phone-nav button", { hasText: name });
   const now = () => page.locator('#phone-nav [aria-current="page"]').innerText();
+  const saved = () =>
+    until(async () => /保存しました/.test(await page.textContent("#save-status")), "保存");
   const shown = (selector) => page.locator(selector).isVisible();
 
   // 作品が2つ以上あれば、一覧から始まる。作品が動き出しても「遊ぶ」に移らない
@@ -135,6 +137,40 @@ try {
   await shot("copied");
   await toast.waitFor({ state: "detached" });
 
+  // 読み込み直しても、同じ画面で、書いた文章も次に押すボタンもそのまま
+  await saved();
+  await page.reload();
+  await studio.playing();
+  assert.match(await now(), /作る/);
+  assert.equal(await page.inputValue("#pf-bug-problem"), "壁にめりこむ");
+  assert.ok(await shown("#phone-paste"));
+  // まだ作品になっていない新しい作品にも戻る
+  await nav("作品").tap();
+  await page.tap("#new-project");
+  await until(async () => /作る/.test(await now()), "新しい作品");
+  await page.reload();
+  await until(async () => /作る/.test(await now()), "作るに戻る");
+  assert.equal(await page.innerText("#phone-title"), "制作ページ");
+  // 時間がたっていたら、いつもどおり一覧から
+  await nav("作品").tap();
+  await page.locator("#project-list li").nth(0).locator("img, .aspect-video").first().tap();
+  await until(async () => /作る/.test(await now()), "作品を開く");
+  await page.evaluate(() => {
+    const place = JSON.parse(localStorage.getItem("gg-studio-place"));
+    // 離れるときに書き直されないよう、読み込み直してから使う
+    sessionStorage.setItem("old", JSON.stringify({ ...place, at: place.at - 7 * 3600 * 1000 }));
+  });
+  await page.addInitScript(() => {
+    if (window !== top) return; // ゲームの枠では使えない
+    const old = sessionStorage.getItem("old");
+    if (old) localStorage.setItem("gg-studio-place", old);
+    sessionStorage.removeItem("old");
+  });
+  await page.reload();
+  await studio.playing();
+  assert.match(await now(), /作品/);
+  await nav("作る").tap();
+
   // 貼り付けると「遊ぶ」に移り、「▶ 遊ぶ」で、スティック付きで画面いっぱいに出る
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
   await until(async () => /遊ぶ/.test(await now()), "遊ぶに移る");
@@ -221,9 +257,18 @@ try {
   await shot("error-copied");
   await page.tap("#player-close");
   assert.ok((await shown("#error-paste")) && (await page.isDisabled("#paste-run")));
+  // AI のアプリから戻ったときに読み込み直しになっても、同じ所から貼り付けられる
+  await saved();
+  await page.reload();
+  await page.locator("#error-paste").waitFor();
+  assert.match(await now(), /遊ぶ/);
   await shot("error-closed");
   await nav("作る").tap();
   assert.ok(!(await shown("#error-box")));
+  // 止まる作品でも、「作る」に戻ったら、エラーが出ても移らない
+  await page.reload();
+  await page.locator("#error-box").waitFor({ state: "attached" });
+  assert.match(await now(), /作る/);
   await nav("遊ぶ").tap();
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#error-paste");
   await studio.playing();

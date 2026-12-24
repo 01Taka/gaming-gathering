@@ -183,17 +183,20 @@ const DAY = 24 * 60 * 60 * 1000;
 /** あとで、を押したあと、次に知らせるまで */
 const REMIND_LATER_MS = 3 * DAY;
 
-/**
- * まだ保存していないバージョン（history は全作品のもの）の数。バックアップをすすめないときは 0。
- * すすめるのは、10個たまったか、1つでもあって7日たったとき
- */
+/** すすめるまでの、まだ保存していないバージョンの数と日数（1つでもあって、その日数がたったとき） */
+const REMIND = { count: 10, days: 7 };
+/** スマホでは早めに。iPhone の Safari は、7日さわらなかったサイトの保存データを消すため */
+const REMIND_PHONE = { count: 5, days: 2 };
+
+/** まだ保存していないバージョン（history は全作品のもの）の数。バックアップをすすめないときは 0 */
 export function backupDue(
   history: { savedAt: number }[],
-  { lastAt = 0, laterAt = 0, now = Date.now() } = {},
+  { lastAt = 0, laterAt = 0, now = Date.now(), phone = false } = {},
 ) {
   if (now < laterAt + REMIND_LATER_MS) return 0;
   const unsaved = history.filter((h) => h.savedAt > lastAt);
   if (!unsaved.length) return 0;
+  const { count, days } = phone ? REMIND_PHONE : REMIND;
   const since = lastAt || unsaved.reduce((m, h) => Math.min(m, h.savedAt), now);
-  return unsaved.length >= 10 || now - since >= 7 * DAY ? unsaved.length : 0;
+  return unsaved.length >= count || now - since >= days * DAY ? unsaved.length : 0;
 }

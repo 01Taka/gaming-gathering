@@ -127,6 +127,7 @@ React・TypeScript・Zustand で書く。始まりは `main.tsx`、全体の並�
 - **状態は `state.ts` の1か所**（Zustand）: 開いている作品・作品の一覧・版・入力中の文章・動かしているゲーム。画面は `useStudio` で読み、変えるときは `setDraft` / `editDraft`（保存もする）/ `setStudio` で新しい値に替える。中身を直接書きかえると画面が変わらない。
 - **画面の中身を直接書きかえない**（`document.getElementById(…).textContent = …` など）: 状態を変えれば画面が合う。例外は、いちばん手前に出すお知らせ（`ui.ts` の `toast`）だけ。
 - **スマホの幅（1024px 未満）では、画面を1つずつ出す**: 左右のどちらを出すかは状態の `pane` で、`showTab` は左、`showView` は右（下のメニューの「遊ぶ」）に移る。エラーは、「作る」ではなくゲームのあった所に出す。違いは Tailwind の `max-lg:`・`lg:hidden`・`short:`（低い画面）で書き、画面の下に固定するものの高さは `studio.css` の `--nav`・`--actions` で決める。
+- **スマホで読み込み直しになったら、同じ作品の同じ画面に戻す**: AI のアプリに行っているあいだに、ブラウザがページを閉じることがあるため（`apps/studio/place.ts`）。見ていた画面と、修正依頼をコピーしたかを localStorage に覚え、離れて6時間以内なら戻す。それより後と、PC の幅では、いつもどおり一覧から始める。
 - 作品を動かすのは `game.ts`。枠（iframe）は `GameView.tsx` が出し、`runGame` のたびに新しくする。枠の中（`play.html`）とのやり取りはすべて `game.ts` にある。
 - 「📋 貼り付けて実行」は `paste-run.ts`（何を貼ったかを見分ける）→ `place-code.ts`（作品に入れる）→ `game.ts`（動かす）の順。
 - 確認・警告・入力の画面は `ask.ts` の関数で出す: 知らせるだけなら `notify`、進めてよいか確かめるなら `askOk`（元に戻せないことは `danger`）、選んでもらうなら `ask`、文字を入れてもらうなら `askText`。ブラウザの `alert`・`confirm`・`prompt` は使わない（ESLint がエラーにする）。

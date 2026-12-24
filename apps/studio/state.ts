@@ -100,6 +100,8 @@ export type StudioState = {
   error: GameError | null;
   /** そのエラーの修正依頼をコピーした */
   errorCopied: boolean;
+  /** 読み込み直しで前の画面に戻ったときに動かしたゲームと、その前にコピーしてあった修正依頼 */
+  resumed: { playId: number; copiedError: string } | null;
   /** 左側に出しているもの（まだ決めていなければ ""） */
   tab: TabName | "";
   /** スマホの幅で出している側（左側の作業か、右側の遊ぶ画面か）。PC では両方出す */
@@ -180,6 +182,7 @@ export const useStudio = create<StudioState>()(() => ({
   shootingKey: "",
   error: null,
   errorCopied: false,
+  resumed: null,
   tab: "",
   pane: "work",
   full: false,
@@ -262,3 +265,7 @@ export async function reloadProjects() {
 
 // ページを閉じる直前の変更も保存する
 window.addEventListener("pagehide", savePendingEdits);
+// スマホでは、ほかのアプリに移ったまま閉じられることがある（pagehide は来ない）
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") savePendingEdits();
+});

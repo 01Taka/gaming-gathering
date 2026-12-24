@@ -8,6 +8,7 @@ import { askPersist, getSetting, listProjects } from "./db.ts";
 import { flush } from "./feedback.ts";
 import { runGame, takeShot } from "./game.ts";
 import { hasMemberId, setIdentity, whenIdentityChanges } from "./identity.ts";
+import { lastPlace, returnTo } from "./place.ts";
 import { openProject, startNewDraft } from "./projects.ts";
 import { type CopiedForm, getStudio, setDraft, setStudio, useStudio } from "./state.ts";
 import { offerMove } from "./submit-flow.ts";
@@ -43,11 +44,17 @@ async function start() {
   flush().catch(() => {}); // 前に送れなかったものを送る
 
   const { projects } = getStudio();
-  const last = await setting<string>("lastProject");
-  const first = projects.find((p) => p.key === last) ?? projects[0];
-  if (first) await openProject(first);
-  else await startNewDraft();
-  showTab(projects.length > 1 ? "projects" : "prompt");
+  const place = lastPlace();
+  const back = projects.find((p) => p.key === place?.key);
+  if (place && (back || !place.key)) {
+    await (back ? openProject(back) : startNewDraft());
+    returnTo(place);
+  } else {
+    const last = await setting<string>("lastProject");
+    const first = projects.find((p) => p.key === last) ?? projects[0];
+    await (first ? openProject(first) : startNewDraft());
+    showTab(projects.length > 1 ? "projects" : "prompt");
+  }
   if (!hasMemberId()) setStudio({ askingId: true });
   refreshBackupInfo();
   askPersist();

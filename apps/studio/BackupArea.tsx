@@ -1,6 +1,7 @@
 import { formatSize } from "../../packages/shared/src/index.ts";
+import { isTouch } from "../site/touch.ts";
 import { backupAll, remindLater } from "./backup-all.ts";
-import { Box, Button, buttonClass } from "./kit.tsx";
+import { Box, Button, buttonClass, cx } from "./kit.tsx";
 import { type BackupInfo, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 import { exportWork, importZip } from "./work-zip.ts";
@@ -68,12 +69,17 @@ function summary({ works, versions, own, size, lastAt }: BackupInfo): string {
 export function BackupRemind() {
   const due = useStudio((s) => s.backup?.due ?? 0);
   const busy = useStudio((s) => s.backingUp);
+  const tab = useStudio((s) => s.tab);
   if (!due) return null;
+  // スマホの幅では、「作る」と「素材」の中身が動かないように、「作品」と「提出」にだけ出す
+  const quiet = tab === "prompt" || tab === "library";
   return (
-    <Box tone="warn" className="row text-[13px]" id="backup-remind">
-      <span className="flex-1" id="backup-remind-text">
-        まだバックアップしていない更新が {due}{" "}
-        回分あります。ブラウザのデータが消えると、作品も消えます。
+    <Box tone="warn" className={cx("row text-[13px]", quiet && "max-lg:hidden")} id="backup-remind">
+      <span className="flex-1 max-lg:basis-full" id="backup-remind-text">
+        まだバックアップしていない更新が {due} 回分あります。
+        {isTouch
+          ? "しばらく開かないと、ブラウザが作品を消すことがあります。"
+          : "ブラウザのデータが消えると、作品も消えます。"}
       </span>
       <Button id="remind-backup" disabled={busy} onClick={backupAll}>
         まとめて保存
