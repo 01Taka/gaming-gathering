@@ -1,5 +1,5 @@
 // 開発エディタ: 今の状況を選び、書くところだけを書いて、AI に送る文章をコピーする画面
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { askOk } from "./ask.ts";
 import { AssetWarning } from "./AssetWarning.tsx";
@@ -21,7 +21,7 @@ import {
   setCopiedForm,
   setFormValues,
 } from "./prompt-form.ts";
-import { type Field, PURPOSES } from "./prompts.ts";
+import { type Field, type Purpose, PURPOSES } from "./prompts.ts";
 import { remember, setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
 import { copyText, toast, useNarrow } from "./ui.ts";
@@ -43,6 +43,9 @@ export function DevEditor() {
   const chat = purpose.id === "chat";
   const values = formValues(purpose.id, state);
   const { text, missing, problems } = currentPrompt(state);
+
+  // 「AIを開く」は新しいチャットになる。説明書を送らない依頼をそこに送ると話が通じないので、新しく始めるときだけ出す
+  const newChat = purpose.id === "new" || purpose.id === "newai";
 
   // コピーしてから、答えを貼り付けるまで
   const copied = state.copiedForm?.key === state.draft.key && state.copiedForm.id === purpose.id;
@@ -166,10 +169,7 @@ export function DevEditor() {
         >
           📋 AIに送る文章をコピー
         </Button>
-        {/* 新しいチャットになるので、新しく始めるときだけ出す */}
-        {(purpose.id === "new" || purpose.id === "newai") && (
-          <OpenAi id="open-ai" className="max-lg:hidden" />
-        )}
+        {newChat && <OpenAi id="open-ai" className="max-lg:hidden" />}
         <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
@@ -183,7 +183,7 @@ export function DevEditor() {
         </pre>
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
-      <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
+      {newChat && <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />}
       {/* 作品ができる前の「新しく作る」は、設定に関係なく消す */}
       {hasCode && !chat && (
         <InlineLabel className="text-[13px]" id="auto-clear-row">
@@ -204,6 +204,15 @@ export function DevEditor() {
   );
 }
 
+/** 「変えたい・足したい」の案内に書く、ほかの項目を選ぶとき */
+const WHEN: Partial<Record<Purpose["id"], string>> = {
+  assets: "効果音・BGM・画像を入れたい",
+  bug: "思ったとおりに動かない",
+  unstable: "直したところが元に戻る、話が通じない",
+  revert: "前の版のほうがよかった",
+  newai: "前のチャットがない、別のAIを使いたい",
+};
+
 /** 「変えたい・足したい」: ここで文章を作らず、作ったときのチャットに続けて頼めばよいことを伝える */
 function ChatGuide() {
   return (
@@ -216,25 +225,59 @@ function ChatGuide() {
       </p>
       <ChatExample />
       <p>返ってきたコードをコピーして「📋 貼り付けて実行」を押すと、新しい版になります。</p>
-      <p>
-        ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
-      </p>
-      <p className="text-quiet">
-        効果音などを入れたいときや、うまくいかないときは、「今どうしたい？」からほかの項目を選んでください。
-      </p>
+      <div className="border-t border-line pt-3">
+        <p className="mb-1.5 font-bold">ほかの項目を選ぶとき</p>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5">
+          {CHOICES.filter((p) => p.id in WHEN).map((p) => (
+            <li key={p.id}>
+              <strong className="block">{p.label}</strong>
+              <span className="text-quiet">{WHEN[p.id]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
 
-/** アクション・パズル・レースの例。打ち込む動き（studio.css の chat-example）に合わせて、どれも全角13文字にする */
+/** アクション・パズル・レースの例。スマホで1行に入る長さにする */
 const CHAT_EXAMPLES = [
   "敵を遅くして、ボスも出して",
   "消えるブロックを、光らせて",
   "車を速くして、坂道も足して",
 ];
 
+/** 1文字打ち込む・打ち終わって止めておく・1文字消す時間（ミリ秒） */
+const TYPE_MS = 100;
+const HOLD_MS = 2200;
+const ERASE_MS = 40;
+
+/**
+ * 例を順番に、1文字ずつ打ち込んで消す。今見せる文字を返す。
+ * 文字を幅で隠すと、書体によって次の文字がはみ出すので、文字そのものを足し引きする
+ */
+function useTyping(texts: string[]): string {
+  const [{ index, length, erasing }, setNow] = useState({ index: 0, length: 0, erasing: false });
+  // 動きを減らす設定の人には、最初の例だけを出す
+  const [still] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const text = texts[index];
+  useEffect(() => {
+    if (still) return;
+    const full = length === text.length;
+    const step = () => {
+      if (!erasing) setNow({ index, length: full ? length - 1 : length + 1, erasing: full });
+      else if (length > 0) setNow({ index, length: length - 1, erasing });
+      else setNow({ index: (index + 1) % texts.length, length: 1, erasing: false });
+    };
+    const timer = setTimeout(step, erasing ? ERASE_MS : full ? HOLD_MS : TYPE_MS);
+    return () => clearTimeout(timer);
+  }, [texts, text, index, length, erasing, still]);
+  return still ? texts[0] : text.slice(0, length);
+}
+
 /** AI のチャットの入力欄に似せた、書き方の例。順番に打ち込まれる。ここには入力できないので、読み上げでは文章だけを伝える */
 function ChatExample() {
+  const typed = useTyping(CHAT_EXAMPLES);
   const icon = {
     className: "size-5 flex-none text-quiet",
     viewBox: "0 0 24 24",
@@ -253,12 +296,9 @@ function ChatExample() {
       <svg {...icon}>
         <path d="M12 5v14M5 12h14" />
       </svg>
-      <span className="grid min-w-0 flex-1 max-[359px]:text-xs">
-        {CHAT_EXAMPLES.map((text, i) => (
-          <span key={text} className="chat-example" style={{ animationDelay: `${i * 4}s` }}>
-            {text}
-          </span>
-        ))}
+      <span className="min-w-0 flex-1 whitespace-nowrap max-[359px]:text-xs">
+        {typed}
+        <span className="ml-px border-r-2 border-accent motion-reduce:hidden" />
       </span>
       <svg {...icon}>
         <rect x="9" y="3" width="6" height="11" rx="3" />

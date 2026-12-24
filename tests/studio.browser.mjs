@@ -1070,7 +1070,10 @@ try {
   await placedVer(1);
   // できたら「新しく作る」の代わりに「変えたい・足したい」が出て、チャットに続けて書けばよいと伝える
   await page.locator("#chat-guide").waitFor();
-  assert.match(await page.innerText("#chat-guide"), /続けて何回送っても大丈夫/);
+  assert.match(
+    await page.innerText("#chat-guide"),
+    /続けて書いて送ってください[\s\S]*新しいAIで途中から始める/,
+  );
   assert.equal(await page.getAttribute('[data-purpose="chat"]', "aria-checked"), "true");
   assert.equal(await page.locator('[data-purpose="new"]').count(), 0);
   assert.ok(await page.isHidden("#copy-prompt"));
