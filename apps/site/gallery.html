@@ -32,7 +32,7 @@
     <script vite-ignore src="config.js"></script>
     <script type="module">
       import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
-      import { PICKUP_MAX, showPickup } from "./pickup.ts";
+      import { showPickup } from "./pickup.ts";
       import { el, fromToday, keysOf, workCard } from "./works.ts";
 
       const $ = (id) => document.getElementById(id);
@@ -82,7 +82,7 @@
       $("player-close").addEventListener("click", close);
 
       // ---------------- ピックアップ（毎日、違う作品から始まる） ----------------
-      showPickup($("pickup"), fromToday(games.length ? games : samples).slice(0, PICKUP_MAX), play);
+      showPickup($("pickup"), fromToday(games.length ? games : samples), play);
       $("pickup").hidden = !$("pickup").childElementCount;
 
       // ---------------- 作品の一覧 ----------------

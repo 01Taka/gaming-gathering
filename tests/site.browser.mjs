@@ -136,21 +136,26 @@ try {
   const away = () => page.mouse.move(5, 5);
   await page.goto(`${base}/gallery.html`);
   await away();
-  const order = await page
+  const works = await page
     .locator("#pickup h2")
     .evaluateAll((all) => all.map((h) => h.textContent));
-  assert.ok(order.length > 2);
+  assert.ok(works.length > 2);
+  assert.equal(await picked(), works[0], "最初は、今日の作品");
   assert.equal(await bar(), "running");
+  assert.equal(await page.locator("#pickup .cover img").count(), 2, "画像は、次の作品の分まで");
   const top = () => page.locator("#filter").evaluate((e) => e.getBoundingClientRect().top);
   const place = await top();
-  for (let i = 0; i < order.length; i++) {
-    assert.equal(await picked(), order[i]);
+  // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）
+  const seen = [await picked()];
+  while (seen.length < works.length * 2) {
+    await next(seen.at(-1));
+    seen.push(await picked());
     assert.equal(await top(), place, "切り替わっても、下の一覧は動かない");
-    await next(order[i]);
   }
-  assert.equal(await picked(), order[0], "最後まで行ったら、最初に戻る");
+  for (const round of [seen.slice(0, works.length), seen.slice(works.length)])
+    assert.deepEqual(round.toSorted(), works.toSorted());
   // 切り替わった直後に押しても、別の作品は開かない
-  await next(order[0]);
+  await next(seen.at(-1));
   await page.locator("#pickup .is-on button").evaluate((b) => b.click());
   assert.ok(await page.isHidden("#player"));
   // カーソルを乗せている間と、キーボードで選んでいる間は止まる
@@ -166,35 +171,41 @@ try {
   assert.equal(await bar(), "running");
   // 遊んで閉じると、同じ作品から続く
   await page.waitForTimeout(400);
+  const playing = await picked();
   await page.click("#pickup .is-on button");
-  assert.equal(await page.innerText("#player-title"), order[1]);
+  assert.equal(await page.innerText("#player-title"), playing);
   await page.click("#player-close");
   await away();
-  assert.equal(await picked(), order[1]);
+  assert.equal(await picked(), playing);
   assert.equal(await bar(), "running");
-  // 一時停止と再開。自分で選んだあとは、進まない
+  // 一時停止と再開。自分で動かしたあとは、進まない。戻ると、さっきの作品が出る
   await page.click(".pickup-toggle");
   assert.equal(await bar(), "paused");
   await page.click(".pickup-toggle");
   assert.equal(await bar(), "running");
-  await page.locator(".pickup-dot").nth(2).click();
-  assert.equal(await picked(), order[2]);
+  await page.click("[aria-label=次の作品]");
+  const after = await picked();
+  assert.notEqual(after, playing);
   assert.equal(await bar(), "paused");
-  await shot("gallery-chosen");
+  await page.click("[aria-label=前の作品]");
+  assert.equal(await picked(), playing);
+  await page.click("[aria-label=次の作品]");
+  assert.equal(await picked(), after);
   // 動きを減らす設定なら、自動では切り替えない
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   assert.equal(await bar(), undefined);
-  await page.locator(".pickup-dot").nth(1).click();
-  assert.equal(await picked(), order[1]);
+  assert.ok(await page.isDisabled("[aria-label=前の作品]"));
+  await page.click("[aria-label=次の作品]");
+  assert.notEqual(await picked(), works[0]);
   await page.emulateMedia({ reducedMotion: null });
   await page.reload();
   // 本当に6秒で切り替わる
   await away();
   await page.waitForTimeout(5000);
-  assert.equal(await picked(), order[0]);
+  assert.equal(await picked(), works[0]);
   await page.waitForTimeout(2000);
-  assert.equal(await picked(), order[1]);
+  assert.notEqual(await picked(), works[0]);
   console.log("ピックアップ: OK");
 
   // 絞り込み
@@ -241,19 +252,20 @@ try {
       document.querySelector(".pickup-bar span").getAnimations()[0].playState,
     ]);
   await touch("touchStart", [300, 200]);
-  assert.deepEqual(await state(), [order[0], "paused"], "触れている間は止まる");
+  assert.deepEqual(await state(), [works[0], "paused"], "触れている間は止まる");
   await touch("touchEnd");
-  assert.deepEqual(await state(), [order[0], "running"]);
+  assert.deepEqual(await state(), [works[0], "running"]);
   const swipe = async (from, to) => {
     await touch("touchStart", [from, 200]);
     for (let i = 1; i <= 5; i++) await touch("touchMove", [from + ((to - from) * i) / 5, 202]);
     await touch("touchEnd");
   };
   await swipe(300, 100);
-  assert.deepEqual(await state(), [order[1], "paused"], "左へのスワイプで次へ");
+  const [swiped, swipedBar] = await state();
+  assert.notEqual(swiped, works[0], "左へのスワイプで次へ");
+  assert.equal(swipedBar, "paused");
   await swipe(100, 300);
-  await swipe(100, 300);
-  assert.deepEqual(await state(), [order.at(-1), "paused"], "右へのスワイプで前へ");
+  assert.deepEqual(await state(), [works[0], "paused"], "右へのスワイプで前へ");
   assert.ok(await phone.isHidden("#player"));
   await phone.close();
   assert.deepEqual(problems, []);
