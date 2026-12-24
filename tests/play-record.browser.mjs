@@ -32,7 +32,8 @@ const HIDDEN = game(`setup(g) {
     for (const e of this.enemies) if (g.hit(e, this.cat)) { g.sound.play("damage"); e.destroy(); }
   },`);
 // ライブラリに BGM はまだないので、効果音を曲として鳴らす
-const SLOW = game(`setup(g) { g.music.play("se-interface-back-1"); g.every(0.5, () => g.sound.play("click")); },
+const SLOW =
+  game(`setup(g) { g.music.play("se-interface-back-1"); g.every(0.5, () => g.sound.play("click")); },
   update(g) { const t = performance.now(); while (performance.now() - t < 80) {} },`);
 const SHORT = game(`setup(g) { g.wait(1, () => g.end({ cleared: true, stars: 2 })); },`);
 
