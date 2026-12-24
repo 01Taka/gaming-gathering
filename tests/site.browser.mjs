@@ -178,6 +178,10 @@ try {
   assert.ok(Math.min(tall.stick.y, tall.space.y) >= tall.game.y + tall.game.height);
   await phone.click("#player-close");
   assert.ok(await phone.isHidden("#player"));
+  // 閉じたら、一覧をまたスクロールできる
+  const from = await phone.evaluate(() => scrollY);
+  await phone.mouse.wheel(0, from ? -200 : 200);
+  await phone.waitForFunction((y) => scrollY !== y, from, { timeout: 3000 });
   // 縦持ちで、スティックだけ・ボタンだけの作品なら、まん中に置く。横持ちでは端のまま
   for (const [title, selector] of [
     ["いん石よけ", ".gg-stick"],
