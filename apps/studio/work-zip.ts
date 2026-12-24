@@ -19,7 +19,7 @@ import { ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import { readWishes } from "./asset-work.ts";
 import { BACKUP_MARK, BACKUP_MAX_BYTES } from "./backup.ts";
 import { restoreAll } from "./backup-all.ts";
-import { readCoverInput, readCoverPast } from "./cover.ts";
+import { readCoverInput, readCovers } from "./cover.ts";
 import { type Project, saveOwnAsset } from "./db.ts";
 import { fillAuthor } from "./identity.ts";
 import { absorbAssets, LABEL_MAX, type ZipAsset } from "./own-assets.ts";
@@ -27,7 +27,7 @@ import { createProject } from "./projects.ts";
 import { type Draft, getStudio } from "./state.ts";
 import { WORK_KEY_RE } from "./submit.ts";
 import { folderNameOf } from "./submit-checks.ts";
-import { NO_HOW_TEXT, readyCover, readyToSubmit } from "./submit-flow.ts";
+import { NO_HOW_TEXT, readyToSubmit } from "./submit-flow.ts";
 import { bytesToDataUrl, dataUrlToBytes, download, toast, today } from "./ui.ts";
 import { showTab } from "./views.ts";
 
@@ -46,9 +46,8 @@ function submissionFiles({ code, cover, memberId, gameId }: Draft) {
 /** 書き出した作品の gg.json に足すもの。読み込んだときに、制作ページの状態を戻す */
 type WorkInfo = Pick<
   Project,
-  "coverAuto" | "coverInput" | "coverKept" | "coverPast" | "wishes" | "submitKey" | "submittedAs"
+  "coverAuto" | "coverInput" | "coverPast" | "coverPins" | "wishes" | "submitKey" | "submittedAs"
 > & {
-  coverBase: string;
   /** オリジナル素材の名前・ジャンル・フォルダ（ファイルそのものは assets/ に入る） */
   assetLabels: Record<string, string>;
   assetMeta: Record<string, { genre: Genre; folder: string }>;
@@ -59,11 +58,10 @@ export function exportWork() {
   const { draft } = getStudio();
   const own = ownIdsOf(draft).flatMap((id) => ownById(id) ?? []);
   const info: WorkInfo = {
-    coverBase: draft.cover?.base ?? "",
     coverAuto: draft.coverAuto,
     coverInput: draft.coverInput,
-    coverKept: draft.coverKept,
     coverPast: draft.coverPast,
+    coverPins: draft.coverPins,
     wishes: draft.wishes, // まだコードに入っていない素材の変更
     // 作品の鍵（別のPCでも出し直せるように）。提出用の ZIP には入れない
     submitKey: draft.submitKey,
@@ -85,7 +83,6 @@ export async function downloadSubmission() {
   if (!readyToSubmit()) return;
   const { description } = readMeta(getStudio().draft.code);
   if (!description.trim() && !(await askOk(NO_HOW_TEXT, "このままダウンロードする"))) return;
-  if (!(await readyCover())) return;
   fillAuthor();
   const { draft } = getStudio();
   const zip = makeZip(submissionFiles(draft));
@@ -125,11 +122,10 @@ function readInfo(files: ZipFile[]): Partial<WorkInfo> & { id?: string } {
     return {
       id: String(info.id ?? ""),
       wishes: readWishes(info.wishes),
-      coverBase: String(info.coverBase ?? ""),
       coverAuto: info.coverAuto !== false,
       coverInput: readCoverInput(info.coverInput),
-      coverKept: Boolean(info.coverKept),
-      coverPast: readCoverPast(info.coverPast),
+      coverPast: readCovers(info).coverPast,
+      coverPins: readCovers(info).coverPins,
       assetLabels: Object(info.assetLabels),
       assetMeta: Object(info.assetMeta),
       ...(canResubmit && {
@@ -189,15 +185,12 @@ export async function importZip(file: File) {
   }
   const info = readInfo(files);
   await absorb(result.assets, info);
-  const { id, coverBase = "", assetLabels: _labels, assetMeta: _meta, ...fields } = info;
+  const { id, assetLabels: _labels, assetMeta: _meta, ...fields } = info;
   await createProject({
     ...fields,
     code: result.code,
     gameId: id,
-    cover: result.cover && {
-      image: await bytesToDataUrl(result.cover, "image/jpeg"),
-      base: coverBase,
-    },
+    cover: result.cover && { image: await bytesToDataUrl(result.cover, "image/jpeg") },
   });
   toast("ZIPを新しい作品として読み込みました");
   if (result.errors.length)

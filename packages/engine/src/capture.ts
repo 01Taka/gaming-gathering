@@ -1,6 +1,6 @@
 // サムネイルを撮る: 終わる0.5秒前の場面を1枚だけ親ページに送る。
 //   ・startCapture: 見えないところで適当に操作して（または何もせずに）遊ぶ
-//   ・recordPlay: 人が最後まで遊ぶたびに撮る（制作ページ）
+//   ・recordPlay: 人が遊び終わるたびに撮る。途中で閉じたら、そのときの場面を撮る（制作ページ）
 // いつ終わるかは前もって分からないので、短い間隔で小さな絵を描いておき、終わったときに0.5秒前のものを選ぶ。
 import type Phaser from "phaser";
 
@@ -19,7 +19,7 @@ const MAX_PLAY_SEC = 30;
 const BEFORE_SEC = 0.5;
 /** 絵を描いておく間隔（秒） */
 const KEEP_EVERY_SEC = 0.25;
-/** 人が遊んだとき、これより早く終わったら撮らない（秒） */
+/** 人が遊んだとき、これより短ければ撮らない（秒）。サムネイルがまだない作品だけは、短くても撮る */
 const MIN_PLAY_SEC = 3;
 /** 押すボタンを変える間隔（コマ数） */
 const CHANGE_EVERY = 8;
@@ -53,10 +53,14 @@ class Shots {
   }
 }
 
-/** 人が遊んでいるあいだ絵を残し、最後まで遊んだら送る。runtime.record がオフのあいだは何もしない */
+/** 人が遊んでいるあいだ絵を残し、遊び終わったら送る。runtime.record がオフのあいだは何もしない */
 export function recordPlay(game: Phaser.Game) {
   const shots = new Shots();
   let playing = false;
+  /** 途中で閉じて、前に撮った時刻（ゲームの時間） */
+  let closedAt = 0;
+  const send = (image: string) => runtime.post({ source: "gg", type: "played", image });
+  const longEnough = (sec: number) => sec >= MIN_PLAY_SEC || !runtime.cover;
   // 前のコマを描き終えて、次のコマを進める前。当たり判定の枠は、このあと描き直される
   game.events.on("prestep", () => {
     const scene = game.scene.getScene("gg") as GGScene | null;
@@ -67,11 +71,21 @@ export function recordPlay(game: Phaser.Game) {
       shots.keep(elapsed);
     } else if (playing) {
       playing = false;
-      if (phase === "ending" && elapsed >= MIN_PLAY_SEC)
-        runtime.post({ source: "gg", type: "played", image: shots.pick(elapsed) });
+      if (phase === "ending" && longEnough(elapsed)) send(shots.pick(elapsed));
       shots.clear();
+      closedAt = 0;
     }
   });
+
+  /** 途中で閉じた。続きを少しだけ遊んでまた閉じたときに、似た絵を増やさない */
+  return function closed() {
+    const { phase, elapsed } = (game.scene.getScene("gg") as GGScene | null)?.progress() ?? {};
+    if (phase !== "play" || !runtime.record || !longEnough(elapsed! - closedAt)) return;
+    const canvas = runtime.takeShot?.();
+    if (!canvas) return;
+    closedAt = elapsed!;
+    send(canvas.toDataURL("image/jpeg", 0.85));
+  };
 }
 
 /** input が false なら、何も押さずに見ているだけにする */

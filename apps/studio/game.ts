@@ -11,7 +11,7 @@ import {
   readMeta,
 } from "../../packages/shared/src/index.ts";
 import { playAssets, warnUnknownAssets } from "./asset-state.ts";
-import { ensureCover, setHandShot, setPlayedShot } from "./cover.ts";
+import { addPlayedShot, setHandShot } from "./cover.ts";
 import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
 import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
 import { setFormValues } from "./prompt-form.ts";
@@ -120,7 +120,7 @@ function debugOption() {
   return debug === "only" ? "only" : debug === "on";
 }
 
-// 自動更新がオンなら遊んだ場面をサムネイルにし、オフなら X キーで撮れる。替わった絵は、タイトル画面にもすぐ出す
+// 「自動で撮る」がオンなら遊んだ場面が届き、オフなら X キーで撮れる。替わった絵は、タイトル画面にもすぐ出す
 useStudio.subscribe(({ draft }, before) => {
   const { key, cover, coverAuto } = draft;
   if (key !== before.draft.key) return; // 別の作品は、動かすときに渡す
@@ -158,12 +158,12 @@ window.addEventListener("message", (e) => {
   const msg = e.data || {};
   if (msg.source === "gg-play") {
     if (msg.type === "hello") sendRun(play.code);
-    else if (msg.type === "shot") setHandShot(msg.image, play.code);
+    else if (msg.type === "shot") setHandShot(msg.image);
     else if (msg.type === "loop") stopLoop(msg);
   } else if (msg.source === "gg") {
     if (msg.type === "snapshot") takeSnapshotAnswer(msg.data);
     else if (msg.type === "blocked-input") noteBlockedInput(msg);
-    else if (msg.type === "played") setPlayedShot(msg.image, play.code);
+    else if (msg.type === "played") addPlayedShot(msg.image, play.code);
     else if (msg.type === "ready") started(msg.title, play.code);
     else if (msg.type === "error") failed(msg);
   }
@@ -190,9 +190,6 @@ function started(title: string, code: string) {
   setStudio({ lastRun: "ok", playStatus: `「${title}」を実行中` });
   tellBothInputs(code);
   focusGame();
-  // 遊び始めの読み込みと重ならないよう、少し待ってからサムネイルを撮る
-  const now = gameFrame();
-  setTimeout(() => gameFrame() === now && ensureCover(), 1000);
 }
 
 function failed({ line, code, message }: { line?: number; code?: number; message?: string }) {

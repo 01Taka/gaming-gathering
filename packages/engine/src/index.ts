@@ -24,7 +24,7 @@ import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.15.0";
+const ENGINE_VERSION = "0.16.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -292,17 +292,19 @@ async function boot() {
     input: { windowEvents: !runtime.touch },
     scene: [GGScene],
   });
-  runtime.pause = (on) => {
-    if (on) game.pause();
-    else game.resume();
-    pauseAudio(on);
-  };
   if (runtime.capture) {
     startCapture(game, runtime.capture === "random");
     return;
   }
 
-  if (runtime.mode === "studio") recordPlay(game);
+  const closed = recordPlay(game);
+  runtime.pause = (on) => {
+    if (on) {
+      closed();
+      game.pause();
+    } else game.resume();
+    pauseAudio(on);
+  };
 
   // 親ページ（制作ページ・文化祭プレイヤー）へ準備完了を知らせる
   runtime.post({
