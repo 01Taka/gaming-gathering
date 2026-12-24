@@ -48,8 +48,8 @@ export function manualReason({ files, memberId, gameId, refs }) {
  *   folder は今の場所、pending はまだマージされていない提出や移動があるか、exists は移動先にもう同じ作品があるか
  */
 export function moveReason(root, { folder, pending, exists }) {
-  if (pending) return "まだ載っていない提出がある作品なので、先輩が確かめてから移ります。";
-  if (exists) return "移動先に同じ作品があるので、先輩が確かめてから移ります。";
+  if (pending) return "まだ載っていない提出がある作品なので、先輩が確かめてから変わります。";
+  if (exists) return "移動先に同じ作品があるので、先輩が確かめてから変わります。";
   const ref = folder.slice("games/".length);
   // 前の年度のセットも見る（移すと、セットに書いてある場所も書き換わるため）
   const festival = join(root, "festival");
@@ -58,9 +58,9 @@ export function moveReason(root, { folder, pending, exists }) {
     readdirSync(festival)
       .filter((f) => f.endsWith(".js"))
       .some((f) => readFileSync(join(festival, f), "utf8").includes(ref));
-  if (inFestival) return "文化祭のセットに入っている作品なので、先輩が確かめてから移ります。";
+  if (inFestival) return "文化祭のセットに入っている作品なので、先輩が確かめてから変わります。";
   const known = ["game.js", COVER_FILE, FAVORITE_FILE];
   if (!readdirSync(join(root, folder)).every((f) => known.includes(f)))
-    return "ふつうの作品にはないファイルがあるので、先輩が確かめてから移ります。";
+    return "ふつうの作品にはないファイルがあるので、先輩が確かめてから変わります。";
   return "";
 }

@@ -8,6 +8,7 @@ import { getStudio, reloadProjects, saveNow, setDraft } from "./state.ts";
 import {
   codeHash,
   isMerged,
+  isMoving,
   isSameAsLast,
   newWorkKey,
   oneClickEnabled,
@@ -15,6 +16,7 @@ import {
   sendMove,
   sendSubmit,
   submitStage,
+  WAIT_MAX_MS,
   waitResult,
 } from "./submit.ts";
 import { blockers } from "./submit-checks.ts";
@@ -81,7 +83,7 @@ async function waitAndRecord(projectKey: string, last: LastSubmit): Promise<Last
       if (p) fields.code = setMetaFields(p.code, { author: last.to });
       // 待っているあいだに前のIDに切り替えて開いていたら、作品といっしょにIDも切り替える
       if (open && draft.memberId !== last.to && (await setIdentity(last.to)))
-        toast(`開いている作品が移ったので、メンバーIDを ${last.to} に切り替えました`, 5000);
+        toast(`開いている作品の作者が変わったので、メンバーIDを ${last.to} に切り替えました`, 5000);
     }
     await updateProject(projectKey, fields);
     return next;
@@ -101,12 +103,12 @@ export function resumeWaiting({ key, lastSubmit: s }: Pick<Project, "key" | "las
   if (!oneClickEnabled() || !key || !s || !unsettled) return;
   if (!s.ticket) {
     // 送っている途中でページを閉じた: 届いたか分からないので、送り直せるようにする
-    const message =
-      "送っている途中でページが閉じられました。もう一度「🚀 提出する」を押してください。";
+    const again = s.kind === "move" ? "作者を変えて" : "「🚀 提出する」を押して";
+    const message = `送っている途中でページが閉じられました。もう一度${again}ください。`;
     updateProject(key, { lastSubmit: { ...s, state: "error", message } }).catch(() => {});
     return;
   }
-  if (Date.now() - (s.at ?? 0) > 24 * 3600 * 1000) return;
+  if (Date.now() - (s.at ?? 0) > WAIT_MAX_MS) return;
   waitAndRecord(key, s).catch(() => {});
 }
 
@@ -134,9 +136,20 @@ export async function moveWork(p: Project) {
   if (!from) {
     // まだ提出していないので、このブラウザの中で作者を変えるだけ
     await updateProject(p.key, { code: setMetaFields(p.code, { author: memberId }) });
-    toast(`「${name}」を ${memberId} に移しました`);
+    toast(`「${name}」の作者を ${memberId} に変えました`);
     return;
   }
+  // 送っているあいだも触れないように、受け付けの前から「途中」にする（受付番号はまだない）
+  const sending: LastSubmit = {
+    kind: "move",
+    ticket: "",
+    state: "受付",
+    at: Date.now(),
+    from: from.memberId,
+    to: memberId,
+    gameId: from.gameId,
+  };
+  await updateProject(p.key, { lastSubmit: sending });
   const r = await withPassphrase((passphrase) =>
     sendMove({
       passphrase,
@@ -148,30 +161,23 @@ export async function moveWork(p: Project) {
     }),
   );
   if (!r.ok) {
-    notify(`「${name}」を移せませんでした。\n${r.message}`);
+    await updateProject(p.key, { lastSubmit: p.lastSubmit });
+    notify(`「${name}」の作者を変えられませんでした。\n${r.message}`);
     return;
   }
-  const last: LastSubmit = {
-    kind: "move",
-    ticket: r.ticket ?? "",
-    state: "受付",
-    at: Date.now(),
-    from: from.memberId,
-    to: memberId,
-    gameId: from.gameId,
-  };
+  const last = { ...sending, ticket: r.ticket ?? "" };
   await updateProject(p.key, { lastSubmit: last });
-  toast(`「${name}」を ${memberId} に移しています（1〜3分）…`, 6000);
+  toast(`「${name}」の作者を ${memberId} に変えています（1〜3分）…`, 6000);
   const result = await waitAndRecord(p.key, last);
-  const done = `「${name}」を ${memberId} に移しました`;
+  const done = `「${name}」の作者を ${memberId} に変えました`;
   // 先輩の確認が要るときや、自信作の印が外れたとき
   if (isMoved(result) && result?.message) notify(`${done}。\n${result.message}`);
   else if (isMoved(result)) toast(done, 4000);
   else if (result?.timeout)
     notify(
-      `「${name}」を移した結果が、まだ届いていません。\n少しあとで、このページを開き直してください。`,
+      `「${name}」の作者を変えた結果が、まだ届いていません。\n少しあとで、このページを開き直してください。`,
     );
-  else notify(`「${name}」を移せませんでした。\n${result?.message ?? ""}`);
+  else notify(`「${name}」の作者を変えられませんでした。\n${result?.message ?? ""}`);
 }
 
 /** 移動が済んだか */
@@ -185,6 +191,10 @@ export const NO_HOW_TEXT =
 
 /** 提出の前に、直さないといけないところがあれば知らせる。あれば false */
 export function readyToSubmit(): boolean {
+  if (isMoving(getStudio().draft.lastSubmit)) {
+    notify("この作品の作者を変えています。終わってから提出してください。");
+    return false;
+  }
   const list = blockers();
   if (list.length)
     notify(`提出の前に直すところがあります:\n${list.map((t) => `・${t}`).join("\n")}`);

@@ -5,7 +5,7 @@ import {
   readMeta,
   setMetaFields,
 } from "../../packages/shared/src/index.ts";
-import { ask, askOk } from "./ask.ts";
+import { ask, askOk, notify } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import { readCovers } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
@@ -69,6 +69,10 @@ export async function openProject(p: Partial<Project>) {
 
 /** 作品を開く。ほかのIDの作品なら、メンバーIDを切り替えるか、今のIDに移すかを聞く。開いたら true */
 export async function openWork(p: Project): Promise<boolean> {
+  if (isMoving(p.lastSubmit)) {
+    notify("この作品の作者を変えています（1〜3分）。終わってから開いてください。");
+    return false;
+  }
   if (isMine(p)) {
     await openProject(p);
     return true;
@@ -76,15 +80,15 @@ export async function openWork(p: Project): Promise<boolean> {
   const { memberId } = getStudio().draft;
   const owner = ownerOf(p);
   const submitted = submittedOwner(p);
-  const canMove = memberId && !isMoving(p.lastSubmit);
   const title = readMeta(p.code).title || "この作品";
   const lines = [`「${title}」は ${owner} の作品です。`];
-  if (isMoving(p.lastSubmit)) lines.push(`今、${p.lastSubmit?.to} に移しています。`);
-  if (canMove && submitted)
-    lines.push("移すと、提出した作品なので1〜3分かかります。ギャラリーの作者の表示も変わります。");
+  if (memberId && submitted)
+    lines.push(
+      "提出した作品なので、作者を変えるのに1〜3分かかります。そのあいだは開けません。ギャラリーの作者の表示も変わります。",
+    );
   const choice = await ask(lines.join("\n"), [
-    { label: `${owner} に切り替えて開く`, value: "switch", look: "primary" },
-    ...(canMove ? [{ label: `${memberId} に移す`, value: "move" }] : []),
+    { label: `${owner} として開く`, value: "switch", look: "primary" },
+    ...(memberId ? [{ label: `ゲームの作者を ${memberId} に変える`, value: "move" }] : []),
     { label: "やめる", value: "cancel" },
   ]);
   if (choice === "switch") return changeIdentity(owner, p);
@@ -97,9 +101,12 @@ export async function openWork(p: Project): Promise<boolean> {
   return Boolean(moved);
 }
 
+/** 聞かずに開いてよい作品か（今のメンバーIDのもので、移している途中でない） */
+export const canOpen = (p: Project) => isMine(p) && !isMoving(p.lastSubmit);
+
 /** 今のメンバーIDの作品を開く（新しいものから）。なければ、新しい作品を始める */
 export async function openOwnWork() {
-  const mine = getStudio().projects.find((p) => isMine(p));
+  const mine = getStudio().projects.find(canOpen);
   await (mine ? openProject(mine) : startNewDraft());
 }
 

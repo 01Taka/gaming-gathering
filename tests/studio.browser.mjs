@@ -738,7 +738,7 @@ await run("studio", async () => {
   });
   // 学籍番号を入れていないので、作品のメンバーIDに切り替えるか聞く
   assert.match(
-    await choose(fresh, "2026-maple-otter に切り替えて開く"),
+    await choose(fresh, "2026-maple-otter として開く"),
     /は 2026-maple-otter の作品です/,
   );
   await until(async () => (await readAll(fresh)).projects.length === 1, "1作品の ZIP の読み込み");

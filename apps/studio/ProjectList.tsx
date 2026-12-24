@@ -112,9 +112,10 @@ function ProjectCard(props: {
 }) {
   const { project, current, favorite, other } = props;
   const { title, ver } = readMeta(project.code);
+  const moving = isMoving(project.lastSubmit); // 途中で変えないように、終わるまで何もできなくする
   const facts = [
     other && ownerOf(project),
-    other && isMoving(project.lastSubmit) && "移しています…",
+    moving && `作者を ${project.lastSubmit?.to} に変えています…`,
     favorite && "★ 自信作",
     ver !== null && `ver ${ver}`,
     !other && `オリジナル素材 ${ownIdsOf(project).length} 個`,
@@ -125,11 +126,13 @@ function ProjectCard(props: {
   return (
     <li
       className={cx(
-        "relative flex cursor-pointer items-center gap-3 rounded-lg border p-2 hover:border-accent",
+        "relative flex items-center gap-3 rounded-lg border p-2",
+        moving ? "opacity-50" : "cursor-pointer hover:border-accent",
         current ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-line bg-panel",
       )}
       aria-current={current || undefined}
-      onClick={() => open(project)}
+      aria-disabled={moving || undefined}
+      onClick={() => !moving && open(project)}
     >
       <WorkImage image={project.cover?.image} />
       {/* スマホの幅では、名前の右に「削除」、その下に説明だけを出し、文字の入る幅を広げる。
@@ -146,6 +149,7 @@ function ProjectCard(props: {
         <div className="flex flex-none gap-1.5 max-lg:contents">
           <Button
             size="small"
+            disabled={moving}
             look={current || other ? "plain" : "primary"}
             className="max-lg:sr-only"
           >
@@ -154,6 +158,7 @@ function ProjectCard(props: {
           <Button
             size="small"
             className="text-danger max-lg:flex max-lg:size-10 max-lg:items-center max-lg:justify-center max-lg:justify-self-end max-lg:border-0 max-lg:bg-transparent max-lg:p-0"
+            disabled={moving}
             aria-label={`${title || "作品"}を削除`}
             onClick={(e) => {
               e.stopPropagation();
