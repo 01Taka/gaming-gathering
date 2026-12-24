@@ -32,7 +32,8 @@ jobs:
       - run: npx prettier --check .
       - run: npm run build
 
-  # 2つに分けて、同時に動かす（順番に動かすと倍の時間がかかる）
+  # 90秒以内に終わるように、3台に分け、1台の中でもテストを同時に動かす（scripts/test-browser.mjs）。
+  # 1台に詰めすぎると、描画が遅れて時間切れになる。studio-flow は1つで場面を同時に動かすので、制作ページの組には入れない
   browser:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -43,8 +44,10 @@ jobs:
         include:
           - name: 制作ページ（ブラウザ）
             script: test:browser:studio
-          - name: 文化祭・サイト（ブラウザ）
+          - name: サイト・文化祭 1/2（ブラウザ）
             script: test:browser:site
+          - name: 作品の流れ・文化祭 2/2（ブラウザ）
+            script: test:browser:festival
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,13 +55,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run gg:build # 型は「テスト・lint・書式・ビルド」で見る
       - run: npm run ${{ matrix.script }}
 
   games:
-    name: 全作品の起動テスト（エンジンを変えたとき）
+    name: ${{ matrix.name }}（エンジンを変えたとき）
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 全作品の起動テスト
+            script: test:games
+          - name: 起動テストの確認
+            script: test:launch
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,6 +92,4 @@ jobs:
       - if: steps.changed.outputs.engine
         run: npm run gg:engine
       - if: steps.changed.outputs.engine
-        run: npm run test:launch
-      - if: steps.changed.outputs.engine
-        run: npm run test:games
+        run: npm run ${{ matrix.script }}

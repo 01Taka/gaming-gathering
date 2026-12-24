@@ -480,7 +480,10 @@ const tests = {
 };
 
 // 1つずつ別の Chrome で動かす。描画が重く、4つ同時だと遅い CI でゲームの時間が伸びて待ちきれないので、2つまで
-const queue = Object.entries(tests);
+// 1/2 のように渡すと、その分だけ動かす（CI で2台に分ける）
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const queue = Object.entries(tests).filter((_, i) => i % parts === part - 1);
+assert.ok(queue.length, `動かすテストがありません: ${process.argv[2]}`);
 let failed = 0;
 async function worker() {
   for (let t = queue.shift(); t; t = queue.shift()) {
