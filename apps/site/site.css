@@ -139,25 +139,41 @@ h2 {
   justify-content: space-between;
 }
 
-/* ギャラリー: 今日の1本 */
-.today {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
+/* ギャラリー: ピックアップ（pickup.ts） */
+.pickup {
   overflow: hidden;
   border-radius: var(--radius-l);
   background: var(--night);
   color: var(--night-ink);
 }
-.today-text {
+/* 縦のスクロールと拡大はブラウザに任せ、横の動きだけをスワイプに使う */
+.pickup-slides {
+  display: grid;
+  touch-action: pan-y pinch-zoom;
+}
+.pickup-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
+}
+.pickup-slide.is-on {
+  visibility: visible;
+  opacity: 1;
+}
+.pickup-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 4px;
   padding: clamp(20px, 3vw, 40px);
   color: var(--night-quiet);
 }
-.today-text h2 {
+.pickup-text h2 {
   margin: 4px 0 8px;
   color: var(--night-ink);
   font-size: clamp(24px, 3.6vw, 40px);
@@ -165,8 +181,9 @@ h2 {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.today-text button {
-  margin-top: 20px;
+/* 題名の長さが違っても、ボタンはいつも同じ場所 */
+.pickup-text h2 ~ button {
+  margin-top: auto;
   padding: 12px 32px;
   border: 0;
   border-radius: var(--radius-s);
@@ -177,8 +194,86 @@ h2 {
   font-weight: 700;
   cursor: pointer;
 }
-.today-text button:focus-visible {
+.pickup-text span:last-of-type {
+  margin-bottom: 20px;
+}
+.pickup :focus-visible {
   outline-color: var(--night-ink);
+  outline-offset: -3px;
+}
+/* 残り時間のバー。このアニメーションが終わると、次の作品に切り替わる */
+.pickup-bar {
+  height: 4px;
+  background: rgb(255 255 255 / 15%);
+}
+.pickup-bar span {
+  display: block;
+  height: 100%;
+  background: var(--star);
+  transform-origin: left;
+  animation: pickup-left 6s linear forwards;
+}
+@keyframes pickup-left {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.pickup:is(.is-held, .is-stopped, .is-away) .pickup-bar span,
+.pickup:has(.pickup-slides :focus-visible) .pickup-bar span {
+  animation-play-state: paused;
+}
+.pickup.is-stopped .pickup-bar span {
+  visibility: hidden;
+}
+.pickup-controls {
+  display: flex;
+  justify-content: center;
+  padding: 0 8px;
+}
+.pickup-controls button {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pickup-toggle {
+  flex: 0 0 44px;
+}
+.pickup-dot {
+  flex: 0 1 32px;
+  display: grid;
+  place-items: center;
+}
+.pickup-dot::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--night-quiet);
+  opacity: 0.6;
+}
+.pickup-dot[aria-current="true"]::before {
+  background: var(--star);
+  opacity: 1;
+}
+/* 動きを減らす設定の人には、自動で切り替えない（点とスワイプでは選べる） */
+@media (prefers-reduced-motion: reduce) {
+  .pickup-slide {
+    transition: none;
+  }
+  .pickup-bar span {
+    animation: none;
+    visibility: hidden;
+  }
+  .pickup-toggle {
+    display: none;
+  }
 }
 
 /* ギャラリー: 遊ぶ画面。画面の高さに収まる幅にする */
@@ -236,7 +331,7 @@ h2 {
 
 @media (max-width: 700px) {
   .doors,
-  .today {
+  .pickup-slide {
     grid-template-columns: 1fr;
   }
 }
