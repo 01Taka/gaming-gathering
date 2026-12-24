@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import {
   buttonLabel,
   buttonsAt,
-  FIRST_ENTER,
   knobAt,
   pickAngle,
   stickAngles,
@@ -43,11 +42,18 @@ assert.equal(at(eight, -32, 0.8, 0), 315);
 // 4方向では、ななめに入らない
 assert.equal(at(four, 40), 0);
 assert.equal(at(four, 50), 90);
-// 左右か上下に固定する向きを決めるときは、遊びが広い。入ったあとに抜ける所は同じ
-assert.equal(pickAngle(four, 0.45, 0, null), 0);
-assert.equal(pickAngle(four, 0.45, 0, null, FIRST_ENTER), null);
-assert.equal(pickAngle(four, 0.55, 0, null, FIRST_ENTER), 0);
-assert.equal(pickAngle(four, 0.25, 0, 0, FIRST_ENTER), 0);
+// 左右か上下に固定する向きを決めるときは、遊びが少し広く、ななめの近くでは決めない
+const first = (deg, tilt = 0.8) => {
+  const rad = (deg * Math.PI) / 180;
+  return pickAngle(four, Math.cos(rad) * tilt, Math.sin(rad) * tilt, null, true);
+};
+assert.equal(first(0, 0.33), null);
+assert.equal(first(0, 0.37), 0);
+for (const deg of [45, 135, -45, -135, 36, 54, -126]) assert.equal(first(deg), null, `${deg} 度`);
+assert.equal(first(34), 0);
+assert.equal(first(56), 90);
+assert.equal(first(146), 180);
+assert.equal(first(-124), 270);
 // 左右だけなら、指が上下にずれても効く。真上や真下では入らないが、そこから少し横へずらすと入る
 assert.equal(at(sides, 60), 0);
 assert.equal(at(sides, 120), 180);
