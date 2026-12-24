@@ -339,6 +339,9 @@ try {
   await pinIn("#cover-past", 2).click();
   assert.deepEqual([await pins(), await past()], [[second, first, hand], row.slice(0, 2)]);
   assert.ok(await pinIn("#cover-past", 0).isDisabled(), "4枚目は留められない");
+  await pinIn("#cover-past", 0).click({ force: true });
+  await until(() => page.getByText("ピン留めは3枚までです").isVisible(), "3枚までの知らせ");
+  assert.equal((await pins()).length, 3);
   const shots = [row[1], still];
   for (let i = 0; i < 4; i++) {
     await again();

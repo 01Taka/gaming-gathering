@@ -27,7 +27,7 @@ export function CoverArea() {
     <section className="flex flex-col gap-2.5" id="covers">
       <Heading
         title="サムネイル"
-        tip={`ギャラリーとタイトル画面に出る絵です。ゲームが終わる0.5秒前${isTouch ? "と、途中で閉じたときの場面" : "の場面"}を、自動で撮ります。最初の1枚はそのままサムネイルになり、2枚目からは候補に入ります。候補は5枚まで残り、古いものから消えます。青い枠が今のサムネイルで、候補の中にあるあいだは、先頭に残って消えません。残したい絵は、3枚までピン留めできます。「自動で撮る」のチェックを外すと、自分で撮れるようになります。「撮り直す」は裏で適当に遊んで1枚撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
+        tip={`ギャラリーとタイトル画面に出る絵です。ゲームが終わる0.5秒前${isTouch ? "と、途中で閉じたときの場面" : "の場面"}を、自動で撮ります。最初の1枚はそのままサムネイルになり、2枚目からは候補に入ります。候補は5枚まで残り、古いものから消えます。青い枠が今のサムネイルで、候補の中にあるあいだは、先頭に残って消えません。残したい絵は、右上のピンを押すと、3枚までピン留めできます。もう一度押すと外れます。「自動で撮る」のチェックを外すと、自分で撮れるようになります。「撮り直す」は裏で適当に遊んで1枚撮り、「遊びながら撮る」は${isTouch ? "、撮りたい場面で ✕ を押してから「サムネイルを撮る」で" : "好きな場面で X キーを押して"}撮ります。オリジナル素材は公開されないので、「代わり」の絵で写ります。`}
       />
       <div className="flex flex-wrap gap-4">
         <div className="relative aspect-video w-80 max-w-full flex-none overflow-hidden rounded-lg bg-linear-to-b from-(--cover-top) to-(--cover-bottom)">
@@ -103,22 +103,41 @@ export function CoverArea() {
   );
 }
 
-/** 選べる絵の列。絵を押すとサムネイルになり、下のボタンでピン留めする・外す */
+const FULL = `ピン留めは${PINS_MAX}枚までです。どれかを外すと留められます`;
+
+/** 画びょう。留めてあるときは塗りつぶす */
+const PinIcon = ({ filled }: { filled: boolean }) => (
+  <svg
+    className="size-4"
+    viewBox="0 0 24 24"
+    fill={filled ? "currentColor" : "none"}
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 17v5M9 3h6l-1 7 4 4v3H6v-3l4-4z" />
+  </svg>
+);
+
+/** 選べる絵の列。絵を押すとサムネイルになり、右上のピンで留める・外す */
 function Shots(props: { id: string; title: string; images: string[]; pinned?: boolean }) {
   const { id, title, images, pinned = false } = props;
   const now = useStudio((s) => s.draft.cover?.image);
   const full = useStudio((s) => !pinned && s.draft.coverPins.length >= PINS_MAX);
+  const pinLabel = pinned ? "ピン留めを外す" : "ピン留めする";
   if (!images.length) return null;
   return (
     <div id={id}>
       <span className="note">{title}</span>
       <ul className="mt-1 grid grid-cols-[repeat(5,minmax(0,120px))] gap-2 max-lg:grid-cols-3">
         {images.map((image, i) => (
-          <li key={image} className="flex flex-col gap-1">
+          <li key={image} className="relative">
             <button
               type="button"
               className={cx(
-                "cursor-pointer overflow-hidden rounded-lg border hover:border-accent",
+                "block w-full cursor-pointer overflow-hidden rounded-lg border hover:border-accent",
                 image === now ? "border-accent ring-2 ring-accent" : "border-line",
               )}
               data-ui="cover-choose"
@@ -132,15 +151,25 @@ function Shots(props: { id: string; title: string; images: string[]; pinned?: bo
                 alt={`${pinned ? "ピン留め" : "候補"} ${i + 1}`}
               />
             </button>
-            <Button
-              size="small"
+            {/* 押せる範囲は、見える丸より広くする */}
+            <button
+              type="button"
+              className="group absolute top-0 right-0 cursor-pointer p-1.5 aria-disabled:cursor-default"
               data-ui="cover-pin"
-              disabled={full}
-              title={full ? `ピン留めは${PINS_MAX}枚までです。どれかを外すと留められます` : ""}
-              onClick={() => togglePin(image)}
+              aria-label={pinLabel}
+              aria-disabled={full}
+              title={full ? FULL : pinLabel}
+              onClick={() => (full ? toast(FULL) : togglePin(image))}
             >
-              {pinned ? "外す" : "📌 留める"}
-            </Button>
+              <span
+                className={cx(
+                  "flex size-7 items-center justify-center rounded-full shadow group-aria-disabled:opacity-40",
+                  pinned ? "bg-white text-ink" : "bg-black/60 text-white",
+                )}
+              >
+                <PinIcon filled={pinned} />
+              </span>
+            </button>
           </li>
         ))}
       </ul>
