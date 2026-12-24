@@ -89,3 +89,64 @@ export function addTouchSettings(closeButton: HTMLElement, frame: () => HTMLIFra
   open.addEventListener("click", () => dialog.showModal());
   closeButton.before(open);
 }
+
+/** ブラウザの枠がない状態か（本当の全画面か、ホーム画面のアイコンから開いたとき） */
+const isBare = () =>
+  Boolean(document.fullscreenElement) ||
+  matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+
+/**
+ * 遊ぶ画面を、ブラウザの枠も消した全画面にする。押したときの処理の中でだけ働く。
+ * iPhone の Safari は動画のほかを全画面にできないので、false を返す
+ */
+export function enterFullscreen(player: HTMLElement): boolean {
+  if (!isTouch || !document.fullscreenEnabled) return false;
+  // リンクから直接開いたときなどは断られるが、そのままでも遊べる
+  if (!isBare() && navigator.userActivation?.isActive !== false)
+    player.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  return true;
+}
+
+export function leaveFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+/** 遊ぶ画面に「全画面」のボタンを足す。全画面にできない iPhone では、ホーム画面から開く方法を出す */
+export function addFullscreenButton(before: HTMLElement, player: HTMLElement) {
+  if (!isTouch) return;
+  const open = el("button", "player-fullscreen", "⛶");
+  open.type = "button";
+  open.setAttribute("aria-label", "全画面にする");
+  const update = () => (open.hidden = isBare());
+  update();
+  document.addEventListener("fullscreenchange", update);
+
+  const dialog = el("dialog", "touch-settings");
+  dialog.setAttribute("aria-label", "全画面で遊ぶには");
+  const steps = el("ol");
+  for (const step of [
+    "ブラウザの共有ボタン（□に↑）を押す",
+    "「ホーム画面に追加」を選ぶ",
+    "ホーム画面にできたアイコンから開く",
+  ])
+    steps.append(el("li", "", step));
+  const done = el("button", "", "とじる");
+  done.type = "button";
+  done.addEventListener("click", () => dialog.close());
+  dialog.append(
+    el("h2", "", "全画面で遊ぶには"),
+    el(
+      "p",
+      "",
+      "iPhone のブラウザは、ゲームを全画面にできません。ホーム画面から開くと、全画面で遊べます。",
+    ),
+    steps,
+    done,
+  );
+  document.body.append(dialog);
+
+  open.addEventListener("click", () => {
+    if (!enterFullscreen(player)) dialog.showModal();
+  });
+  before.before(open);
+}

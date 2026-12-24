@@ -351,6 +351,16 @@ body:has(.player.full) {
   padding-inline: 10px;
   font-size: 18px;
 }
+.player.full .player-bar .player-fullscreen {
+  margin-left: auto;
+  padding-inline: 10px;
+  font-size: 18px;
+}
+@media (orientation: portrait) {
+  .player.full .player-bar .player-fullscreen:not([hidden]) + .player-settings {
+    margin-left: 0;
+  }
+}
 .touch-settings {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 24px);
@@ -363,6 +373,9 @@ body:has(.player.full) {
 }
 .touch-settings::backdrop {
   background: rgb(0 0 0 / 60%);
+}
+.touch-settings li {
+  margin: 6px 0;
 }
 .touch-settings h2 {
   margin: 0 0 8px;
@@ -418,6 +431,15 @@ body:has(.player.full) {
   }
   .player.full #player-close {
     order: -1;
+  }
+  /* 画面の小さいスマホでもゲームにかからないように、「閉じる」の下に置く */
+  .player.full .player-bar .player-fullscreen {
+    position: absolute;
+    top: 46px;
+    left: 0;
+  }
+  .player.full .player-bar .player-settings {
+    margin-left: auto;
   }
   .player.full #player-close span {
     display: none;
