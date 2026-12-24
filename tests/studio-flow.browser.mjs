@@ -6,6 +6,7 @@
 //   ・作品の削除（Enter や Esc では消えない）
 //   ・提出の結果: 問い合わせだけの失敗は開き直すと直る。断られた出し直しは、前の結果を消さない
 //   ・提出のあとに変更すると、最新は提出済みでないと分かる
+//   ・自信作を選ぶ（数の上限、付け替え、断られたとき）
 //   ・学籍番号を直したときの、提出した作品の移動と、合言葉
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -38,8 +39,15 @@ const works = () => [
 
 /** 中継に届いた移動の依頼。「作品に」は、はじめの返事で断る */
 const moves = [];
+/** 中継に届いた自信作の付け替え */
+const picks = [];
 const browser = await openBrowser({
   onRelay(body) {
+    if (body.ticket === "t0000ng") return { ok: true, state: "ng", message: "2 本までです。" };
+    if (body.action === "favorite") {
+      picks.push(body);
+      return { ok: true, ticket: body.works.length > 2 ? "t0000ng" : "t000003" };
+    }
     if (body.action === "status") return { ok: true, state: "ok", message: "", prUrl: "" };
     if (body.action === "submit" && body.title === "届く")
       return { ok: true, ticket: body.ticket, cover: true };
@@ -409,6 +417,83 @@ const scenes = [
       await choose(page, "決定");
       const moved = async () => (await s.saved()).find((p) => p.key === "p2").submittedAs.memberId;
       await until(async () => (await moved()) !== OLD_ID, "移動の結果");
+    },
+  ),
+
+  // サイトにある4本のうち、3本がこのブラウザから提出したもの。2本まで選べる
+  scene(
+    "自信作を選ぶ",
+    {
+      projects: [
+        ...works(),
+        { key: "p3", updatedAt: 0, gameId: NEW, code: game("作品さん", NEW, 1), cover: true },
+      ].map((p) => ({
+        ...p,
+        submitKey: p.key.slice(1).repeat(64),
+        submittedAs: { memberId: OLD_ID, gameId: p.gameId },
+      })),
+      settings,
+      site: {
+        builtAt: 1,
+        games: [
+          [A, "作品いち", true],
+          [B, "作品に", false],
+          [NEW, "作品さん", false],
+          ["other234", "別のPCの作品", false],
+        ].map(([id, title, favorite]) => ({
+          path: `games/2026/${OLD_ID}/${id}-test`,
+          title,
+          favorite,
+        })),
+      },
+    },
+    async (s) => {
+      const { page } = s;
+      const shot = async (name) =>
+        process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+      const open = page.locator("#pick-favorites");
+      const item = (title) => page.locator("#favorite-dialog li button", { hasText: title });
+      const marked = () => page.locator("#project-list li", { hasText: "★ 自信作" }).count();
+      await s.playing();
+      await page.click('[data-tab="projects"]');
+      assert.equal(await marked(), 1);
+      await open.click();
+      assert.equal(await page.innerText("#favorite-count"), "1 / 2 本");
+      assert.equal(await item("作品いち").getAttribute("aria-pressed"), "true");
+      assert.ok(await item("別のPC").isDisabled());
+      await item("作品に").click();
+      assert.ok(await item("作品さん").isDisabled(), "上限まで選んだら、ほかは選べない");
+      await shot("favorite-dialog");
+      await item("作品いち").click();
+      await page.click("#favorite-save");
+      await until(async () => (await marked()) === 1 && (await open.isEnabled()), "結果が届く");
+      // 変わったものだけを、その作品の鍵で送る
+      assert.deepEqual(
+        picks[0].works.sort((a, b) => a.gameId.localeCompare(b.gameId)),
+        [
+          { gameId: A, key: "1".repeat(64), on: false },
+          { gameId: B, key: "2".repeat(64), on: true },
+        ],
+      );
+      await page.locator("#project-list li", { hasText: "作品に" }).getByText("★ 自信作").waitFor();
+      await shot("favorite-list");
+      // サイトの公開が追いつく前に開き直しても、変えたあとのまま
+      await page.reload();
+      await s.playing();
+      await page.click('[data-tab="projects"]');
+      await page.locator("#project-list li", { hasText: "作品に" }).getByText("★ 自信作").waitFor();
+      // 変えなければ送らない
+      await open.click();
+      await page.click("#favorite-save");
+      assert.equal(picks.length, 1);
+      // 断られたら、わけを出して、印は前のまま
+      await open.click();
+      await item("作品に").click();
+      await item("作品いち").click();
+      await item("作品さん").click();
+      await page.click("#favorite-save");
+      assert.match(await choose(page), /2 本までです/);
+      assert.equal(await marked(), 1);
     },
   ),
 ];

@@ -276,16 +276,73 @@ h2 {
   max-width: max(320px, calc((100vh - 110px) * 16 / 9));
   margin: 0 auto;
 }
-/* ギャラリー: 操作の絞り込み */
+/* ギャラリー: 絞り込み。押すと、一覧の手前に開く */
 .filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-s);
+  position: relative;
+  width: fit-content;
   margin-top: 24px;
 }
-.filter > span {
+.filter summary {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  list-style: none;
+}
+.filter summary::-webkit-details-marker {
+  display: none;
+}
+.filter summary::after {
+  content: "";
+  width: 10px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.filter[open] summary::after {
+  transform: scaleY(-1);
+}
+.filter.is-on summary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.filter-panel {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+}
+.filter-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.filter-panel input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.filter-panel fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filter-panel legend {
+  padding: 8px 0 0;
   color: var(--quiet);
+  font-size: 13px;
+}
+#favorites-only {
+  border-bottom: 1px solid var(--line);
 }
 .chip {
   min-height: 40px;

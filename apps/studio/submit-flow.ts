@@ -48,7 +48,7 @@ async function updateProject(key: string, fields: Partial<Project>) {
 }
 
 /** 合言葉がいるとき・違うとき・変わったときは聞いて、もう一度送る。合うか、「やめる」を押すまで聞く */
-async function withPassphrase(
+export async function withPassphrase(
   send: (passphrase: string) => Promise<RelayAnswer>,
 ): Promise<RelayAnswer> {
   let passphrase = (await getSetting<string>("submitPassphrase").catch(() => "")) || "";

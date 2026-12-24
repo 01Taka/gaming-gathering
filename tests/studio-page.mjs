@@ -79,8 +79,8 @@ export async function openBrowser({ onRelay } = {}) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
 
-  /** 作品と設定を入れてから、制作ページを開く（作品の cover: true は、黒いサムネイルになる。device は、画面の大きさなど）。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
-  async function openStudio({ projects = [], settings = {}, device } = {}) {
+  /** 作品と設定を入れてから、制作ページを開く（作品の cover: true は、黒いサムネイルになる。site は config.js の値の上書き、device は画面の大きさなど）。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
+  async function openStudio({ projects = [], settings = {}, site, device } = {}) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       ...device,
@@ -93,6 +93,16 @@ export async function openBrowser({ onRelay } = {}) {
           body: JSON.stringify(onRelay(JSON.parse(route.request().postData()))),
         }),
       );
+    if (site)
+      await context.addInitScript((site) => {
+        let value;
+        Object.defineProperty(window, "GG_SITE", {
+          get: () => value,
+          set: (v) => {
+            value = { ...v, ...site };
+          },
+        });
+      }, site);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];

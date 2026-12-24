@@ -1,12 +1,15 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ownIdsOf } from "./asset-state.ts";
 import type { Project } from "./db.ts";
+import { FavoriteButton } from "./FavoriteDialog.tsx";
+import { postedWorks } from "./favorites.ts";
 import { Button, cx, Heading } from "./kit.tsx";
 import { openProject, removeProject, startNewDraft } from "./projects.ts";
 import { getStudio, useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 import { shortTime } from "./versions.ts";
 import { showTab } from "./views.ts";
+import { WorkImage } from "./WorkImage.tsx";
 
 /** 「＋ 新しい作品を作る」 */
 async function start() {
@@ -25,10 +28,16 @@ async function open(p: Project) {
 
 /** 📁 作品一覧 */
 export function ProjectList() {
-  const projects = useStudio((s) => s.projects);
+  const studio = useStudio();
+  const { projects } = studio;
   const key = useStudio((s) => s.draft.key);
   useStudio((s) => s.assetsRead); // 素材の数が変わる
   if (!projects.length) return <FirstWork />;
+  const favorites = new Set(
+    postedWorks(studio)
+      .filter((w) => w.favorite)
+      .map((w) => w.gameId),
+  );
   return (
     <>
       <Heading
@@ -42,13 +51,19 @@ export function ProjectList() {
           </>
         }
       >
+        <FavoriteButton />
         <Button look="primary" id="new-project" onClick={start}>
           ＋ 新しい作品を作る
         </Button>
       </Heading>
       <ul className="flex flex-col gap-2" id="project-list">
         {projects.map((p) => (
-          <ProjectCard key={p.key} project={p} current={p.key === key} />
+          <ProjectCard
+            key={p.key}
+            project={p}
+            current={p.key === key}
+            favorite={Boolean(p.submitKey) && favorites.has(p.gameId)}
+          />
         ))}
       </ul>
     </>
@@ -67,9 +82,11 @@ function FirstWork() {
   );
 }
 
-function ProjectCard({ project, current }: { project: Project; current: boolean }) {
+function ProjectCard(props: { project: Project; current: boolean; favorite: boolean }) {
+  const { project, current, favorite } = props;
   const { title, ver } = readMeta(project.code);
   const facts = [
+    favorite && "★ 自信作",
     ver !== null && `ver ${ver}`,
     `オリジナル素材 ${ownIdsOf(project).length} 個`,
     project.updatedAt && `更新 ${shortTime(project.updatedAt)}`,
@@ -85,7 +102,7 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
       aria-current={current || undefined}
       onClick={() => open(project)}
     >
-      <Cover image={project.cover?.image} />
+      <WorkImage image={project.cover?.image} />
       {/* スマホの幅では、名前の右に「削除」、その下に説明だけを出し、文字の入る幅を広げる。
           カードを押せば開くので「開く」は見せず、読み上げのためにだけ残す */}
       <div className="flex min-w-0 flex-1 items-center gap-3 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:gap-x-1.5 max-lg:gap-y-0">
@@ -117,13 +134,6 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
       </div>
     </li>
   );
-}
-
-/** 作品のサムネイル。まだなければ、ギャラリーと同じ紺色 */
-function Cover({ image }: { image?: string }) {
-  const shape = "aspect-video w-28 flex-none rounded-md";
-  if (image) return <img className={cx(shape, "object-cover")} src={image} alt="" />;
-  return <div className={cx(shape, "bg-linear-to-b from-(--cover-top) to-(--cover-bottom)")} />;
 }
 
 const TrashIcon = ({ className }: { className: string }) => (

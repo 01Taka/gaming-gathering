@@ -6,6 +6,7 @@ export * from "./ai-answer.ts";
 export * from "./control-icons.ts";
 export * from "./controls.ts";
 export * from "./cover.ts";
+export * from "./favorite.ts";
 export * from "./files.ts";
 export * from "./game-code.ts";
 export * from "./library.ts";

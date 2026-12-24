@@ -19,6 +19,7 @@ import { build } from "vite";
 import {
   COVER_FILE,
   coverProblem,
+  FAVORITE_FILE,
   hideMeta,
   controlItems,
   readMeta,
@@ -87,6 +88,7 @@ const games = listGameRefs(gamesDir).map((ref) => {
     controls: meta.controls,
     timeLimit: meta.timeLimit,
     cover: hasCover(join(gamesDir, ref, COVER_FILE)),
+    favorite: existsSync(join(gamesDir, ref, FAVORITE_FILE)),
   };
 });
 
@@ -285,19 +287,21 @@ writeFileSync(
     .replace(versionMarker, engineVersion),
 );
 
-const listed = games.map(({ path, group, title, author, controls, cover }) => ({
+const listed = games.map(({ path, group, title, author, controls, cover, favorite }) => ({
   path,
   group,
   title,
   author,
   controls,
   cover,
+  favorite,
 }));
 const config = {
   repo,
   feedbackUrl,
   submitUrl,
   engineVersion,
+  builtAt: Date.now(),
   samples: listed.filter((g) => g.group === "samples"),
   games: listed.filter((g) => g.group !== "samples"),
 };

@@ -8,5 +8,9 @@ interface Window {
     feedbackUrl?: string;
     /** ワンクリック提出の送り先（なければ、ZIP と GitHub で提出する） */
     submitUrl?: string;
+    /** このサイトを作った時刻 */
+    builtAt?: number;
+    /** 公開されている作品 */
+    games?: { path: string; title: string; cover?: boolean; favorite?: boolean }[];
   };
 }

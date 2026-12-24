@@ -5,6 +5,7 @@ import { App } from "./App.tsx";
 import { loadLibrary, refreshOwnAssets } from "./asset-store.ts";
 import { refreshBackupInfo } from "./backup-all.ts";
 import { askPersist, getSetting, listProjects } from "./db.ts";
+import type { Favorites } from "./favorites.ts";
 import { flush } from "./feedback.ts";
 import { runGame, takeShot } from "./game.ts";
 import { hasMemberId, setIdentity, whenIdentityChanges } from "./identity.ts";
@@ -35,6 +36,7 @@ async function start() {
     autoClear: (await setting("autoClearForm")) !== false,
     sendFeedback: (await setting("sendFeedback")) !== false,
     pendingId: (await setting<string>("pendingGameId")) || "",
+    favorites: (await setting<Favorites>("favorites")) ?? null,
     projects: await listProjects().catch(() => []),
   });
   const studentId = (await setting<string>("studentId")) || "";

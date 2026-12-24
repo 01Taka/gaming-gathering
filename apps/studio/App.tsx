@@ -6,6 +6,7 @@ import { AssetEditor } from "./AssetEditor.tsx";
 import { BackupRemind } from "./BackupArea.tsx";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import { DevEditor } from "./DevEditor.tsx";
+import { FavoriteDialog } from "./FavoriteDialog.tsx";
 import { cx, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { OwnAdd } from "./OwnAdd.tsx";
 import { PasteDialog } from "./PasteDialog.tsx";
@@ -29,6 +30,7 @@ export function App() {
       <PhoneNav />
       <StudentDialog />
       <PasteDialog />
+      <FavoriteDialog />
       <ChoiceDialog />
       <Picker />
       <OwnAdd />

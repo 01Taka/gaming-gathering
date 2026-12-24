@@ -29,9 +29,17 @@
         </div>
         <div class="stage" id="stage"></div>
       </section>
-      <div class="filter" id="filter" role="group" aria-label="使う操作">
-        <span>使う操作</span>
-      </div>
+      <details class="filter" id="filter">
+        <summary class="chip" id="filter-open">フィルター</summary>
+        <div class="filter-panel">
+          <label id="favorites-only" title="作った人が選んだおすすめ">
+            <input type="checkbox" />★ 自信作だけ
+          </label>
+          <fieldset id="filter-keys">
+            <legend>使う操作</legend>
+          </fieldset>
+        </div>
+      </details>
       <p class="empty" id="filter-count" aria-live="polite"></p>
       <div id="groups"></div>
     </main>
@@ -130,33 +138,47 @@
 
       // ---------------- 絞り込み ----------------
       // 使ってよい操作を選ぶと、それだけで遊べる作品を残す（文化祭のセットを選ぶときにも使う）
-      const isOn = (button) => button.getAttribute("aria-pressed") === "true";
-      const buttons = Object.entries(CONTROL_KINDS).map(([kind, name]) => {
-        const button = el("button", "chip", name.replace(/（.*/, ""));
-        button.type = "button";
-        button.value = kind;
-        button.title = name;
-        button.setAttribute("aria-pressed", "true");
-        button.addEventListener("click", () => {
-          button.setAttribute("aria-pressed", String(!isOn(button)));
-          filter();
-        });
-        $("filter").append(button);
-        return button;
+      const keys = Object.entries(CONTROL_KINDS).map(([kind, name]) => {
+        const label = el("label");
+        const box = el("input");
+        box.type = "checkbox";
+        box.value = kind;
+        box.checked = true;
+        label.append(box, name.replace(/（.*/, ""));
+        label.title = name;
+        $("filter-keys").append(label);
+        return box;
+      });
+      const favorites = $("favorites-only").querySelector("input");
+      $("filter").addEventListener("change", filter);
+      // 外を押すか Esc キーで閉じる
+      const closeFilter = () => ($("filter").open = false);
+      document.addEventListener("click", (e) => {
+        if (!$("filter").contains(e.target)) closeFilter();
+      });
+      $("filter").addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        closeFilter();
+        $("filter-open").focus();
       });
 
       function filter() {
-        const ok = buttons.filter(isOn).map((b) => b.value);
-        for (const e of entries)
-          e.card.hidden = !controlKinds(e.work.controls).every((k) => ok.includes(k));
+        const ok = keys.filter((box) => box.checked).map((box) => box.value);
+        const byKeys = ok.length < keys.length;
+        const only = favorites.checked;
+        $("filter").classList.toggle("is-on", byKeys || only); // 閉じていても、絞り込み中だと分かるように
+        for (const { work, card } of entries)
+          card.hidden =
+            (only && !work.favorite) || !controlKinds(work.controls).every((k) => ok.includes(k));
         const shown = entries.filter((e) => !e.card.hidden);
         for (const e of entries) e.section.hidden = !shown.some((s) => s.section === e.section);
+        const what = (byKeys ? "この操作だけで遊べる" : "") + (only ? "自信作" : "作品");
         $("filter-count").textContent =
-          ok.length === buttons.length
+          !byKeys && !only
             ? ""
             : shown.length
-              ? `この操作だけで遊べる作品: ${shown.length} 本（全 ${entries.length} 本）`
-              : "この操作だけで遊べる作品はありません";
+              ? `${what}: ${shown.length} 本（全 ${entries.length} 本）`
+              : `${what}はありません`;
       }
       filter();
 

@@ -1,7 +1,8 @@
-// GitHub Actions で動く: 作品を受け取ってチェックし、PR を作る。受け取り方は3つ。
+// GitHub Actions で動く: 作品を受け取ってチェックし、PR を作る。受け取り方は4つ。
 //   ・Issue フォーム「[提出]」（ZIP を添付）                       … issues イベント
 //   ・制作ページの「🚀 提出する」（中継の Apps Script から）       … workflow_dispatch（mode: submit）
 //   ・学籍番号を直した人の作品の移動（中継の Apps Script から）     … workflow_dispatch（mode: move）
+//   ・自信作の印の付け替え（中継の Apps Script から）               … workflow_dispatch（mode: favorite）。PR は作らず main に入れる
 // 中継は作品の鍵を確かめてから呼ぶので、ここでは鍵を見ない。結果は中継に知らせる（GG_RELAY_URL）。
 // Issue の本文と作品の中身は生徒が書いたものなので、決まった形のもの以外は使わず、コードも実行しない。
 // 作品を実際に動かす起動テスト（scripts/launch-test.mjs）は、書き込みの権限もトークンもない別のジョブで並べて動かす
@@ -21,6 +22,7 @@ import {
   controlsText,
   COVER_FILE,
   coverBytes,
+  FAVORITE_FILE,
   GAME_ID_RE,
   LIMITS,
   MEMBER_ID_RE,
@@ -30,6 +32,7 @@ import {
   workFolderName,
 } from "../packages/shared/src/index.ts";
 import { festivalRefs, manualReason } from "./auto-merge.mjs";
+import { applyFavorites, parseMarks } from "./favorites.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const token = process.env.GITHUB_TOKEN;
@@ -266,16 +269,21 @@ async function mergeSubmission(prNumber) {
       reason: "自動で載せられなかったので、先輩が確かめてから載ります。",
     };
   }
+  await deploySite();
+  return { merged: true, reason: "" };
+}
+
+/** サイトの公開を始める */
+async function deploySite() {
   try {
     await api("POST", `/repos/${repo}/actions/workflows/${PAGES_WORKFLOW}/dispatches`, {
       ref: defaultBranch,
     });
   } catch (err) {
-    // マージはできている。次に main が変わったときに一緒に公開される
+    // main には入っている。次に main が変わったときに一緒に公開される
     console.error("サイトの公開を始められませんでした", err);
     process.exitCode = 1;
   }
-  return { merged: true, reason: "" };
 }
 
 /** 起動テストの結果を、PR・Issue・中継に知らせる（PR を作ったあと。GG_STAGE=launch-report） */
@@ -412,10 +420,12 @@ async function submitWork({ memberId, formGameId, files, origin, mainSha }) {
   // サムネイルが送られてこなければ（中継が前の版のときなど）、前のものを残す
   const coverFile = join(dir, COVER_FILE);
   const cover = work.cover ?? (existsSync(coverFile) ? readFileSync(coverFile) : null);
+  const favorite = existsSync(join(dir, FAVORITE_FILE)); // 出し直しても、自信作のまま
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "game.js"), work.code);
   if (cover) writeFileSync(coverFile, cover);
+  if (favorite) writeFileSync(join(dir, FAVORITE_FILE), "");
 
   const label = work.meta.title || gameId;
   const from =
@@ -579,6 +589,29 @@ async function moveWork({ from, to, gameId, ticket, mainSha }) {
   return { state: "ok", errors: [], warnings: notes, prUrl: pr.html_url };
 }
 
+// ---------------- 自信作 ----------------
+
+/** 自信作の印を付け替えて、main に入れる。ほかの人の変更とぶつかったら、最新の main でやり直す */
+async function markFavorites({ memberId, marks }) {
+  for (let left = 4; ; left--) {
+    const { errors, paths } = applyFavorites(root, memberId, marks);
+    if (errors.length) return { state: "ng", errors, warnings: [] };
+    if (!paths.length) return { state: "same", errors: [], warnings: [] };
+    git("add", "--all", "--", ...paths);
+    git("commit", "-m", `自信作の付け替え（${memberId}）`);
+    try {
+      git("push", "origin", `HEAD:refs/heads/${defaultBranch}`);
+      break;
+    } catch (err) {
+      if (!left) throw err;
+      git("fetch", "--depth=1", "origin", `refs/heads/${defaultBranch}`);
+      git("reset", "--hard", "FETCH_HEAD");
+    }
+  }
+  await deploySite();
+  return { state: "ok", errors: [], warnings: [] };
+}
+
 // ---------------- 結果の知らせ方 ----------------
 
 function relayMessage(result) {
@@ -719,7 +752,7 @@ async function fromIssue(mainSha) {
   );
 }
 
-// ---------------- 中継（制作ページ）からの提出・移動 ----------------
+// ---------------- 中継（制作ページ）からの提出・移動・自信作 ----------------
 
 async function fromRelay(inputs, mainSha) {
   const { mode, ticket, member, game, from } = inputs;
@@ -729,6 +762,11 @@ async function fromRelay(inputs, mainSha) {
   if (mode === "move") {
     if (!MEMBER_ID_RE.test(from) || from === member) throw new Error("移動元が正しくありません");
     return moveWork({ from, to: member, gameId: game, ticket, mainSha });
+  }
+  if (mode === "favorite") {
+    const marks = parseMarks(inputs.marks);
+    if (!marks) throw new Error("自信作の指定が正しくありません");
+    return markFavorites({ memberId: member, marks });
   }
   if (mode !== "submit") throw new Error(`知らない mode です: ${mode}`);
 

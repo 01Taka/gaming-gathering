@@ -105,7 +105,7 @@ export function currentState(
   return s.codeHash ? "latest" : "unknown";
 }
 
-async function call(body: Record<string, string>): Promise<RelayAnswer> {
+async function call(body: Record<string, unknown>): Promise<RelayAnswer> {
   let res;
   try {
     res = await fetch(submitUrl, {
@@ -142,7 +142,7 @@ const newTicket = () => {
  * 送る。返事が正しく届かなかったときは、受け付けられているかを受付番号で確かめる（Apps Script は、
  * 受け付けたのに返事だけがおかしいことがある）。受付番号を受け取らない前の中継では「見つからない」になる
  */
-async function send(body: Record<string, string>): Promise<RelayAnswer> {
+async function send(body: Record<string, unknown>): Promise<RelayAnswer> {
   const ticket = newTicket();
   const r = await call({ ...body, ticket });
   if (r.ok || r.code !== "network") return r;
@@ -179,6 +179,19 @@ export const sendMove = (o: {
   key: string;
   title: string;
 }) => send({ action: "move", ...o });
+
+/** 自信作の印を付け替える。works は、変える作品だけ */
+export async function sendFavorite(o: {
+  passphrase: string;
+  memberId: string;
+  works: { gameId: string; key: string; on: boolean }[];
+}): Promise<RelayAnswer> {
+  const r = await send({ action: "favorite", ...o });
+  // 自信作を知らない、前の版の中継
+  if (r.message === "知らない action です")
+    return { ...r, message: "受け付けの準備がまだできていません。部員に知らせてください。" };
+  return r;
+}
 
 const askStatus = (ticket: string) => call({ action: "status", ticket });
 

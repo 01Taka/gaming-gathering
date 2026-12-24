@@ -1,6 +1,6 @@
 // ワンクリック提出の中継（Google Apps Script のウェブアプリ）。
-// 制作ページの「🚀 提出する」と作品の移動を受け、作品の鍵を確かめてから、
-// GitHub に作品を置き、GitHub Actions の「作品の提出」を動かす（action: submit / move / status / report）。
+// 制作ページの「🚀 提出する」・作品の移動・自信作の付け替えを受け、作品の鍵を確かめてから、
+// GitHub に作品を置き、GitHub Actions の「作品の提出」を動かす（action: submit / move / favorite / status / report）。
 // GitHub のトークンを持つので、改善案のシート（tools/feedback-sheet）とは別の、管理者だけが開けるスプレッドシートに付ける。
 // 使い方は同じフォルダの README.md を見てください。
 
@@ -47,6 +47,8 @@ const MAX_CODE = 200 * 1024;
 // サムネイル（JPEG の data URL。300 KB まで）。中身は GitHub Actions が確かめる
 const COVER_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_COVER = 420 * 1024;
+// 自信作の付け替えで、1回に送れる作品の数（5本を全部入れ替えると10）
+const MAX_MARKS = 20;
 // 送りすぎ防止（1時間あたり）
 const RATE_PER_MEMBER = 12;
 const RATE_ALL = 120;
@@ -95,6 +97,7 @@ function doPost(e) {
       return json(fail("busy", "混み合っています。少し待ってから、もう一度試してください。"));
     if (body.action === "submit") return json(handleSubmit(body));
     if (body.action === "move") return json(handleMove(body));
+    if (body.action === "favorite") return json(handleFavorite(body));
     if (body.action === "report") return json(handleReport(body));
     if (body.action === "launch") return json(handleLaunch(body));
     return json(fail("invalid", "知らない action です"));
@@ -280,6 +283,65 @@ function handleMove(body) {
     "",
     "",
     clean(body.title, 100),
+  ]);
+  return { ok: true, ticket };
+}
+
+/**
+ * 自信作の付け替え: { action: "favorite", ticket?, passphrase, memberId, works: [{ gameId, key, on }] }
+ * works は変える作品だけ。どの作品も鍵が合うときだけ受け付ける。何本まで付けられるかは GitHub Actions が確かめる
+ */
+function handleFavorite(body) {
+  const conf = config();
+  if (!conf.ready)
+    return fail("setup", "ワンクリック提出の準備ができていません（部員に知らせてください）");
+  const bad = checkPassphrase(conf, body.passphrase);
+  if (bad) return bad;
+
+  const memberId = String(body.memberId || "");
+  if (!MEMBER_ID_RE.test(memberId)) return fail("invalid", "メンバーIDが正しくありません");
+  const works = Array.isArray(body.works) ? body.works : [];
+  if (!works.length || works.length > MAX_MARKS)
+    return fail("invalid", "自信作の指定が正しくありません");
+  const keys = keySheet();
+  const marks = [];
+  for (const work of works) {
+    const gameId = String((work && work.gameId) || "");
+    const key = String((work && work.key) || "");
+    if (!GAME_ID_RE.test(gameId) || !KEY_RE.test(key))
+      return fail("invalid", "自信作の指定が正しくありません");
+    const row = findKeyRow(keys, memberId, gameId);
+    if (!row || row.hash !== sha256(key))
+      return fail(
+        "key",
+        `作品「${gameId}」は、このブラウザから提出した作品ではないので変えられません。`,
+      );
+    marks.push(`${gameId}:${work.on === true ? "on" : "off"}`);
+  }
+  const limited = rateLimit(memberId);
+  if (limited) return limited;
+
+  const ticket = takeTicket(body.ticket);
+  dispatch(conf, defaultBranch(conf), {
+    mode: "favorite",
+    ticket,
+    member: memberId,
+    game: String(works[0].gameId),
+    from: "",
+    marks: marks.join(","),
+  });
+  logSheet().appendRow([
+    new Date(),
+    ticket,
+    "自信作",
+    memberId,
+    marks.join(","),
+    "",
+    "受付",
+    "",
+    "",
+    "",
+    "",
   ]);
   return { ok: true, ticket };
 }

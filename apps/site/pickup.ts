@@ -2,11 +2,12 @@
 //   ・次の作品までのバー（CSS のアニメーション）が、そのままタイマーになる。満ちたら切り替わる。バーが止まれば、切り替えも止まる
 //   ・カーソルを乗せている間、指で触れている間、キーボードで選んでいる間は止まる（押す瞬間に変わらないように）
 //   ・次の作品は、まだ出ていないものから抽選する。全部出たら、また全部から抽選する。
+//     自信作は、ほかの作品より2倍当たりやすい（ひと回りの中で早めに出る。ほかの作品も必ず出る）。
 //     出た作品の記録はこの画面の中だけに持つので、別のページへ移ると消える
 //   ・前へ・次へのボタンかスワイプで自分で動かすか、停止ボタンを押したら、再生ボタンを押すまで進めない
 //   ・カーソルを乗せたまま再生ボタンを押したら、離れてもう一度乗せるまでは進める
 //   ・動きを減らす設定の人には、自動で切り替えない（site.css）
-import { coverOf, el, keysOf, type SiteWork } from "./works.ts";
+import { coverOf, el, FAVORITE, keysOf, type SiteWork } from "./works.ts";
 
 /** 自動で切り替わった直後の「遊ぶ」は、前の作品を押そうとしたものなので無視する（ミリ秒） */
 const JUST_CHANGED = 400;
@@ -14,7 +15,10 @@ const JUST_CHANGED = 400;
 const SWIPE = 40;
 
 /** 1番目の作品（0）から始めて、出す順番を決めていく。戻れるように、出た順に覚えておく */
-function lottery(count: number) {
+function lottery(works: SiteWork[]) {
+  const count = works.length;
+  /** くじの数。自信作は2枚入れる */
+  const tickets = (i: number) => (works[i].favorite ? [i, i] : [i]);
   const order = [0];
   let left: number[] = []; // まだ出ていない作品
   for (let i = 1; i < count; i++) left.push(i);
@@ -23,7 +27,7 @@ function lottery(count: number) {
       const last = order[order.length - 1];
       if (!left.length) left = [...Array(count).keys()];
       // ひと回りした直後に、同じ作品が続かないようにする
-      const choices = left.filter((i) => i !== last);
+      const choices = left.filter((i) => i !== last).flatMap(tickets);
       const drawn = choices[Math.floor(Math.random() * choices.length)];
       left = left.filter((i) => i !== drawn);
       order.push(drawn);
@@ -38,7 +42,7 @@ export function showPickup(
   play: (work: SiteWork, from: HTMLElement) => void,
 ) {
   if (!works.length) return;
-  const at = lottery(works.length);
+  const at = lottery(works);
   let position = 0;
   let changedAt = -Infinity;
 
@@ -57,7 +61,7 @@ export function showPickup(
       play(work, button);
     });
     text.append(
-      el("span", "", "ピックアップ"),
+      el("span", "", work.favorite ? `ピックアップ・${FAVORITE}` : "ピックアップ"),
       el("h2", "", work.title),
       el("span", "", work.author ? `作: ${work.author}` : ""),
       el("span", "", keysOf(work)),
