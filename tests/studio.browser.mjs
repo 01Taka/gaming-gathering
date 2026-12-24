@@ -247,7 +247,10 @@ try {
   // 取り込むと、変更として覚えておき、目立たせる。コードは変わらない
   const start = await codeNow();
   await row("ジャンプ").getByText("この作品に取り込む").click();
-  assert.ok(await row("ジャンプ").getByText("取り込み済み").isDisabled());
+  // 間違えて取り込んでも、選ぶ画面を閉じずにやめられる
+  await row("ジャンプ").getByText("取り込みをやめる").click();
+  await row("ジャンプ").getByText("この作品に取り込む").click();
+  await row("ジャンプ").getByText("取り込み済み").waitFor();
   await shot("picker-own");
   await close();
   assert.match(await bar.innerText(), /素材の変更が、まだゲームに入っていません/);

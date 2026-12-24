@@ -18,8 +18,8 @@ const LOOKS = {
   link: "border-transparent text-[13px] text-quiet underline hover:enabled:text-ink",
 };
 const SIZES = {
-  small: "px-2.5 py-1 text-[13px]",
-  normal: "px-3.5 py-1.5",
+  small: "px-2.5 py-1 text-[13px] max-lg:py-2.5",
+  normal: "px-3.5 py-1.5 max-lg:py-2",
   big: "px-6 py-2.5 text-lg",
 };
 
@@ -67,7 +67,7 @@ export function Segments<T extends string>(props: {
           data-value={name}
           aria-checked={name === value}
           className={cx(
-            "flex-1 cursor-pointer rounded-md px-3 py-1.5",
+            "flex-1 cursor-pointer rounded-md px-3 py-1.5 max-lg:py-2",
             name === value ? "bg-panel font-bold text-accent shadow-sm" : "text-quiet",
           )}
           onClick={() => onSelect(name)}
@@ -94,7 +94,7 @@ export function Tab({
       aria-selected={selected}
       className={cx(
         "-mb-px cursor-pointer rounded-t-lg border px-3.5 py-2",
-        "max-lg:relative max-lg:mb-0 max-lg:flex-1 max-lg:rounded-md max-lg:border-0 max-lg:px-1 max-lg:text-sm",
+        "max-lg:relative max-lg:mb-0 max-lg:flex-1 max-lg:rounded-md max-lg:border-0 max-lg:px-1 max-lg:py-2.5 max-lg:text-sm",
         selected
           ? "border-line border-b-panel bg-panel font-bold max-lg:text-accent max-lg:shadow-sm"
           : "border-transparent text-quiet hover:text-ink",
@@ -172,7 +172,10 @@ export function Box({
 export function InlineLabel({ className, ...props }: ComponentProps<"label">) {
   return (
     <label
-      className={cx("inline-flex items-center gap-1.5 text-sm select-none", className)}
+      className={cx(
+        "inline-flex items-center gap-1.5 text-sm select-none max-lg:min-h-10",
+        className,
+      )}
       {...props}
     />
   );

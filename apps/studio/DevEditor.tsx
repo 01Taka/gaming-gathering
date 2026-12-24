@@ -281,7 +281,10 @@ function FieldRow(props: InputProps & { field: Field }) {
   const { id, field, value, onChange } = props;
   const check = field.type === "check";
   const label = (
-    <label htmlFor={id} className={cx("font-bold", check && "inline-flex items-center gap-1.5")}>
+    <label
+      htmlFor={id}
+      className={cx("font-bold", check && "inline-flex items-center gap-1.5 max-lg:min-h-10")}
+    >
       {check && (
         <input
           type="checkbox"

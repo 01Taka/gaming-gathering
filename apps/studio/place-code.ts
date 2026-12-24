@@ -145,7 +145,7 @@ function fillMeta(
   const first = (key: "title" | "slug" | "description") => prev[key] || setup[key] || pasted[key];
   const title = first("title");
   const author = [prev.author, getStudio().draft.memberId].find((a) => MEMBER_ID_RE.test(a));
-  if (!title) notices.push("名前がまだありません。右側の「サムネイル」のタブで付けてください");
+  if (!title) notices.push("名前がまだありません。「サムネイル」のタブで付けてください");
   if ([pasted.title, setup.title].some((t) => prev.title && t && t !== prev.title))
     notices.push(
       `名前は「${prev.title}」のままにしました。変えるときは「サムネイル」のタブで直してください`,

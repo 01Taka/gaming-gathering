@@ -41,7 +41,7 @@ function Header() {
   const title = useStudio((s) => readMeta(s.draft.code).title);
   const quietStatus = !saveStatus.startsWith("保存できません");
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-night px-4 py-2 text-white max-lg:pt-[calc(--spacing(2)+env(safe-area-inset-top))]">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-night px-4 py-2 text-white max-lg:py-1 max-lg:pt-[calc(--spacing(1)+env(safe-area-inset-top))]">
       <a className="font-bold text-white no-underline max-lg:hidden" href="../">
         Gaming Gathering
       </a>
@@ -58,7 +58,7 @@ function Header() {
       >
         {saveStatus}
       </span>
-      <a className="ml-auto text-white" href="../gallery.html">
+      <a className="ml-auto text-white max-lg:py-2.5" href="../gallery.html">
         ギャラリー
       </a>
     </header>

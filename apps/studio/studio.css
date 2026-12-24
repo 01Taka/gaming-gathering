@@ -116,6 +116,22 @@
     height: 16px;
     accent-color: var(--accent);
   }
+  /* スマホの幅: 指で押せる大きさにする。文字が 16px より小さい欄は、iPhone で押すたびに画面が拡大される */
+  @media (max-width: 1023px) {
+    input:not([type="checkbox"], [type="color"], [type="file"]),
+    textarea,
+    select {
+      min-height: 40px;
+      font-size: 16px;
+    }
+    input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+    }
+    summary {
+      padding-block: 9px;
+    }
+  }
   :disabled {
     cursor: default;
   }

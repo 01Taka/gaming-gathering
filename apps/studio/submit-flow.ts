@@ -208,7 +208,7 @@ export async function offerMove(oldMemberId: string) {
 // ---------------- 提出 ----------------
 
 export const NO_HOW_TEXT =
-  "⚠ 説明が空です。はじめて遊ぶ人に、遊び方が伝わりません（右側の「サムネイル」のタブで書けます）。このまま提出しますか？";
+  "⚠ 説明が空です。はじめて遊ぶ人に、遊び方が伝わりません（「サムネイル」のタブで書けます）。このまま提出しますか？";
 
 /** 提出の前に、直さないといけないところがあれば知らせる。あれば false */
 export function readyToSubmit(): boolean {
@@ -226,7 +226,7 @@ export async function readyCover(): Promise<string | null> {
   const { cover } = getStudio().draft;
   if (cover) return cover.image;
   notify(
-    "サムネイルを撮れませんでした。\n右側の「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
+    "サムネイルを撮れませんでした。\n「サムネイル」のタブで「自動で更新する」のチェックを外して、遊びながら自分で撮ってから提出してください。",
   );
   showView("thumb");
   return null;

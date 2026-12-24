@@ -48,7 +48,7 @@ export function IconButton(props: {
 }) {
   return (
     <Button
-      className="inline-flex size-9 flex-none items-center justify-center p-0!"
+      className="inline-flex size-9 max-lg:size-10 flex-none items-center justify-center p-0!"
       data-ui="icon"
       title={props.title}
       aria-label={props.label}

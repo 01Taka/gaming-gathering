@@ -166,7 +166,7 @@ function ManualSubmit() {
         </span>
       </li>
       <li>
-        フォームの「ZIPファイル」欄に、ダウンロードしたZIPをドラッグして「Create」を押します。
+        フォームの「ZIPファイル」欄に、ダウンロードしたZIPを入れて「Create」を押します。
         数分で自動チェックの結果がコメントされます。
       </li>
     </ol>

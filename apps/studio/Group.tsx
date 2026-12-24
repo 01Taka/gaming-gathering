@@ -27,7 +27,7 @@ export function Group(props: {
         if (e.currentTarget.open !== open) setOpen(openKey, e.currentTarget.open);
       }}
     >
-      <summary className="py-1 font-bold">{title}</summary>
+      <summary className="py-1 font-bold max-lg:py-2">{title}</summary>
       <ul className="my-1.5 flex flex-col gap-1">{open && children()}</ul>
       {footer}
     </details>

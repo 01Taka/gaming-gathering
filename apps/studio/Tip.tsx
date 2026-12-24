@@ -29,7 +29,7 @@ export function Tip({ children }: { children: ReactNode }) {
   return (
     <details className="group flex-none font-normal" data-ui="tip" ref={details} onToggle={place}>
       <summary
-        className="size-5 cursor-pointer list-none rounded-full border border-line bg-panel text-center font-[Georgia,serif] text-xs/4.5 font-bold text-quiet italic select-none group-open:border-accent group-open:bg-accent group-open:text-white"
+        className="relative size-5 p-0 max-lg:after:absolute max-lg:after:-inset-2.5 cursor-pointer list-none rounded-full border border-line bg-panel text-center font-[Georgia,serif] text-xs/4.5 font-bold text-quiet italic select-none group-open:border-accent group-open:bg-accent group-open:text-white"
         aria-label="説明を見る"
         title="説明"
       >
