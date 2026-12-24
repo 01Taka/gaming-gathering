@@ -164,6 +164,25 @@ for (const id of ["unstable", "newai"]) {
   assert.ok(withSample.includes("SAMPLE"));
   assert.ok(!without.includes("SAMPLE") && without.includes("MEMO") && without.includes("API"));
 }
+// バグった: 記録があれば付ける。止まっていない・遅れていないなら、時計のことは書かない
+{
+  const { recordText } = await import("../apps/studio/game-texts.ts");
+  const events = Array.from({ length: 100 }, (_, i) => ({
+    t: i / 10,
+    real: i / 10,
+    text: `e${i}`,
+  }));
+  const data = { time: 10, real: 10.1, events, notices: [], objects: [] };
+  const record = recordText(data);
+  assert.match(record, /- 特になし/);
+  assert.match(record, /…前の 20 件は省略\n2\.00秒 e20\n/);
+  assert.match(recordText({ ...data, real: 12 }), /2\.0 秒遅れている/);
+  const music = { t: 0, real: 0, text: "BGM", early: true };
+  assert.match(recordText({ ...data, music }), /で終わり）\n開始前（カウントダウン中） BGM\n…前の/);
+  const ctx = { ...promptCtx, values: { problem: "敵が見えない" } };
+  assert.ok(buildPrompt("bug", { ...ctx, record }).text.includes(record));
+  assert.ok(!buildPrompt("bug", ctx).text.includes("記録"));
+}
 console.log("prompts: ok");
 
 // ver（制作ページだけが数える版の番号）は AI に送る文章に出さない

@@ -98,6 +98,8 @@ export type StudioState = {
   error: GameError | null;
   /** そのエラーの修正依頼をコピーした */
   errorCopied: boolean;
+  /** 最新の版で遊んだ、直前10秒の記録（「ゲームがバグった」で AI に送る文章）。まだなければ "" */
+  playRecord: string;
   /** 読み込み直しで前の画面に戻ったときに動かしたゲームと、その前にコピーしてあった修正依頼 */
   resumed: { playId: number; copiedError: string } | null;
   /** 左側に出しているもの（まだ決めていなければ ""） */
@@ -179,6 +181,7 @@ export const useStudio = create<StudioState>()(() => ({
   thumbUndo: null,
   error: null,
   errorCopied: false,
+  playRecord: "",
   resumed: null,
   tab: "",
   pane: "work",

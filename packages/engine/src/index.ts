@@ -18,13 +18,14 @@ import {
 } from "./audio";
 import { recordPlay } from "./capture";
 import { showErrorOverlay } from "./overlay";
+import { sendPlayLog } from "./play-log";
 import { runtime } from "./runtime";
 import { clampTimeLimit, GGScene, HEADING_FONT, HEIGHT, WIDTH } from "./scene";
 import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./touch-pad";
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.16.1";
+const ENGINE_VERSION = "0.17.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -49,6 +50,8 @@ function config(opts: {
   cover?: string;
   font?: string;
   record?: boolean;
+  /** 遊んでいるあいだの出来事を残し、離れたか終わった瞬間に送る（制作ページ） */
+  log?: boolean;
   touch?: boolean;
   pad?: Partial<PadOptions>;
 }) {
@@ -62,6 +65,7 @@ function config(opts: {
   if (typeof opts.font === "string" && opts.font.startsWith("data:font/woff2;base64,"))
     runtime.fontUrl = opts.font;
   if (typeof opts.record === "boolean") runtime.record = opts.record;
+  if (typeof opts.log === "boolean") runtime.log = opts.log;
   if (opts.touch) runtime.touch = { down: new Set(), pressed: new Set() };
   if (opts.pad) {
     if (opts.pad.place && PAD_PLACES.includes(opts.pad.place)) runtime.pad.place = opts.pad.place;
@@ -290,11 +294,18 @@ async function boot() {
     scene: [GGScene],
   });
   const closed = recordPlay(game);
+  const playLog = runtime.log ? sendPlayLog() : null;
+  runtime.playEnded = playLog?.ended ?? null;
   runtime.pause = (on) => {
     if (on) {
       closed();
+      playLog?.leave();
+      (game.scene.getScene("gg") as GGScene | null)?.skipPause();
       game.pause();
-    } else game.resume();
+    } else {
+      game.resume();
+      playLog?.back();
+    }
     pauseAudio(on);
   };
 

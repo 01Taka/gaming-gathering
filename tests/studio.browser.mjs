@@ -1095,18 +1095,16 @@ try {
     await page.locator("summary:has(#prompt-length)").innerText(),
     /^送る文章を見る\s?（約 [\d,]+ 文字）$/,
   );
-  await page.fill("#pf-bug-expect", "減らない");
   await page.click("#copy-prompt");
   await pasteCode(formGame(2));
   await placedVer(2);
   assert.equal(await page.inputValue("#pf-bug-problem"), "体力が減る");
-  // 入なら消える。コピーしたあとに書きかえた欄と、コピーしていない状況は残る
+  // 入なら消える。コピーしていない状況は残る
   await page.check("#auto-clear");
   await purpose("newai");
   await page.fill("#pf-newai-wish", "ボスを足す");
   await purpose("bug");
   await page.click("#copy-prompt");
-  await page.fill("#pf-bug-expect", "書きかけ");
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "form.png") });
   // 答えを待つあいだに再読み込みしても、消す対象を覚えている
   await until(async () => /保存しました/.test(await page.innerText("#save-status")), "保存");
@@ -1117,7 +1115,13 @@ try {
   await pasteCode(formGame(3));
   await placedVer(3);
   await until(async () => (await page.inputValue("#pf-bug-problem")) === "", "自動で消える");
-  assert.equal(await page.inputValue("#pf-bug-expect"), "書きかけ");
+  // コピーしたあとに書きかえた欄も残る
+  await page.fill("#pf-bug-problem", "音がズレる");
+  await page.click("#copy-prompt");
+  await page.fill("#pf-bug-problem", "書きかけ");
+  await pasteCode(formGame(4));
+  await placedVer(4);
+  assert.equal(await page.inputValue("#pf-bug-problem"), "書きかけ");
   await purpose("newai");
   assert.equal(await page.inputValue("#pf-newai-wish"), "ボスを足す");
   // ボタン: 今のフォームの文章を全部消す。チェックボックスの設定は残す
@@ -1141,7 +1145,7 @@ try {
   assert.equal(await page.inputValue("#pf-assets-usage"), "");
   assert.ok(!(await page.isChecked("#pf-assets-auto")));
   await purpose("bug");
-  assert.equal(await page.inputValue("#pf-bug-expect"), "書きかけ");
+  assert.equal(await page.inputValue("#pf-bug-problem"), "書きかけ");
   assert.deepEqual(pageErrors, []);
   console.log("フォームのクリア: OK");
 

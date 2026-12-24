@@ -28,6 +28,12 @@ export const runtime = {
   fontUrl: "",
   /** 人が遊び終わったか途中で閉じたら、その場面を親ページに送る（制作ページ） */
   record: false,
+  /** 遊んでいるあいだの出来事を残し、離れたか終わった瞬間に親ページに送る（制作ページ） */
+  log: false,
+  /** 直前の記録。今動いているシーンが入れる。遊んでいる途中でなければ null を返す */
+  playRecord: null as (() => unknown) | null,
+  /** 遊び終わった瞬間に呼ぶ */
+  playEnded: null as (() => void) | null,
   /** スマホの画面のボタン。出していないときは null */
   touch: null as TouchState | null,
   pad: { place: "auto", lock: true } as PadOptions,

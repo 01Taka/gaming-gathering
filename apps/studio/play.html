@@ -127,10 +127,6 @@
             GG.config({ debug: msg.on === "only" ? "only" : !!msg.on });
             return;
           }
-          if (msg.type === "snapshot") {
-            parent.postMessage({ source: "gg", type: "snapshot", data: GG.snapshot() }, "*");
-            return;
-          }
           if (msg.type === "shot") {
             sendShot();
             return;
@@ -151,6 +147,7 @@
             cover: msg.cover,
             // 遊び終わったか途中で閉じたら、その場面を送る
             record: msg.coverAuto === true,
+            log: true,
           });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる

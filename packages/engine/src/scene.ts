@@ -5,6 +5,7 @@ import { COVER_HEIGHT, COVER_WIDTH } from "../../shared/src/cover.ts";
 import { DEFAULT_COLOR } from "../../shared/src/game-code.ts";
 import { LINE_HEIGHT, TITLE_SHOT } from "../../shared/src/title-screen.ts";
 import { hasSound, playMusic, playSound, stopMusic } from "./audio";
+import { hasBuiltin } from "./builtin-sounds.js";
 import { TITLE_COLORS, toColorNumber, toCssColor } from "./color";
 import { inputOfButton } from "./controls";
 import { DebugView, describeObjects } from "./debug";
@@ -12,6 +13,7 @@ import type { HitboxInput } from "./hitbox";
 import { GGObject, hit } from "./objects";
 import { errorMessageOf, findGameLine, hintFor, showErrorOverlay } from "./overlay";
 import { isTouching, stepPhysics } from "./physics";
+import { PlayLog } from "./play-log";
 import { runtime } from "./runtime";
 import { BUTTON_NAMES, type ButtonName, type GameDefinition, type GameResult } from "./types";
 
@@ -47,6 +49,14 @@ const KEY_MAP: Record<ButtonName, string[]> = {
   right: ["RIGHT", "D"],
   space: ["SPACE"],
   shift: ["SHIFT"],
+};
+const BUTTON_LABELS: Record<ButtonName, string> = {
+  up: "上",
+  down: "下",
+  left: "左",
+  right: "右",
+  space: "スペース",
+  shift: "シフト",
 };
 /** 0.4 までのボタン名。前に作った作品が動くように、読みかえる */
 const OLD_NAMES: Record<string, ButtonName> = { a: "space", b: "shift" };
@@ -155,6 +165,8 @@ export class GGScene extends Phaser.Scene {
   private starsShown = 0;
   private api!: ReturnType<GGScene["buildApi"]>;
   private debugView?: DebugView;
+  /** 直前の記録（制作ページだけ） */
+  private log: PlayLog | null = null;
 
   constructor() {
     super("gg");
@@ -169,6 +181,7 @@ export class GGScene extends Phaser.Scene {
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
+    this.log = runtime.log ? new PlayLog() : null;
     this.result = null;
     this.ui = [];
     this.timeBar = undefined;
@@ -196,6 +209,10 @@ export class GGScene extends Phaser.Scene {
       objects: describeObjects(this, this.objects),
     });
 
+    runtime.playRecord = () =>
+      this.log && (this.phase === "play" || this.phase === "ending")
+        ? { ...this.log.record(), objects: describeObjects(this, this.objects) }
+        : null;
     runtime.takeShot = (into) => this.takeShot(into);
     runtime.redrawTitle = () => this.redrawTitle();
 
@@ -262,6 +279,7 @@ export class GGScene extends Phaser.Scene {
       this.gamePointer.y = this.pointer.y;
     }
     if (runtime.mode === "studio" && this.phase === "play") this.countBlocked();
+    if (this.log && this.phase === "play") this.logInput(this.log);
   }
 
   private mouseAllowed() {
@@ -301,6 +319,28 @@ export class GGScene extends Phaser.Scene {
       const used = this.usedInputs.has(input);
       runtime.post({ source: "gg", type: "blocked-input", input, used });
     }
+  }
+
+  private logInput(log: PlayLog) {
+    for (const name of BUTTON_NAMES)
+      if (this.pressedNow[name]) log.add(`${BUTTON_LABELS[name]}を押した`);
+    if (this.pointer.pressed && this.mouseAllowed()) {
+      const { x, y } = this.pointer;
+      log.add(`画面を押した 位置(${Math.round(x)}, ${Math.round(y)})`);
+    }
+  }
+
+  /** 止めているあいだは、記録の実際の時間に数えない */
+  skipPause() {
+    this.log?.skipPause();
+  }
+
+  /** 音を鳴らす前に残す。name はコードに書いてある名前、found はその音があるか */
+  private logSound(kind: string, name: string, found: boolean) {
+    this.log?.add(`${kind}「${name}」${found ? "を鳴らした" : "（鳴っていない）"}`);
+    // 「無音」を選んだ素材（代わりが null）は、わざと鳴らしていない
+    if (!found && this.def.standIns?.[name] !== null)
+      this.log?.notice(`${kind}「${name}」は、その名前の音がないので鳴っていません`);
   }
 
   /** 作品のコードがボタンを見たとき。controls にない操作なら、いつも押されていないことにする */
@@ -495,11 +535,16 @@ export class GGScene extends Phaser.Scene {
 
   private updatePlay(dt: number) {
     if (this.phase !== "play") return;
+    this.log?.tick(this.elapsed);
     this.safely(() => this.def.update?.call(this.def, this.api, dt));
     if (this.phase !== "play") return;
 
     stepPhysics(this.objects, dt);
+    if (this.log) {
+      for (const o of this.objects) if (!o.alive) this.log.add(`${o._label()} が消えた`);
+    }
     this.objects = this.objects.filter((o) => o.alive);
+    this.log?.watch(() => describeObjects(this, this.objects));
 
     this.elapsed += dt;
     this.runTimers();
@@ -513,6 +558,7 @@ export class GGScene extends Phaser.Scene {
       this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
     }
     if (left <= 0) {
+      this.log?.add("制限時間になった");
       if (this.def.onTimeUp) {
         this.safely(() => this.def.onTimeUp!.call(this.def, this.api));
       }
@@ -542,7 +588,9 @@ export class GGScene extends Phaser.Scene {
     const stars = Math.max(0, Math.min(3, Math.round(Number(rawStars) || 0)));
     this.result = { cleared, stars };
     stopMusic();
+    this.log?.add(`ゲームが終わった（${cleared ? "クリア" : "失敗"}・星${stars}）`);
     this.setPhase("ending");
+    runtime.playEnded?.();
   }
 
   private showResult() {
@@ -793,6 +841,9 @@ export class GGScene extends Phaser.Scene {
       }
       // 重なり順。書かなければ 0（説明書では必ず書くようAIに頼んでいる）
       if (typeof opts.layer === "number" && Number.isFinite(opts.layer)) o.layer = opts.layer;
+      scene.log?.add(
+        `${o._label()} を作った 位置(${Math.round(o.x)}, ${Math.round(o.y)}) layer ${o.layer}`,
+      );
       return o;
     };
     const num = (v: unknown, fallback: number) =>
@@ -933,7 +984,9 @@ export class GGScene extends Phaser.Scene {
         },
       },
       hit(a: GGObject, b: GGObject) {
-        return hit(a, b);
+        const yes = hit(a, b);
+        if (yes) scene.log?.hit(a, b, () => `${a._label()} と ${b._label()} が当たった`);
+        return yes;
       },
       touching(a: GGObject, b: GGObject) {
         return isTouching(a, b);
@@ -971,12 +1024,17 @@ export class GGScene extends Phaser.Scene {
       },
       sound: {
         play(name: string, volume = 1) {
-          playSound(hasSound(name) ? name : scene.standIn(name), volume);
+          const sound = hasSound(name) ? name : scene.standIn(name);
+          scene.logSound("効果音", name, hasSound(sound) || hasBuiltin(sound));
+          playSound(sound, volume);
         },
       },
       music: {
         play(name: string, volume = 0.6) {
-          playMusic(hasSound(name) ? name : scene.standIn(name), volume, true);
+          const music = hasSound(name) ? name : scene.standIn(name);
+          if (hasSound(music)) scene.log?.startMusic(`BGM「${name}」を鳴らし始めた`);
+          else scene.logSound("BGM", name, false);
+          playMusic(music, volume, true);
         },
         stop() {
           stopMusic();
