@@ -141,18 +141,22 @@
             GG.pause(msg.on === true);
             return;
           }
-          if (msg.type === "shotKey") {
-            shotKey = msg.on === true;
+          // 自動更新のオン・オフと、替わったサムネイル
+          if (msg.type === "cover") {
+            shotKey = !msg.auto;
+            GG.config({ record: !!msg.auto, cover: msg.cover });
             return;
           }
           if (msg.type !== "run" || started) return;
           started = true;
-          shotKey = msg.shotKey === true;
+          shotKey = msg.coverAuto === false;
           // capture: 見えないところで適当に遊び、サムネイルを撮る
           GG.config({
             debug: msg.debug === "only" ? "only" : !!msg.debug,
             cover: msg.cover,
             capture: msg.capture,
+            // 最後まで遊んだら、終わる少し前の場面を送る
+            record: msg.coverAuto === true,
           });
           GG.addAssets(msg.assets || {});
           // 埋め込みで実行する。sourceURL を付けると、エラーの行番号が game.js の行になる

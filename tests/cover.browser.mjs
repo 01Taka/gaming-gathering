@@ -1,5 +1,6 @@
 // サムネイルの絵を、本物のブラウザで確かめる（npm run test:browser。先に npm run build）
 //   ・コードを貼るたびに、裏で適当に遊んで、終わる0.5秒前を1枚撮る
+//   ・撮れたら、出ているタイトル画面もすぐ替わる。自分で最後まで遊ぶと、その場面に替わる
 //   ・自動更新をオフにすると固定され、遊びながら自分で撮れる。オフのあいだに絵が変わっていなければ、オンに戻しても撮り直さない
 //   ・前の絵は5枚まで残り、押すと替わる
 //   ・裏で撮るときの動き（ランダム・何も入力しない）を選べる。「撮り直す」で、もう1回撮れる
@@ -161,6 +162,15 @@ const paste = async (n) => {
   await pasteCode(n === 1 ? `/* #GG-SETUP\ntitle: みどりの箱\nslug: box\n*/\n${game(1)}` : game(n));
   await page.locator("#play-status").getByText("を実行中").waitFor();
 };
+/** 見えているゲームを、始めてから結果の画面が出るまで遊ぶ。key があれば、押しておく */
+const playToEnd = async (key) => {
+  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
+  await page.waitForTimeout(2200); // カウントダウン
+  if (key) await page.keyboard.down(key);
+  await page.waitForTimeout(500);
+  if (key) await page.keyboard.up(key);
+  await page.waitForTimeout(5000);
+};
 /** 提出ボタンから送り終わるまで。サムネイルについては何も聞かれない */
 const submitWork = async (count) => {
   await page.click("#oneclick-submit");
@@ -218,6 +228,18 @@ try {
   assert.ok(await page.isChecked("#cover-auto"));
   assert.ok(await page.isVisible("#cover-play"));
   await shot("cover-auto");
+  // 動かし直さなくても、出ているタイトル画面に出る（左の絵のまん中は緑）
+  await page.click('[data-view="game"]');
+  const titleShot = async () => {
+    const png = await page.locator("#stage").screenshot();
+    return colorAt(`data:image/png;base64,${png.toString("base64")}`, 376 / 1280, 366 / 720);
+  };
+  near(await titleShot(), [0, 255, 0], "タイトル画面");
+  await shot("title-live");
+  // 提出したままの作品は、最後まで遊んでも替わらない
+  await playToEnd();
+  assert.equal(await cover(), auto1);
+  assert.equal((await past()).length, 0);
   console.log("自動の1枚と提出: OK");
 
   // 貼り直すとサムネイルも新しくなり、次に動かしたときのタイトル画面の背景になる
@@ -346,8 +368,37 @@ try {
   await page.locator("#cover-past-list button").first().click();
   assert.equal(await cover(), auto5);
   assert.ok(!(await page.isChecked("#cover-auto")));
-  assert.deepEqual(pageErrors, []);
   console.log("保存・オンに戻す・前の絵: OK");
+
+  // 自分で最後まで遊ぶと、死ぬ0.5秒前の場面に替わる。続けて遊んでも、そのたびに替わる
+  await page.click("#cover-auto");
+  await until(async () => (await cover()) !== auto5 && !(await shooting()), "オンに戻して撮る");
+  const auto6 = await cover();
+  await page.click('[data-view="game"]');
+  await playToEnd("ArrowLeft");
+  await page.click('[data-view="thumb"]');
+  await until(async () => (await cover()) !== auto6, "遊んだ場面");
+  const mine = await cover();
+  near(await colorAt(mine, 0.08, 0.14), [255, 255, 255], "死ぬ0.5秒前");
+  near(await colorAt(mine, 0.94, 0.9), [255, 255, 0], "押したキーが写る");
+  near(await colorAt(mine, 0.5, 0.5), [0, 255, 0], "遊んだ場面でも、代わりの色で写る");
+  assert.equal((await past())[0], auto6);
+  await page.click('[data-view="game"]');
+  await playToEnd(); // 結果の画面から、もう一度
+  await until(async () => (await cover()) !== mine, "もう一度遊んだ場面");
+  near(await colorAt(await cover(), 0.94, 0.9), [0, 0, 255], "何も押さなかった");
+  // 途中で動かし直したら、替わらない
+  const last = await cover();
+  await page.click("#run");
+  await page.locator("#play-status").getByText("を実行中").waitFor();
+  await page.waitForTimeout(500);
+  await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
+  await page.waitForTimeout(3500);
+  await page.click("#run");
+  await page.waitForTimeout(500);
+  assert.equal(await cover(), last);
+  console.log("自分で遊んだ場面: OK");
+  assert.deepEqual(pageErrors, []);
 } catch (err) {
   await page.screenshot({ path: join(tmpdir(), "gg-cover-fail.png") }).catch(() => {});
   console.error(`画面: ${join(tmpdir(), "gg-cover-fail.png")}`, pageErrors);

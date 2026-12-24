@@ -1,5 +1,6 @@
 // サムネイルの絵（ギャラリーとタイトル画面に出る、遊んでいる場面の画像）。
 // 自動更新がオンのあいだは、コードを貼るたびに見えない枠の中で適当に遊び、終わる0.5秒前を1枚撮る（engine の capture.ts）。
+// 自分で最後まで遊んだら、その終わる0.5秒前に替える。
 // オフにすると今の絵で固定され、遊びながら自分で撮れる。作品に保存するもの（cover・coverAuto など）は db.ts の Project
 import { parse } from "acorn";
 
@@ -152,6 +153,20 @@ export async function setHandShot(image: string, code: string) {
   if (work().key !== key || work().coverAuto) return;
   if (setCover(image, base)) toast("サムネイルを替えました");
   else toast("うまく撮れませんでした。もう一度押してください", 4000, { warn: true });
+}
+
+/** 最後まで遊んだときに届く、終わる0.5秒前の場面。自動更新がオンなら、サムネイルにする */
+export async function setPlayedShot(image: string, code: string) {
+  const { key } = work();
+  const base = await baseOf(code);
+  const { code: codeNow, cover, lastSubmit } = work();
+  // 前の版を遊んだときは替えない。提出したままの作品も、遊んだだけで「未提出の変更あり」にならないように替えない
+  const same = (await baseOf(codeNow)) === base;
+  const sent = lastSubmit?.codeHash === (await codeHash(codeNow + (cover?.image ?? "")));
+  const now = work();
+  if (now.key !== key || now.code !== codeNow) return;
+  if (!same || sent || !now.coverAuto) return;
+  if (setCover(image, base)) stopShooting(); // 裏で撮っている途中なら、もういらない
 }
 
 /** 前の絵に替える。自動で替わらないよう、自動更新はオフにする */

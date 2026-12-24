@@ -11,7 +11,7 @@ import {
   readMeta,
 } from "../../packages/shared/src/index.ts";
 import { playAssets, warnUnknownAssets } from "./asset-state.ts";
-import { ensureCover, setHandShot } from "./cover.ts";
+import { ensureCover, setHandShot, setPlayedShot } from "./cover.ts";
 import { focusGame, gameFrame, postToGame } from "./game-frame.ts";
 import { errorText, type Snapshot, snapshotText } from "./game-texts.ts";
 import { setFormValues } from "./prompt-form.ts";
@@ -120,10 +120,12 @@ function debugOption() {
   return debug === "only" ? "only" : debug === "on";
 }
 
-// サムネイルの自動更新がオフのあいだだけ、X キーで撮れる
+// 自動更新がオンなら遊んだ場面をサムネイルにし、オフなら X キーで撮れる。替わった絵は、タイトル画面にもすぐ出す
 useStudio.subscribe(({ draft }, before) => {
-  if (draft.coverAuto !== before.draft.coverAuto)
-    postToGame({ type: "shotKey", on: !draft.coverAuto });
+  const { key, cover, coverAuto } = draft;
+  if (key !== before.draft.key) return; // 別の作品は、動かすときに渡す
+  if (coverAuto !== before.draft.coverAuto || cover?.image !== before.draft.cover?.image)
+    postToGame({ type: "cover", auto: coverAuto, cover: cover?.image });
 });
 
 /** 止まったゲームの修正依頼 */
@@ -161,6 +163,7 @@ window.addEventListener("message", (e) => {
   } else if (msg.source === "gg") {
     if (msg.type === "snapshot") takeSnapshotAnswer(msg.data);
     else if (msg.type === "blocked-input") noteBlockedInput(msg);
+    else if (msg.type === "played") setPlayedShot(msg.image, play.code);
     else if (msg.type === "ready") started(msg.title, play.code);
     else if (msg.type === "error") failed(msg);
   }
@@ -178,7 +181,7 @@ async function sendRun(code: string) {
     assets,
     debug: debugOption(),
     cover: cover?.image,
-    shotKey: !coverAuto,
+    coverAuto,
   });
   focusGame();
 }
