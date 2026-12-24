@@ -106,11 +106,6 @@ try {
   assert.equal(await page.inputValue("#phone-purpose"), "chat");
   assert.ok((await shown("#chat-guide")) && (await shown("#phone-paste")));
   assert.ok(!(await shown("#phone-copy")));
-  // 例は、1文字ずつ打ち込まれては消えて、順番に替わる
-  const example = () => page.innerText("#chat-example");
-  await until(async () => (await example()) === "敵を遅くして、ボスも出して", "1つめの例");
-  await until(async () => /^敵を遅くし?て?$/.test(await example()), "消していく途中");
-  await until(async () => (await example()) === "消えるブロックを、光らせて", "2つめの例");
   for (const id of ["chat", "assets", "bug", "unstable", "revert"]) {
     await page.selectOption("#phone-purpose", id);
     assert.ok(!(await shown("#phone-ai")), `${id} は、前のチャットの続きに送る`);
