@@ -3,7 +3,7 @@ import { Box, Button } from "./kit.tsx";
 import { OpenAi } from "./OpenAi.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
-import { type GameError, setStudio } from "./state.ts";
+import { type GameError, setStudio, useStudio } from "./state.ts";
 import { copyText } from "./ui.ts";
 import { showView } from "./views.ts";
 
@@ -16,6 +16,7 @@ const LEADS = {
 /** ゲームが止まったときに、開発エディタの上（スマホでは、ゲームのあった所）に出す */
 export function ErrorBox({ error, phone }: { error: GameError; phone?: boolean }) {
   const { line } = error;
+  const full = useStudio((s) => s.full);
   const code = error.code === 400 ? 400 : 500;
   return (
     <Box tone="danger" id="error-box" className="border-2 text-center">
@@ -37,9 +38,12 @@ export function ErrorBox({ error, phone }: { error: GameError; phone?: boolean }
         {phone && (
           <>
             <OpenAi id="error-ai" />
-            <Button look="primary" id="error-paste" onClick={() => readPasted(pasteAndRun)}>
-              貼り付けて実行
-            </Button>
+            {/* 閉じているときは、上に同じボタンがある */}
+            {full && (
+              <Button look="primary" id="error-paste" onClick={() => readPasted(pasteAndRun)}>
+                貼り付けて実行
+              </Button>
+            )}
           </>
         )}
       </div>

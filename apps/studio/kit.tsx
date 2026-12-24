@@ -94,7 +94,7 @@ export function Tab({
       aria-selected={selected}
       className={cx(
         "-mb-px cursor-pointer rounded-t-lg border px-3.5 py-2",
-        "max-lg:mb-0 max-lg:flex-1 max-lg:rounded-md max-lg:border-0 max-lg:px-1 max-lg:text-sm",
+        "max-lg:relative max-lg:mb-0 max-lg:flex-1 max-lg:rounded-md max-lg:border-0 max-lg:px-1 max-lg:text-sm",
         selected
           ? "border-line border-b-panel bg-panel font-bold max-lg:text-accent max-lg:shadow-sm"
           : "border-transparent text-quiet hover:text-ink",

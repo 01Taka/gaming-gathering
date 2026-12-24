@@ -43,13 +43,7 @@ function PlayBar() {
   const { ver } = readMeta(draft.code);
   return (
     <div className="row">
-      {/* スマホの幅では、「作る」の下に出す（DevEditor.tsx の PhoneActions） */}
-      <Button
-        look="primary"
-        id="paste-run"
-        className="max-lg:hidden"
-        onClick={() => readPasted(pasteAndRun)}
-      >
+      <Button look="primary" id="paste-run" onClick={() => readPasted(pasteAndRun)}>
         📋 貼り付けて実行
       </Button>
       <Button id="run" disabled={!draft.code.trim()} onClick={restart}>
@@ -166,7 +160,7 @@ function Views() {
             メッセージ
             {unread && (
               <span
-                className="ml-1.5 inline-block size-2 rounded-full bg-danger"
+                className="ml-1.5 inline-block size-2 rounded-full bg-danger max-lg:absolute max-lg:top-1 max-lg:right-1"
                 id="message-dot"
               />
             )}

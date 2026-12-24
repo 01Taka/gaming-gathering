@@ -1,6 +1,6 @@
 // 制作ページを、スマホの大きさの画面で確かめる（npm run test:browser。先に npm run build）
 //   ・画面は1つずつ。下のメニューで切り替える
-//   ・「作る」の下に、コピー・AIを開く・貼り付けて実行がいつもある。貼り付けると「遊ぶ」に移り、スティック付きで遊べる
+//   ・「作る」の下に、次に押すボタン（コピーか貼り付け）がいつもある。貼り付けると「遊ぶ」に移り、スティック付きで遊べる
 //   ・横にはみ出さない
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -65,20 +65,26 @@ try {
     await shot(name);
   }
 
-  // 「作る」: 3つのボタンが、画面を動かしても下に並んでいる
+  // 「作る」の下には、次に押すボタンだけがある。「AIを開く」は中身のいちばん下で、いっしょに動く
   await nav("作る").tap();
   await page.selectOption("#phone-purpose", "bug");
-  const buttons = ["#phone-copy", "#phone-ai", "#phone-paste"];
-  const places = () =>
-    Promise.all(buttons.map(async (id) => page.locator(id).boundingBox())).then((boxes) =>
-      boxes.map(({ x, y, width, height }) => [x, y, width, height].map(Math.round)),
-    );
-  const before = await places();
+  const place = async (id) => {
+    const { x, y, width, height } = await page.locator(id).boundingBox();
+    return [x, y, width, height].map(Math.round);
+  };
+  const before = await place("#phone-copy");
   const navTop = (await page.locator("#phone-nav").boundingBox()).y;
-  for (const [x, y, width, height] of before)
-    assert.ok(x >= 0 && x + width <= 390 && height >= 44 && y + height <= navTop);
+  assert.ok(before[2] >= 340 && before[3] >= 44 && before[1] + before[3] <= navTop);
+  assert.ok(!(await shown("#phone-paste")));
+  const aiTop = (await place("#phone-ai"))[1];
   await page.evaluate(() => window.scrollTo(0, 9999));
-  assert.deepEqual(await places(), before);
+  assert.deepEqual(await place("#phone-copy"), before);
+  const ai = await place("#phone-ai");
+  assert.ok(ai[1] < aiTop && ai[1] + ai[3] <= before[1], "最後まで動かすと見える");
+  await page.tap("#phone-ai summary");
+  const menu = await page.locator("#phone-ai div").boundingBox();
+  assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y + menu.height <= ai[1]);
+  await page.tap("#phone-ai summary");
   await page.evaluate(() => window.scrollTo(0, 0));
 
   // コピーの知らせは、数秒だけ、ボタンの上に出る。ほかのものは動かない
@@ -88,17 +94,13 @@ try {
   const toast = page.locator("[data-ui=toast]", { hasText: "コピーしました" });
   await toast.waitFor();
   const told = await toast.boundingBox();
-  assert.ok(told.y > 332 && told.y + told.height <= before[0][1], "ボタンにも中身にも重ねない");
+  assert.ok(told.y > 332 && told.y + told.height <= before[1], "ボタンにも中身にも重ねない");
   assert.equal((await page.locator("#purpose-form").boundingBox()).y, formY);
-  assert.deepEqual(await places(), before);
+  // 次に押すボタンが、貼り付けに替わる（コピーもできる）
+  assert.ok((await shown("#phone-paste")) && (await shown("#phone-copy")));
+  assert.equal((await place("#phone-paste"))[1], before[1]);
   await shot("copied");
   await toast.waitFor({ state: "detached" });
-
-  // 「AIを開く」は、上に開く
-  await page.tap("#phone-ai summary");
-  const menu = await page.locator("#phone-ai div").boundingBox();
-  assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y + menu.height <= before[1][1]);
-  await page.tap("h2:visible");
 
   // 貼り付けると「遊ぶ」に移り、「▶ 遊ぶ」で、スティック付きで画面いっぱいに出る
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
@@ -169,8 +171,8 @@ try {
   assert.deepEqual(errors, []); // このあとは、わざとエラーを出す
 
   // エラーで止まったら、その場で修正依頼をコピーして、貼り付け直せる。「作る」には何も足さない
-  await nav("作る").tap();
-  await studio.paste(game("新しい題", "k7q2xm4p", " (; "), "#phone-paste");
+  await nav("遊ぶ").tap();
+  await studio.paste(game("新しい題", "k7q2xm4p", " (; "), "#paste-run");
   await page.locator("#copy-error").waitFor();
   assert.match(await now(), /遊ぶ/);
   await page.tap("#run"); // 大きい画面で遊んでいる途中でも、同じものが出る
@@ -182,7 +184,7 @@ try {
   await nav("作る").tap();
   assert.ok(!(await shown("#error-box")));
   await nav("遊ぶ").tap();
-  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#error-paste");
+  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#paste-run");
   await studio.playing();
   assert.ok((await shown("#play-open")) && !(await shown("#error-box")));
   await nav("作る").tap();

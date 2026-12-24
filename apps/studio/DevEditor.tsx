@@ -40,6 +40,9 @@ export function DevEditor() {
   const values = formValues(purpose.id, state);
   const { text, missing, problems } = currentPrompt(state);
 
+  // コピーしてから、答えを貼り付けるまで
+  const copied = state.copiedForm?.key === state.draft.key && state.copiedForm.id === purpose.id;
+
   function copy() {
     if (!state.guide) {
       toast("説明書を読み込み中です。少し待ってからもう一度押してください");
@@ -190,14 +193,16 @@ export function DevEditor() {
         </pre>
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
-      <PhoneActions copy={copy} canCopy={!problems.length} />
+      <OpenAi id="phone-ai" className="lg:hidden" buttonClassName="min-h-12" up />
+      <PhoneActions copy={copy} canCopy={!problems.length} copied={copied} />
     </>
   );
 }
 
-/** スマホの幅で、いつも画面の下に出しておくボタン。使う順に左から並べる */
-function PhoneActions({ copy, canCopy }: { copy: () => void; canCopy: boolean }) {
-  const shape = "min-h-12 px-1.5! text-sm short:min-h-10";
+/** スマホの幅で、いつも画面の下に出しておく、次に押すボタン。コピーする前はコピー、したあとは貼り付け */
+function PhoneActions(props: { copy: () => void; canCopy: boolean; copied: boolean }) {
+  const { copy, canCopy, copied } = props;
+  const shape = "min-h-12 short:min-h-10";
   return (
     <>
       <div className="h-(--actions) lg:hidden" />
@@ -205,25 +210,26 @@ function PhoneActions({ copy, canCopy }: { copy: () => void; canCopy: boolean })
         className="fixed inset-x-0 bottom-[calc(var(--nav)+env(safe-area-inset-bottom))] z-10 border-t border-line bg-panel px-safe-4 lg:hidden"
         id="phone-actions"
       >
-        <div className="flex h-(--actions) items-center gap-2 *:flex-1">
+        <div className="flex h-(--actions) items-center gap-2">
           <Button
-            look="primary"
-            className={shape}
+            look={copied ? "plain" : "primary"}
+            className={cx(shape, !copied && "flex-1")}
             id="phone-copy"
             disabled={!canCopy}
             onClick={copy}
           >
-            文章をコピー
+            {copied ? "もう一度コピー" : "📋 AIに送る文章をコピー"}
           </Button>
-          <OpenAi id="phone-ai" up buttonClassName={shape} />
-          <Button
-            look="primary"
-            className={shape}
-            id="phone-paste"
-            onClick={() => readPasted(pasteAndRun)}
-          >
-            貼り付けて実行
-          </Button>
+          {copied && (
+            <Button
+              look="primary"
+              className={cx(shape, "flex-1")}
+              id="phone-paste"
+              onClick={() => readPasted(pasteAndRun)}
+            >
+              📋 貼り付けて実行
+            </Button>
+          )}
         </div>
       </div>
     </>
