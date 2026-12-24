@@ -378,7 +378,8 @@ try {
   const isFull = () => phone.evaluate(() => document.fullscreenElement?.id ?? "");
   await phone.locator("#groups .card", { hasText: "ボールよけ" }).first().click();
   await phone.waitForFunction(() => document.fullscreenElement?.id === "player");
-  assert.ok(await phone.isHidden(".player-fullscreen"));
+  // 全画面になった知らせ（fullscreenchange）は、少し遅れて届く
+  await phone.locator(".player-fullscreen").waitFor({ state: "hidden" });
   await phone.evaluate(() => document.exitFullscreen());
   await phone.click(".player-fullscreen");
   await phone.waitForFunction(() => document.fullscreenElement?.id === "player");
