@@ -214,7 +214,7 @@ function ChatGuide() {
       <p className="text-base font-bold">
         このゲームを作ったAIのチャットに、変えたいところを続けて書いて送ってください。
       </p>
-      <ChatExample text="敵を遅くして、ボスも出して" />
+      <ChatExample />
       <p>返ってきたコードをコピーして「📋 貼り付けて実行」を押すと、新しい版になります。</p>
       <p>
         ※ 同じチャットで、続けて何回送っても大丈夫です。そのたびにここで文章を作る必要はありません。
@@ -226,8 +226,15 @@ function ChatGuide() {
   );
 }
 
-/** AI のチャットの入力欄に似せた、書き方の例。ここには入力できないので、読み上げでは文章だけを伝える */
-function ChatExample({ text }: { text: string }) {
+/** アクション・パズル・レースの例。打ち込む動き（studio.css の chat-example）に合わせて、どれも全角13文字にする */
+const CHAT_EXAMPLES = [
+  "敵を遅くして、ボスも出して",
+  "消えるブロックを、光らせて",
+  "車を速くして、坂道も足して",
+];
+
+/** AI のチャットの入力欄に似せた、書き方の例。順番に打ち込まれる。ここには入力できないので、読み上げでは文章だけを伝える */
+function ChatExample() {
   const icon = {
     className: "size-5 flex-none text-quiet",
     viewBox: "0 0 24 24",
@@ -241,12 +248,18 @@ function ChatExample({ text }: { text: string }) {
       className="flex cursor-default items-center gap-3 rounded-full border border-line bg-panel px-4 py-3 shadow-sm select-none"
       id="chat-example"
       role="img"
-      aria-label={`例: ${text}`}
+      aria-label={`例: ${CHAT_EXAMPLES.join(" / ")}`}
     >
       <svg {...icon}>
         <path d="M12 5v14M5 12h14" />
       </svg>
-      <span className="min-w-0 flex-1">{text}</span>
+      <span className="grid min-w-0 flex-1 max-[359px]:text-xs">
+        {CHAT_EXAMPLES.map((text, i) => (
+          <span key={text} className="chat-example" style={{ animationDelay: `${i * 4}s` }}>
+            {text}
+          </span>
+        ))}
+      </span>
       <svg {...icon}>
         <rect x="9" y="3" width="6" height="11" rx="3" />
         <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />

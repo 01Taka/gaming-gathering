@@ -153,3 +153,45 @@ html:has(.player.full) {
   font-weight: 700;
   font-display: swap;
 }
+
+/* 「変えたい・足したい」の例（DevEditor.tsx の ChatExample）。同じ場所に重ね、4秒ずつ順番に、1文字ずつ打ち込んで見せる */
+.chat-example {
+  box-sizing: content-box;
+  grid-area: 1 / 1;
+  justify-self: start;
+  overflow: hidden;
+  border-right: 2px solid var(--accent);
+  padding-right: 2px;
+  white-space: nowrap;
+  opacity: 0;
+  animation: chat-example 12s infinite;
+}
+@keyframes chat-example {
+  0% {
+    max-width: 0;
+    opacity: 1;
+    animation-timing-function: steps(13);
+  }
+  11% {
+    max-width: 13em;
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+  }
+  33%,
+  100% {
+    max-width: 13em;
+    opacity: 0;
+  }
+}
+/* 動きを減らす設定の人には、最初の例だけを出す */
+@media (prefers-reduced-motion: reduce) {
+  .chat-example {
+    border: 0;
+    animation: none;
+  }
+  .chat-example:first-child {
+    opacity: 1;
+  }
+}
