@@ -5,13 +5,13 @@ import {
   readMeta,
   setMetaFields,
 } from "../../packages/shared/src/index.ts";
-import { askOk } from "./ask.ts";
+import { ask, askOk } from "./ask.ts";
 import { readWishes } from "./asset-work.ts";
 import { readCovers } from "./cover.ts";
 import { deleteProject, newProjectKey, type Project, saveProject } from "./db.ts";
 import { runGame } from "./game.ts";
 import { setIdentity } from "./identity.ts";
-import { isMine, ownerOf } from "./owner.ts";
+import { isMine, ownerOf, submittedOwner } from "./owner.ts";
 import {
   type Draft,
   emptyDraft,
@@ -22,7 +22,8 @@ import {
   scheduleSave,
   setStudio,
 } from "./state.ts";
-import { resumeWaiting } from "./submit-flow.ts";
+import { isMoving } from "./submit.ts";
+import { moveWork, resumeWaiting } from "./submit-flow.ts";
 import { reloadVersions } from "./versions.ts";
 import { showTab } from "./views.ts";
 import { uniqueGameId } from "./work-ids.ts";
@@ -66,19 +67,36 @@ export async function openProject(p: Partial<Project>) {
   runGame();
 }
 
-/** 作品を開く。ほかのIDの作品なら、メンバーIDを切り替えてよいか聞く。開いたら true */
+/** 作品を開く。ほかのIDの作品なら、メンバーIDを切り替えるか、今のIDに移すかを聞く。開いたら true */
 export async function openWork(p: Project): Promise<boolean> {
   if (isMine(p)) {
     await openProject(p);
     return true;
   }
+  const { memberId } = getStudio().draft;
   const owner = ownerOf(p);
+  const submitted = submittedOwner(p);
+  const canMove = memberId && !isMoving(p.lastSubmit);
   const title = readMeta(p.code).title || "この作品";
-  const ok = await askOk(
-    `「${title}」は ${owner} の作品です。\nメンバーIDを ${owner} に切り替えて開きますか？`,
-    "切り替えて開く",
-  );
-  return ok && changeIdentity(owner, p);
+  const lines = [`「${title}」は ${owner} の作品です。`];
+  if (isMoving(p.lastSubmit)) lines.push(`今、${p.lastSubmit?.to} に移しています。`);
+  if (canMove && submitted)
+    lines.push(
+      "移すと、提出した作品なので1〜3分かかります。先輩が確かめたあと、ギャラリーの作者の表示も変わります。",
+    );
+  const choice = await ask(lines.join("\n"), [
+    { label: `${owner} に切り替えて開く`, value: "switch", look: "primary" },
+    ...(canMove ? [{ label: `${memberId} に移す`, value: "move" }] : []),
+    { label: "やめる", value: "cancel" },
+  ]);
+  if (choice === "switch") return changeIdentity(owner, p);
+  if (choice !== "move") return false;
+  const moving = moveWork(p);
+  if (submitted) return false; // 結果が届くまでは、前のIDの作品のまま
+  await moving;
+  const moved = getStudio().projects.find((o) => o.key === p.key);
+  if (moved) await openProject(moved);
+  return Boolean(moved);
 }
 
 /** 今のメンバーIDの作品を開く（新しいものから）。なければ、新しい作品を始める */

@@ -57,12 +57,12 @@ async function changeId(page, studentId) {
   await page.click("#student-dialog-ok");
   await page.locator("#other-projects").waitFor();
 }
-/** 「ほかのIDの作品」を開いて（閉じていれば）、「このIDに移す」を押す */
+/** 「ほかのIDの作品」を開いて（閉じていれば）作品を押し、「（今のID）に移す」を選ぶ。出ていた文章を返す */
 const moveIn = (page) => async (title) => {
   const others = page.locator("#other-projects");
   if ((await others.getAttribute("open")) === null) await others.locator("summary").click();
-  const card = others.locator("li", { hasText: title });
-  await card.getByRole("button", { name: "このIDに移す" }).click();
+  await others.locator("li", { hasText: title }).click();
+  return choose(page, `${memberIn(await page.innerText("#student-badge"))} に移す`);
 };
 const shot = async (page, name) =>
   process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
@@ -396,10 +396,11 @@ const scenes = [
       await until(async () => (await s.code()).includes(`author: "${newId}"`), "自分の作品を開く");
       await shot(page, "switch-list");
 
-      // 移す: 提出していない作品は、その場で移る
-      await others.locator("summary").click();
+      // 移す: 提出していない作品は、その場で移って開く
       const card = (title) => others.locator("li", { hasText: title });
-      await card("作品いち").getByRole("button", { name: "このIDに移す" }).click();
+      assert.equal(await moveIn(page)("作品いち"), `「作品いち」は ${OLD_ID} の作品です。`);
+      await until(async () => (await s.code()).includes(`gameId: "${A}"`), "移して開く");
+      await page.click('[data-tab="projects"]');
       await others.getByText("ほかのIDの作品 1本").waitFor();
       const saved = async (key) => (await s.saved()).find((p) => p.key === key);
       assert.ok((await saved("p1")).code.includes(`author: "${newId}"`));
@@ -407,16 +408,12 @@ const scenes = [
 
       // 開く: IDを切り替えるか聞く。やめたら、何も変わらない
       await card("作品に").click();
-      const text = await choose(page, "やめる");
-      assert.equal(
-        text,
-        `「作品に」は ${OLD_ID} の作品です。\nメンバーIDを ${OLD_ID} に切り替えて開きますか？`,
-      );
+      await choose(page, "やめる");
       assert.equal(memberIn(await badge()), newId);
       await card("作品に").click();
       await page.locator("#choice-dialog").waitFor();
       await shot(page, "switch-ask");
-      await choose(page, "切り替えて開く");
+      await choose(page, `${OLD_ID} に切り替えて開く`);
       await until(async () => (await s.code()).includes(`gameId: "${B}"`), "切り替えて開く");
       // 学籍番号も、そのIDのものに戻る
       assert.ok((await badge()).includes(`${OLD_ID}（A26123）`));
@@ -425,7 +422,7 @@ const scenes = [
       await s.playing();
       await s.paste(game("よそ", A, 5));
       await choose(page, "「作品いち」を開く");
-      await choose(page, "切り替えて開く");
+      await choose(page, `${newId} に切り替えて開く`);
       await until(async () => (await s.code()).includes(`gameId: "${A}"`), "貼ったコードの作品");
       assert.ok((await badge()).includes(`${newId}（B26999）`));
 
@@ -451,10 +448,7 @@ const scenes = [
     const move = moveIn(page);
     const saved = async (key) => (await s.saved()).find((p) => p.key === key);
 
-    await move("移る");
-    assert.match(await choose(page, "やめる"), /提出した作品なので、1〜3分かかります/);
-    await move("移る");
-    await choose(page, "移す");
+    assert.match(await move("移る"), /移すと、提出した作品なので1〜3分かかります/);
     await until(async () => (await saved("p1")).submittedAs.memberId === to, "移動の結果");
     assert.ok((await saved("p1")).code.includes(`author: "${to}"`));
     // 頼むのは、選んだ作品だけ
@@ -469,7 +463,6 @@ const scenes = [
     // 断られた作品は、前のメンバーIDのまま
     await page.click('[data-tab="projects"]');
     await move("断る");
-    await choose(page, "移す");
     assert.match(await choose(page), /「断る」を移せませんでした/);
     assert.equal((await saved("p2")).submittedAs.memberId, OLD_ID);
   }),
@@ -479,7 +472,6 @@ const scenes = [
     await s.playing();
     await changeId(page, "B26999");
     await moveIn(page)("合言葉がいる");
-    await choose(page, "移す");
     const input = page.locator("#choice-input");
     await input.waitFor();
     assert.ok(await input.evaluate((el) => el === document.activeElement), "すぐに打てる");

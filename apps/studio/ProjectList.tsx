@@ -7,8 +7,7 @@ import { Button, cx, Heading } from "./kit.tsx";
 import { isMine, ownerOf } from "./owner.ts";
 import { openWork, removeProject, startNewDraft } from "./projects.ts";
 import { getStudio, useStudio } from "./state.ts";
-import { isPending } from "./submit.ts";
-import { moveWork } from "./submit-flow.ts";
+import { isMoving } from "./submit.ts";
 import { toast } from "./ui.ts";
 import { shortTime } from "./versions.ts";
 import { showTab } from "./views.ts";
@@ -92,25 +91,6 @@ function OtherWorks({ works, open }: { works: Project[]; open: boolean }) {
   );
 }
 
-/** 「このIDに移す」。移しているあいだは押せない */
-function MoveButton({ project }: { project: Project }) {
-  const last = project.lastSubmit;
-  const moving = last?.kind === "move" && isPending(last.state) && !last.timeout;
-  return (
-    <Button
-      size="small"
-      className="max-lg:col-span-2 max-lg:row-start-3 max-lg:mt-1 max-lg:justify-self-start"
-      disabled={moving}
-      onClick={(e) => {
-        e.stopPropagation();
-        moveWork(project);
-      }}
-    >
-      {moving ? "移しています…" : "このIDに移す"}
-    </Button>
-  );
-}
-
 /** 作品がまだないとき: 最初にすることを1つだけ出す */
 function FirstWork() {
   return (
@@ -131,10 +111,10 @@ function ProjectCard(props: {
   other?: boolean;
 }) {
   const { project, current, favorite, other } = props;
-  const canMove = useStudio((s) => Boolean(s.draft.memberId)) && other;
   const { title, ver } = readMeta(project.code);
   const facts = [
     other && ownerOf(project),
+    other && isMoving(project.lastSubmit) && "移しています…",
     favorite && "★ 自信作",
     ver !== null && `ver ${ver}`,
     !other && `オリジナル素材 ${ownIdsOf(project).length} 個`,
@@ -164,7 +144,6 @@ function ProjectCard(props: {
           </span>
         </div>
         <div className="flex flex-none gap-1.5 max-lg:contents">
-          {canMove && <MoveButton project={project} />}
           <Button
             size="small"
             look={current || other ? "plain" : "primary"}

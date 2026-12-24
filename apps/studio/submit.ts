@@ -39,6 +39,9 @@ export function newWorkKey(): string {
 
 /** 中継の返事が「まだ結果待ち」か */
 export const isPending = (state: string | undefined) => state === "受付";
+/** ほかのメンバーIDに移している途中か */
+export const isMoving = (s: LastSubmit | null) =>
+  s?.kind === "move" && isPending(s.state) && !s.timeout;
 
 /** 起動テスト（ブラウザで動かすチェック）で止める結果 */
 export const LAUNCH_FAILED = ["hang", "boot-error"];

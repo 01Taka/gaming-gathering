@@ -737,7 +737,10 @@ await run("studio", async () => {
     buffer: Buffer.from(moved instanceof Blob ? await moved.arrayBuffer() : moved),
   });
   // 学籍番号を入れていないので、作品のメンバーIDに切り替えるか聞く
-  assert.match(await choose(fresh, "切り替えて開く"), /は 2026-maple-otter の作品です/);
+  assert.match(
+    await choose(fresh, "2026-maple-otter に切り替えて開く"),
+    /は 2026-maple-otter の作品です/,
+  );
   await until(async () => (await readAll(fresh)).projects.length === 1, "1作品の ZIP の読み込み");
   const got = await readAll(fresh);
   assert.deepEqual(

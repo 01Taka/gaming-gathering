@@ -1,6 +1,6 @@
 // ワンクリック提出と、作品をほかのメンバーIDに移すこと。送る先とのやり取りは submit.ts、結果の表示は SubmitStatus.tsx
 import { readMeta, setMetaFields } from "../../packages/shared/src/index.ts";
-import { ask, askOk, askText, notify } from "./ask.ts";
+import { ask, askText, notify } from "./ask.ts";
 import { getSetting, type LastSubmit, type Project, saveProject, setSetting } from "./db.ts";
 import { fillAuthor, identityLabel, setIdentity } from "./identity.ts";
 import { submittedOwner } from "./owner.ts";
@@ -137,12 +137,6 @@ export async function moveWork(p: Project) {
     toast(`「${name}」を ${memberId} に移しました`);
     return;
   }
-  const ok = await askOk(
-    `「${name}」を ${from.memberId} から ${memberId} に移しますか？\n` +
-      "提出した作品なので、1〜3分かかります。先輩が確かめたあと、ギャラリーの作者の表示も変わります。",
-    "移す",
-  );
-  if (!ok) return;
   const r = await withPassphrase((passphrase) =>
     sendMove({
       passphrase,
