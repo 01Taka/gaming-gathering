@@ -12,7 +12,7 @@ GG.defineGame({
   gameId: "gv26qzsb",
   meta: {
     ver: 2,
-    author: "2026-ivory-snail",
+    author: "x-opal-tent-60",
     title: "だるまさんがころんだ",
     slug: "daruma-san",
     description: "オニが振り向く前に止まろう。時間内に赤い線のゴールをめざせ！",
