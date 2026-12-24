@@ -58,7 +58,7 @@
 
 - Phaser 4 を中に包んだ IIFE。`window.GG` だけを出す。
 - 画面は 1280×720 固定。入力は `up/down/left/right/space/shift` とマウス（`g.input.pointer`）。マウスの位置は、押している間だけ変わる（スマホと同じにするため）。`controls`（`packages/shared/src/controls.ts`）に書いていない操作は効かない。制作ページでは、効かない操作を3回押すと `blocked-input` の連絡を送る。
-- スマホ: ギャラリーとテストプレイは、指でさわるのが主な端末なら遊ぶ画面を画面いっぱいに出し、`play.html?touch=1` を開く。エンジンがゲームのまわりにスティックとボタンを出す（`touch-pad.ts`、計算は `stick.ts`）。出すのは `controls` にある操作だけで、ボタンの文字もそこから取る。
+- スマホ: ギャラリーとテストプレイは、指でさわるのが主な端末なら遊ぶ画面を画面いっぱいに出し、`play.html?touch=1` を開く。エンジンがゲームのまわりにスティックとボタンを出す（`touch-pad.ts`、計算は `stick.ts`）。出すのは `controls` にある操作だけで、ボタンの文字もそこから取る。遊ぶ人の設定（ゲームに重ねるか、上下か左右に固定するか）は `apps/site/touch.ts` が localStorage に覚え、アドレス（`overlay=0`・`lock=0`）と `pad` の連絡でエンジンに伝える。
 - 作品の形:
 
 ```js

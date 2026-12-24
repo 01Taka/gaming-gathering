@@ -284,7 +284,7 @@ h2 {
 .player-bar strong {
   font-size: 20px;
 }
-.player-bar span {
+.player-bar > span {
   color: var(--quiet);
   font-size: 13px;
 }
@@ -328,11 +328,12 @@ body:has(.player.full) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.player.full .player-bar span {
+.player.full .player-bar > span {
   display: none;
 }
 .player.full .player-bar button {
   flex: none;
+  margin: 0;
   border-color: #6c749f;
   background: transparent;
 }
@@ -342,15 +343,84 @@ body:has(.player.full) {
   margin: 0;
   border-radius: 0;
   aspect-ratio: auto;
+  /* 横に持ったとき、カメラの切り欠きにスティックやボタンが隠れないように */
+  margin-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.player.full .player-bar .player-settings {
+  margin-left: auto;
+  padding-inline: 10px;
+  font-size: 18px;
+}
+.touch-settings {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.touch-settings::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.touch-settings h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.touch-settings label {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+}
+.touch-settings input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.touch-settings small {
+  display: block;
+  margin-top: 2px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.touch-settings button {
+  display: block;
+  min-height: 44px;
+  margin: 8px 0 0 auto;
+  padding: 8px 24px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
 }
 @media (orientation: landscape) {
-  /* 左のスティックの上があいているので、閉じるボタンだけをそこに重ねる */
+  /* ゲームをできるだけ大きく出すので、上のすみに「閉じる」（左）と「設定」（右）だけを重ねる */
   .player.full .player-bar {
     position: absolute;
     z-index: 1;
-    top: 10px;
-    left: 10px;
+    top: 6px;
+    left: calc(4px + env(safe-area-inset-left));
+    right: calc(4px + env(safe-area-inset-right));
     padding: 0;
+    pointer-events: none;
+  }
+  .player.full .player-bar button {
+    width: 40px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgb(16 20 43 / 60%);
+    pointer-events: auto;
+  }
+  .player.full #player-close {
+    order: -1;
+  }
+  .player.full #player-close span {
+    display: none;
   }
   .player.full .player-bar strong {
     display: none;

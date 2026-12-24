@@ -290,7 +290,7 @@ try {
   assert.deepEqual(problems, []);
   console.log("スマホの幅: OK");
 
-  // タッチの端末: 画面いっぱいに出し、横に持つとゲームの左右の外にスティックとボタンを置く
+  // タッチの端末: 画面いっぱいに出し、横に持つとゲームを大きく出して、スティックとボタンを重ねる
   const phone = await browser.newPage({
     viewport: { width: 844, height: 340 },
     hasTouch: true,
@@ -305,18 +305,49 @@ try {
     stick: await boxOf(".gg-stick"),
     space: await boxOf(".gg-space"),
   });
+  const onScreen = ({ stick, space }) => {
+    assert.ok(stick.x >= 0 && stick.x + stick.width < 422);
+    assert.ok(space.x > 422 && space.x + space.width <= 844 && space.y + space.height <= 340);
+  };
   const wide = await layout();
-  assert.ok(wide.stick.x >= 0 && wide.stick.x + wide.stick.width <= wide.game.x);
-  assert.ok(wide.space.x >= wide.game.x + wide.game.width);
-  assert.ok(wide.space.x + wide.space.width <= 844 && wide.space.y + wide.space.height <= 340);
-  const closeBox = await phone.locator("#player-close").boundingBox();
-  assert.ok(closeBox.x + closeBox.width <= wide.game.x, "閉じるボタンがゲームに重なっている");
+  onScreen(wide);
+  assert.equal(Math.round(wide.game.height), 340, "高さいっぱいに出す");
+  for (const box of [wide.stick, wide.space])
+    assert.equal(Math.round(box.y + box.height), 340 - 24, "横持ちでは下に寄せる");
+  for (const selector of ["#player-close", ".player-settings"]) {
+    const box = await phone.locator(selector).boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 844 && box.y + box.height <= wide.stick.y);
+  }
+  // 画面の小さいスマホでも、高さいっぱいのまま、ボタンが重なる
+  await phone.setViewportSize({ width: 667, height: 330 });
+  await phone.waitForTimeout(700);
+  const small = await layout();
+  assert.equal(Math.round(small.game.height), 330);
+  assert.ok(small.stick.x + small.stick.width > small.game.x);
+  if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, "small.png") });
+  // 設定で、ゲームの左右の外に置ける。すぐに変わる
+  await phone.setViewportSize({ width: 844, height: 340 });
+  await phone.click(".player-settings");
+  await phone.uncheck('.touch-settings [name="overlay"]');
+  await phone.click(".touch-settings button");
+  await phone.waitForTimeout(700);
+  const beside = await layout();
+  onScreen(beside);
+  assert.ok(beside.stick.x + beside.stick.width <= beside.game.x);
+  assert.ok(beside.space.x >= beside.game.x + beside.game.width);
+  await phone.click(".player-settings");
+  await phone.check('.touch-settings [name="overlay"]');
+  await phone.click(".touch-settings button");
   // 縦に持ちかえると、ゲームの下に移る
   await phone.setViewportSize({ width: 390, height: 664 });
   await phone.waitForTimeout(500);
   const tall = await layout();
   assert.equal(Math.round(tall.game.width), 390);
   assert.ok(Math.min(tall.stick.y, tall.space.y) >= tall.game.y + tall.game.height);
+  // あいている所（案内の下）の、縦のまん中
+  const hint = await boxOf(".gg-hint");
+  const free = (hint.y + hint.height + 12 + 664) / 2;
+  assert.ok(Math.abs(tall.stick.y + tall.stick.height / 2 - free) < 3);
   await phone.click("#player-close");
   assert.ok(await phone.isHidden("#player"));
   // 閉じたら、一覧をまたスクロールできる

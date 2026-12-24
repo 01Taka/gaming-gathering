@@ -19,7 +19,7 @@
         <div class="player-bar">
           <strong id="player-title"></strong>
           <span id="player-info"></span>
-          <button type="button" id="player-close">✕ 閉じる</button>
+          <button type="button" id="player-close" aria-label="閉じる">✕<span> 閉じる</span></button>
         </div>
         <div class="stage" id="stage"></div>
       </section>
@@ -33,7 +33,7 @@
     <script type="module">
       import { CONTROL_KINDS, controlKinds } from "../../packages/shared/src/index.ts";
       import { showPickup } from "./pickup.ts";
-      import { isTouch, playUrl } from "./touch.ts";
+      import { addTouchSettings, isTouch, playUrl } from "./touch.ts";
       import { el, fromToday, keysOf, workCard } from "./works.ts";
 
       const $ = (id) => document.getElementById(id);
@@ -83,6 +83,7 @@
         }
       }
       $("player-close").addEventListener("click", close);
+      addTouchSettings($("player-close"), () => $("stage").querySelector("iframe"));
 
       // ---------------- ピックアップ（毎日、違う作品から始まる） ----------------
       showPickup($("pickup"), fromToday(games.length ? games : samples), play);
