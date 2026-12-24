@@ -32,7 +32,8 @@ jobs:
       - run: npx prettier --check .
       - run: npm run build
 
-  # 2つに分けて、同時に動かす（順番に動かすと倍の時間がかかる）
+  # 90秒以内に終わるように、台数を分け、1台の中でも2つずつ同時に動かす（scripts/test-browser.mjs）。
+  # tests/ にブラウザのテストを足したら、ここにも足す
   browser:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -41,10 +42,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 制作ページ（ブラウザ）
-            script: test:browser:studio
-          - name: 文化祭・サイト（ブラウザ）
-            script: test:browser:site
+          - name: サムネイル（ブラウザ）
+            tests: cover
+          - name: サイト（ブラウザ）
+            tests: site
+          - name: 使う操作・素材・作品の流れ（ブラウザ）
+            tests: studio-controls studio studio-flow
+          - name: 貼ったコード・スマホの制作ページ（ブラウザ）
+            tests: studio-code studio-phone
+          - name: 記録・マージ前（ブラウザ）
+            tests: play-record playtest
+          - name: 文化祭 1/3（ブラウザ）
+            tests: festival:1/3
+          - name: 文化祭 2/3（ブラウザ）
+            tests: festival:2/3
+          - name: 文化祭 3/3（ブラウザ）
+            tests: festival:3/3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,13 +65,23 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run ${{ matrix.script }}
+      - run: npm run gg:build # 型は「テスト・lint・書式・ビルド」で見る
+      - run: npm run test:browser -- ${{ matrix.tests }}
 
   games:
-    name: 全作品の起動テスト（エンジンを変えたとき）
+    name: ${{ matrix.name }}（エンジンを変えたとき）
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 全作品の起動テスト 1/2
+            script: test:games -- 1/2
+          - name: 全作品の起動テスト 2/2
+            script: test:games -- 2/2
+          - name: 起動テストの確認
+            script: test:launch
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,6 +104,4 @@ jobs:
       - if: steps.changed.outputs.engine
         run: npm run gg:engine
       - if: steps.changed.outputs.engine
-        run: npm run test:launch
-      - if: steps.changed.outputs.engine
-        run: npm run test:games
+        run: npm run ${{ matrix.script }}

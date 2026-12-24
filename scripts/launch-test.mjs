@@ -29,8 +29,8 @@ const EARLY_SEC = 3;
 const SLOW_MS = 90000;
 // 遊ぶ時間の上限（timeLimit が長くても、ここで打ち切る）
 const MAX_PLAY_SEC = 100;
-// ゲームの時間を何倍の速さで進めるか（テストを短くするため）
-const SPEED = 2;
+// ゲームの時間を何倍の速さで進めるか（テストを短くするため）。--full は長いので、もっと速くする
+const SPEED = process.argv.includes("--full") ? 4 : 2;
 // タイトル（文化祭では6秒で始まる）・カウントダウン・結果画面の分（ゲームの時間で）
 const EXTRA_SEC = 15;
 // 押すボタン（code と、Phaser が見る keyCode）

@@ -383,6 +383,10 @@ const tests = {
     await space(page);
     assert.deepEqual(await final(page), { stars: "6 / 6", rows: ["stars", "stars"] });
   },
+  "効果音つきの作品が動く（file）": async () => {
+    const page = await start("file", "sound");
+    assert.deepEqual(await final(page), { stars: "2 / 3", rows: ["stars"] });
+  },
   "画面が隠れているあいだは飛ばさない（http）": async () => {
     const page = await start("http", "hang", { hidden: true });
     await has(page, "ready");
@@ -391,31 +395,6 @@ const tests = {
     assert.equal((await log(page)).at(-1)[1], "play");
     await page.evaluate(() => (window.__hidden = false));
     await has(page, "swap", 2, 15000);
-  },
-  "効果音つきの作品が動く（file）": async () => {
-    const page = await start("file", "sound");
-    assert.deepEqual(await final(page), { stars: "2 / 3", rows: ["stars"] });
-  },
-  "準備画面の裏で読み込み、スペース1回で始まる（file）": async () => {
-    const page = await start("file", "focus", {
-      atSwap: async (p) => {
-        await has(p, "ready");
-        await sleep(1500);
-        assert.deepEqual(
-          (await log(p)).map((l) => l[1]),
-          ["lobby", "swap", "ready"],
-        );
-      },
-    });
-    await has(page, "play", 1, 1000);
-    // スペースのあと画面を押さなくても、キーがゲームに届く
-    await page.send("Input.dispatchKeyEvent", {
-      type: "rawKeyDown",
-      key: "ArrowRight",
-      code: "ArrowRight",
-      windowsVirtualKeyCode: 39,
-    });
-    assert.deepEqual(await final(page), { stars: "1 / 3", rows: ["stars"] });
   },
   "待機・準備・最終結果の画面（file）": async () => {
     // 人数を2人にしてから始める
@@ -477,10 +456,34 @@ const tests = {
     await space(page);
     await has(page, "lobby", 2, 2000);
   },
+  "準備画面の裏で読み込み、スペース1回で始まる（file）": async () => {
+    const page = await start("file", "focus", {
+      atSwap: async (p) => {
+        await has(p, "ready");
+        await sleep(1500);
+        assert.deepEqual(
+          (await log(p)).map((l) => l[1]),
+          ["lobby", "swap", "ready"],
+        );
+      },
+    });
+    await has(page, "play", 1, 1000);
+    // スペースのあと画面を押さなくても、キーがゲームに届く
+    await page.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowRight",
+      code: "ArrowRight",
+      windowsVirtualKeyCode: 39,
+    });
+    assert.deepEqual(await final(page), { stars: "1 / 3", rows: ["stars"] });
+  },
 };
 
 // 1つずつ別の Chrome で動かす。描画が重く、4つ同時だと遅い CI でゲームの時間が伸びて待ちきれないので、2つまで
-const queue = Object.entries(tests);
+// 1/3 のように渡すと、その分だけ動かす（CI で台数を分ける。上の順番は、3つに分けたときに長いものが固まらないようにしてある）
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const queue = Object.entries(tests).filter((_, i) => i % parts === part - 1);
+assert.ok(queue.length, `動かすテストがありません: ${process.argv[2]}`);
 let failed = 0;
 async function worker() {
   for (let t = queue.shift(); t; t = queue.shift()) {
