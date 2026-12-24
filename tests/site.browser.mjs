@@ -155,6 +155,15 @@ try {
     ];
     assert.ok(button.x + button.width <= controls.x, `幅 ${width}: 「遊ぶ」に重なっている`);
     assert.ok(controls.y + controls.height <= line.y, `幅 ${width}: バーより下にある`);
+    const text = await box("#pickup .is-on .pickup-text span:last-of-type");
+    assert.ok(text.y + text.height <= controls.y, `幅 ${width}: 操作の説明に重なっている`);
+    const [toggle, back, forward] = [
+      await box(".pickup-toggle"),
+      await box("[aria-label=前の作品]"),
+      await box("[aria-label=次の作品]"),
+    ];
+    assert.ok(toggle.y + toggle.height <= back.y && back.y === forward.y && back.x < forward.x);
+    assert.equal(toggle.x, forward.x, "再生・停止は、次への矢印の真上");
   }
   const place = await top();
   // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）
@@ -170,11 +179,27 @@ try {
   await next(seen.at(-1));
   await page.locator("#pickup .is-on button").evaluate((b) => b.click());
   assert.ok(await page.isHidden("#player"));
-  // カーソルを乗せている間と、キーボードで選んでいる間は止まる
+  // カーソルを乗せている間と、キーボードで選んでいる間は止まり、ボタンも再生に変わる
+  const toggle = () => page.getAttribute(".pickup-toggle", "aria-label");
+  const [PLAY, PAUSE] = ["自動で切り替える", "切り替えを止める"];
+  const stateIs = async (state, label, message) =>
+    assert.deepEqual([await bar(), await toggle()], [state, label], message);
+  await stateIs("running", PAUSE);
   await page.hover("#pickup .is-on h2");
-  assert.equal(await bar(), "paused");
+  await stateIs("paused", PLAY);
+  await page.hover(".pickup-toggle");
+  await stateIs("paused", PLAY, "ボタンの上でも、乗せている間は止まる");
+  // 乗せたまま再生を押すと、離れてもう一度乗せるまでは進む
+  await page.click(".pickup-toggle");
+  await stateIs("running", PAUSE);
+  await page.hover("#pickup .is-on h2");
+  await stateIs("running", PAUSE);
   await away();
-  assert.equal(await bar(), "running");
+  await stateIs("running", PAUSE);
+  await page.hover("#pickup .is-on h2");
+  await stateIs("paused", PLAY);
+  await away();
+  await stateIs("running", PAUSE);
   await page.keyboard.press("Tab");
   while (!(await page.evaluate(() => document.activeElement.matches("#pickup .is-on button"))))
     await page.keyboard.press("Tab");
@@ -199,16 +224,20 @@ try {
     });
   const early = await filled();
   await page.waitForTimeout(300);
+  await page.click(".pickup-toggle"); // 乗せて止まっているので、再生になる
+  await stateIs("running", PAUSE);
   await page.click(".pickup-toggle");
+  await stateIs("paused", PLAY);
+  await away();
+  await stateIs("paused", PLAY, "停止ボタンで止めたら、離れても進まない");
   const paused = await filled();
   assert.ok(paused > early, "バーは、左から右へ満ちていく");
-  assert.equal(await bar(), "paused");
   await page.waitForTimeout(300);
   assert.equal(await filled(), paused);
   await page.click(".pickup-toggle");
-  assert.equal(await bar(), "running");
+  await stateIs("running", PAUSE);
   assert.ok((await filled()) >= paused);
-  // 自分で動かしたら、「自動」を押すまで進まない。戻ると、さっきの作品が出る
+  // 自分で動かしたら、再生ボタンを押すまで進まない。戻ると、さっきの作品が出る
   await page.click("[aria-label=次の作品]");
   const after = await picked();
   assert.notEqual(after, playing);
