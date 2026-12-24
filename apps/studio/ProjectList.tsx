@@ -80,7 +80,7 @@ function ProjectCard({ project, current }: { project: Project; current: boolean 
     <li
       className={cx(
         "flex cursor-pointer items-center gap-3 rounded-lg border p-2 hover:border-accent",
-        current ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-line",
+        current ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-line bg-panel",
       )}
       aria-current={current || undefined}
       onClick={() => open(project)}

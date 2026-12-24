@@ -74,9 +74,12 @@ export async function openBrowser({ onRelay } = {}) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
 
-  /** 作品と設定を入れてから、制作ページを開く。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
-  async function openStudio({ projects = [], settings = {} } = {}) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  /** 作品と設定を入れてから、制作ページを開く（device は、画面の大きさなど）。ほかの場面と混ざらないよう、毎回まっさらなブラウザにする */
+  async function openStudio({ projects = [], settings = {}, device } = {}) {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      ...device,
+    });
     if (onRelay)
       await context.route(`${RELAY}**`, (route) =>
         route.fulfill({
@@ -134,10 +137,12 @@ export async function openBrowser({ onRelay } = {}) {
           return all;
         }),
       code: () => page.inputValue("#code"),
-      playing: () => page.locator("#play-status").getByText("を実行中").waitFor(),
+      // スマホの幅では、隠れていることもある
+      playing: () =>
+        page.locator("#play-status").getByText("を実行中").waitFor({ state: "attached" }),
       /** 「貼り付けて実行」で貼る */
-      async paste(text) {
-        await page.click("#paste-run");
+      async paste(text, button = "#paste-run") {
+        await page.click(button);
         await page.locator("#paste-box").waitFor();
         await page.evaluate((text) => {
           const data = new DataTransfer();

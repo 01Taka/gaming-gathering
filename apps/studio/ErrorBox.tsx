@@ -2,6 +2,7 @@ import { currentErrorText } from "./game.ts";
 import { Box, Button } from "./kit.tsx";
 import { type GameError, setStudio } from "./state.ts";
 import { copyText } from "./ui.ts";
+import { showView } from "./views.ts";
 
 /** エラーの番号ごとの一言（ゲーム画面のエラー表示と同じ） */
 const LEADS = {
@@ -39,7 +40,13 @@ export function ErrorBox({ error }: { error: GameError }) {
           {error.message}
         </pre>
         {line && (
-          <Button id="goto-line" onClick={() => setStudio({ view: "code", codeLine: line })}>
+          <Button
+            id="goto-line"
+            onClick={() => {
+              showView("code");
+              setStudio({ codeLine: line });
+            }}
+          >
             その行を見る
           </Button>
         )}

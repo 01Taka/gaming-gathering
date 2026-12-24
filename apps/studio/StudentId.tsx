@@ -22,7 +22,14 @@ export function StudentBadge() {
       )}
       onClick={() => setStudio({ askingId: true })}
     >
-      {ok ? `メンバーID: ${identityLabel(draft)}` : "⚠ 学籍番号が未入力"}
+      {ok ? (
+        <>
+          <span className="max-lg:hidden">{`メンバーID: ${identityLabel(draft)}`}</span>
+          <span className="lg:hidden">{draft.memberId}</span>
+        </>
+      ) : (
+        "⚠ 学籍番号が未入力"
+      )}
     </button>
   );
 }

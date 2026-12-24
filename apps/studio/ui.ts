@@ -14,7 +14,7 @@ export function toast(text: string, ms = 2600, { warn = false } = {}) {
     box = document.createElement("div");
     box.dataset.ui = "toasts";
     box.className =
-      "pointer-events-none fixed inset-auto bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 overflow-visible bg-transparent";
+      "pointer-events-none fixed inset-auto bottom-(--toast) left-1/2 flex max-lg:w-[92vw] -translate-x-1/2 flex-col items-center gap-2 overflow-visible bg-transparent";
     document.body.append(box);
   }
   box.querySelector(`[data-ui=${name}]`)?.remove();

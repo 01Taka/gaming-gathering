@@ -100,6 +100,8 @@ export type StudioState = {
   error: GameError | null;
   /** 左側に出しているもの（まだ決めていなければ ""） */
   tab: TabName | "";
+  /** スマホの幅で出している側（左側の作業か、右側の遊ぶ画面か）。PC では両方出す */
+  pane: "work" | "play";
   /** 素材の警告の「くわしく」を開いている */
   warningOpen: boolean;
   /** 右側に出しているもの */
@@ -174,6 +176,7 @@ export const useStudio = create<StudioState>()(() => ({
   shootingKey: "",
   error: null,
   tab: "",
+  pane: "work",
   warningOpen: false,
   view: "game",
   unread: false,

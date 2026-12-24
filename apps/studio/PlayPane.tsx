@@ -6,7 +6,7 @@ import { CodeView } from "./CodeView.tsx";
 import type { HistoryItem } from "./db.ts";
 import { backToGame, runGame } from "./game.ts";
 import { GameView } from "./GameView.tsx";
-import { Box, Button, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
+import { Box, Button, cx, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { Messages } from "./Messages.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
@@ -21,10 +21,10 @@ function playVersion(playSeq: number | null) {
   runGame();
 }
 
-export function PlayPane() {
+export function PlayPane({ className }: { className: string }) {
   const old = useStudio(playingVersion);
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-2.5">
+    <section className={cx("flex min-h-0 min-w-0 flex-col gap-2.5", className)}>
       <PlayBar />
       {old && <OldVersion version={old} />}
       <Views />
@@ -37,7 +37,13 @@ function PlayBar() {
   const { ver } = readMeta(draft.code);
   return (
     <div className="row">
-      <Button look="primary" id="paste-run" onClick={() => readPasted(pasteAndRun)}>
+      {/* スマホの幅では、「作る」の下に出す（DevEditor.tsx の PhoneActions） */}
+      <Button
+        look="primary"
+        id="paste-run"
+        className="max-lg:hidden"
+        onClick={() => readPasted(pasteAndRun)}
+      >
         📋 貼り付けて実行
       </Button>
       <Button id="run" disabled={!draft.code.trim()} onClick={runGame}>

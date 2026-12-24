@@ -71,8 +71,9 @@ export function runGame() {
     request: null,
     lastRun: null,
     titleChanged: false,
+    // 作品を開いただけでも動かすので、スマホの幅で「遊ぶ」に移るかは、呼ぶ側が決める
+    view: "game",
   });
-  showView("game");
   startTimer = setTimeout(() => {
     if (getStudio().play?.id !== id || getStudio().lastRun !== null) return;
     showError({

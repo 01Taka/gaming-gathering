@@ -8,6 +8,8 @@ import { ErrorBox } from "./ErrorBox.tsx";
 import { takeSnapshot } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
 import { Button, buttonClass, cx, InlineLabel } from "./kit.tsx";
+import { readPasted } from "./paste.ts";
+import { pasteAndRun } from "./paste-run.ts";
 import {
   clearableKeys,
   clearForm,
@@ -66,7 +68,7 @@ export function DevEditor() {
       {/* コードがまだないときは「新しく作る」しか選べないので、出さない */}
       {hasCode && (
         <div
-          className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2"
+          className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 max-lg:hidden"
           id="purpose-list"
           role="radiogroup"
         >
@@ -91,6 +93,22 @@ export function DevEditor() {
             </button>
           ))}
         </div>
+      )}
+
+      {hasCode && (
+        <select
+          className="min-h-12 border-accent! bg-accent-soft! text-base font-bold lg:hidden"
+          id="phone-purpose"
+          aria-label="今どうしたい？"
+          value={purpose.id}
+          onChange={(e) => selectPurpose(e.target.value)}
+        >
+          {PURPOSES.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
       )}
 
       {purpose.id === "assets" && <AssetsArea />}
@@ -148,13 +166,16 @@ export function DevEditor() {
           look="primary"
           size={hasCode ? "normal" : "big"}
           id="copy-prompt"
+          className="max-lg:hidden"
           disabled={problems.length > 0}
           onClick={copy}
         >
           📋 AIに送る文章をコピー
         </Button>
         {/* 新しいチャットになるので、新しく始めるときだけ出す */}
-        {(purpose.id === "new" || purpose.id === "newai") && <OpenAi />}
+        {(purpose.id === "new" || purpose.id === "newai") && (
+          <OpenAi id="open-ai" className="max-lg:hidden" />
+        )}
         <span className="flex-1" />
         <PromptLength length={text.length} />
       </div>
@@ -168,6 +189,42 @@ export function DevEditor() {
         </pre>
       </details>
       {state.tab === "prompt" && <AssetWarning canOpen />}
+      <PhoneActions copy={copy} canCopy={!problems.length} />
+    </>
+  );
+}
+
+/** スマホの幅で、いつも画面の下に出しておくボタン。使う順に左から並べる */
+function PhoneActions({ copy, canCopy }: { copy: () => void; canCopy: boolean }) {
+  const shape = "min-h-12 px-1.5! text-sm short:min-h-10";
+  return (
+    <>
+      <div className="h-(--actions) lg:hidden" />
+      <div
+        className="fixed inset-x-0 bottom-[calc(var(--nav)+env(safe-area-inset-bottom))] z-10 border-t border-line bg-panel px-safe-4 lg:hidden"
+        id="phone-actions"
+      >
+        <div className="flex h-(--actions) items-center gap-2 *:flex-1">
+          <Button
+            look="primary"
+            className={shape}
+            id="phone-copy"
+            disabled={!canCopy}
+            onClick={copy}
+          >
+            文章をコピー
+          </Button>
+          <OpenAi id="phone-ai" up buttonClassName={shape} />
+          <Button
+            look="primary"
+            className={shape}
+            id="phone-paste"
+            onClick={() => readPasted(pasteAndRun)}
+          >
+            貼り付けて実行
+          </Button>
+        </div>
+      </div>
     </>
   );
 }
@@ -192,12 +249,33 @@ const AI_SITES = [
 ];
 
 /** 選んだら閉じる（外を押したときも閉じる） */
-function OpenAi() {
+function OpenAi(props: {
+  id: string;
+  /** 上に開く */
+  up?: boolean;
+  className?: string;
+  buttonClassName?: string;
+}) {
+  const { id, up, className, buttonClassName } = props;
   const menu = useCloseOutside();
   return (
-    <details className="relative" id="open-ai" ref={menu}>
-      <summary className={cx(buttonClass(), "list-none")}>AIを開く ▾</summary>
-      <div className="absolute top-full left-0 z-5 mt-1 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg">
+    <details className={cx("relative", className)} id={id} ref={menu}>
+      <summary
+        className={cx(
+          buttonClass(),
+          "list-none",
+          up && "flex! items-center justify-center",
+          buttonClassName,
+        )}
+      >
+        AIを開く {up ? "▴" : "▾"}
+      </summary>
+      <div
+        className={cx(
+          "absolute left-0 z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
+          up ? "bottom-full mb-1" : "top-full mt-1",
+        )}
+      >
         {AI_SITES.map(([name, url]) => (
           <a
             key={name}
