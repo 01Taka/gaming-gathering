@@ -144,6 +144,18 @@ try {
   assert.equal(await bar(), "running");
   assert.equal(await page.locator("#pickup .cover img").count(), 2, "画像は、次の作品の分まで");
   const top = () => page.locator("#filter").evaluate((e) => e.getBoundingClientRect().top);
+  // 操作は、右下の角にまとめる。幅が狭めの PC でも「遊ぶ」に重ならない
+  for (const width of [701, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = (selector) => page.locator(selector).boundingBox();
+    const [button, controls, line] = [
+      await box("#pickup .is-on button"),
+      await box(".pickup-controls"),
+      await box(".pickup-bar"),
+    ];
+    assert.ok(button.x + button.width <= controls.x, `幅 ${width}: 「遊ぶ」に重なっている`);
+    assert.ok(controls.y + controls.height <= line.y, `幅 ${width}: バーより下にある`);
+  }
   const place = await top();
   // 2周する。どの周でも、全部の作品が1回ずつ出る。同じ作品は続かない（next が待つ）
   const seen = [await picked()];

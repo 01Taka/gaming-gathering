@@ -246,6 +246,21 @@ h2 {
   cursor: default;
 }
 
+/* 広い画面では、下はバーだけにして、操作は枠の右下の角に置く */
+@media (min-width: 701px) {
+  .pickup {
+    position: relative;
+  }
+  .pickup-controls {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 0;
+  }
+  .pickup-controls button {
+    width: 44px;
+  }
+}
 /* 動きを減らす設定の人には、自動で切り替えない（ボタンとスワイプでは選べる） */
 @media (prefers-reduced-motion: reduce) {
   .pickup-bar span {
