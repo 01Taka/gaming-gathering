@@ -7,7 +7,8 @@ import type { HistoryItem } from "./db.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { takeSnapshot } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
-import { Button, buttonClass, cx, InlineLabel } from "./kit.tsx";
+import { Button, cx, InlineLabel } from "./kit.tsx";
+import { OpenAi } from "./OpenAi.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
 import {
@@ -23,8 +24,7 @@ import {
 import { type Field, PURPOSES } from "./prompts.ts";
 import { remember, setStudio, useStudio } from "./state.ts";
 import { Tip } from "./Tip.tsx";
-import { copyText, toast } from "./ui.ts";
-import { useCloseOutside } from "./use-close-outside.ts";
+import { copyText, toast, useNarrow } from "./ui.ts";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showTab } from "./views.ts";
 
@@ -33,6 +33,7 @@ const PROMPT_WARN_CHARS = 30000;
 
 export function DevEditor() {
   const state = useStudio();
+  const narrow = useNarrow();
   const form = useRef<HTMLDivElement>(null);
   const hasCode = Boolean(state.draft.code.trim());
   const purpose = currentPurpose(state);
@@ -55,7 +56,7 @@ export function DevEditor() {
 
   return (
     <>
-      {state.error && <ErrorBox error={state.error} />}
+      {state.error && !narrow && !state.full && <ErrorBox error={state.error} />}
 
       <div className="row">
         <h2>{hasCode ? "今どうしたい？" : "どんなゲームを作りたい？"}</h2>
@@ -239,59 +240,6 @@ function PromptLength({ length }: { length: number }) {
       約 {length.toLocaleString()} 文字
       {long && "（長いので、貼れないときは部員に相談してください）"}
     </span>
-  );
-}
-
-const AI_SITES = [
-  ["ChatGPT", "https://chatgpt.com/"],
-  ["Gemini", "https://gemini.google.com/app"],
-  ["Claude", "https://claude.ai/new"],
-];
-
-/** 選んだら閉じる（外を押したときも閉じる） */
-function OpenAi(props: {
-  id: string;
-  /** 上に開く */
-  up?: boolean;
-  className?: string;
-  buttonClassName?: string;
-}) {
-  const { id, up, className, buttonClassName } = props;
-  const menu = useCloseOutside();
-  return (
-    <details className={cx("relative", className)} id={id} ref={menu}>
-      <summary
-        className={cx(
-          buttonClass(),
-          "list-none",
-          up && "flex! items-center justify-center",
-          buttonClassName,
-        )}
-      >
-        AIを開く {up ? "▴" : "▾"}
-      </summary>
-      <div
-        className={cx(
-          "absolute left-0 z-5 flex min-w-36 flex-col rounded-lg border border-line bg-panel p-1 shadow-lg",
-          up ? "bottom-full mb-1" : "top-full mt-1",
-        )}
-      >
-        {AI_SITES.map(([name, url]) => (
-          <a
-            key={name}
-            className="rounded-md px-2.5 py-2 text-ink no-underline hover:bg-accent-soft"
-            href={url}
-            target="_blank"
-            rel="noopener"
-            onClick={() => {
-              if (menu.current) menu.current.open = false;
-            }}
-          >
-            {name}
-          </a>
-        ))}
-      </div>
-    </details>
   );
 }
 

@@ -9,7 +9,13 @@ import Phaser from "phaser";
 
 import { controlItems, controlsProblem } from "../../shared/src/controls.ts";
 import { titleLayout } from "../../shared/src/title-screen.ts";
-import { decodeAudioAsset, getAudioContext, resumeAudio, unlockAudioOnFirstInput } from "./audio";
+import {
+  decodeAudioAsset,
+  getAudioContext,
+  pauseAudio,
+  resumeAudio,
+  unlockAudioOnFirstInput,
+} from "./audio";
 import { startCapture } from "./capture";
 import { showErrorOverlay } from "./overlay";
 import { runtime } from "./runtime";
@@ -18,7 +24,7 @@ import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.13.2";
+const ENGINE_VERSION = "0.14.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {
@@ -270,6 +276,11 @@ async function boot() {
     input: { windowEvents: !runtime.touch },
     scene: [GGScene],
   });
+  runtime.pause = (on) => {
+    if (on) game.pause();
+    else game.resume();
+    pauseAudio(on);
+  };
   if (runtime.capture) {
     startCapture(game, runtime.capture === "random");
     return;
@@ -297,6 +308,8 @@ const GG = {
   boot,
   /** 制作ページ用: 画面にある物の一覧（ゲームが始まる前は null） */
   snapshot: () => runtime.snapshot?.() ?? null,
+  /** 制作ページ用: 止める（true）・続ける（false）。止めているあいだも snapshot と shot は使える */
+  pause: (on: boolean) => runtime.pause?.(on),
   /** 制作ページ用: 今の場面をサムネイルの大きさで撮る（遊んでいる途中でなければ null） */
   shot: () => runtime.takeShot?.()?.toDataURL("image/jpeg", 0.85) ?? null,
 };

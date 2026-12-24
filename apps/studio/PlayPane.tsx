@@ -10,10 +10,16 @@ import { Box, Button, cx, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { Messages } from "./Messages.tsx";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
+import { openPlayer } from "./player.ts";
 import { setStudio, useStudio, type ViewName } from "./state.ts";
 import { ThumbTab } from "./ThumbTab.tsx";
 import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
 import { showView } from "./views.ts";
+
+function restart() {
+  runGame();
+  openPlayer();
+}
 
 /** 遊ぶ版を選んで動かす（最新なら null） */
 function playVersion(playSeq: number | null) {
@@ -46,7 +52,7 @@ function PlayBar() {
       >
         📋 貼り付けて実行
       </Button>
-      <Button id="run" disabled={!draft.code.trim()} onClick={runGame}>
+      <Button id="run" disabled={!draft.code.trim()} onClick={restart}>
         ↻ 最初から
       </Button>
       <InlineLabel className="min-w-0">

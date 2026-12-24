@@ -1,4 +1,4 @@
-// スマホ・タブレットで遊ぶときの決まり。ギャラリーとテストプレイで使う
+// スマホ・タブレットで遊ぶときの決まり。ギャラリー・テストプレイ・制作ページで使う。見た目は player.css
 import { el } from "./works.ts";
 
 /** 指でさわるのが主な端末か。タッチもできるパソコンは入らない */
@@ -29,9 +29,10 @@ const STORE = "gg-touch-settings";
 
 /** 覚えている設定。選んでいなければ、おまかせとオン */
 function load(): { place: Place; lock: boolean } {
-  let saved: { place?: string; lock?: boolean } | null = null;
+  type Saved = { place?: string; lock?: boolean } | null;
+  let saved: Saved = null;
   try {
-    saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as typeof saved;
+    saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved;
   } catch {
     // 保存できないブラウザや、壊れた値なら、はじめの設定にする
   }
@@ -40,14 +41,15 @@ function load(): { place: Place; lock: boolean } {
 }
 const settings = load();
 
-/** 作品を動かすページの場所。スマホでは、画面にスティックとボタンを出す */
+/** 作品を動かすページ（play.html）に付ける値。スマホでは、画面にスティックとボタンを出す */
+export function touchParams(): Record<string, string> {
+  if (!isTouch) return {};
+  return { touch: "1", place: settings.place, ...(!settings.lock && { lock: "0" }) };
+}
+
+/** 公開サイトから見た、作品を動かすページの場所 */
 export function playUrl(params: { game?: string }): string {
-  const query = new URLSearchParams(params);
-  if (isTouch) {
-    query.set("touch", "1");
-    query.set("place", settings.place);
-    if (!settings.lock) query.set("lock", "0");
-  }
+  const query = new URLSearchParams({ ...params, ...touchParams() });
   return `studio/play.html${query.size ? `?${query}` : ""}`;
 }
 

@@ -4,6 +4,7 @@ import { stopShooting } from "./cover.ts";
 import { runGame, showRequest } from "./game.ts";
 import { madeByStudio, warnPasteMistake } from "./paste.ts";
 import { placePastedCode } from "./place-code.ts";
+import { openPlayer } from "./player.ts";
 import { clearSentForm, currentPurpose, selectPurpose } from "./prompt-form.ts";
 import { getStudio, setStudio } from "./state.ts";
 import { toast } from "./ui.ts";
@@ -15,6 +16,7 @@ export async function pasteAndRun(text: string) {
   stopShooting();
   showView("game");
   runGame();
+  openPlayer();
 }
 
 /** ChatGPT の答えを丸ごと貼ったときは、```js … ``` の中だけを取り出す */

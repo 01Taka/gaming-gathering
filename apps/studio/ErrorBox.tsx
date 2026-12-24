@@ -1,5 +1,8 @@
 import { currentErrorText } from "./game.ts";
 import { Box, Button } from "./kit.tsx";
+import { OpenAi } from "./OpenAi.tsx";
+import { readPasted } from "./paste.ts";
+import { pasteAndRun } from "./paste-run.ts";
 import { type GameError, setStudio } from "./state.ts";
 import { copyText } from "./ui.ts";
 import { showView } from "./views.ts";
@@ -10,8 +13,8 @@ const LEADS = {
   500: "ゲームの途中でエラーが起きて、止まってしまいました。AIに修正を依頼しましょう。",
 };
 
-/** ゲームが止まったときに、開発エディタの上に出す */
-export function ErrorBox({ error }: { error: GameError }) {
+/** ゲームが止まったときに、開発エディタの上（スマホでは、ゲームのあった所）に出す */
+export function ErrorBox({ error, phone }: { error: GameError; phone?: boolean }) {
   const { line } = error;
   const code = error.code === 400 ? 400 : 500;
   return (
@@ -30,6 +33,15 @@ export function ErrorBox({ error }: { error: GameError }) {
         >
           修正依頼をコピー
         </Button>
+        {/* スマホでは「作る」に戻らなくても、直して試すところまでできるように */}
+        {phone && (
+          <>
+            <OpenAi id="error-ai" />
+            <Button look="primary" id="error-paste" onClick={() => readPasted(pasteAndRun)}>
+              貼り付けて実行
+            </Button>
+          </>
+        )}
       </div>
       <details className="mt-2 text-left">
         <summary>くわしく</summary>

@@ -2,6 +2,7 @@
 import { refreshOwnAssets } from "./asset-store.ts";
 import { refreshBackupInfo } from "./backup-all.ts";
 import { ensureCover } from "./cover.ts";
+import { closePlayer } from "./player.ts";
 import { getStudio, setStudio, type TabName, type ViewName } from "./state.ts";
 
 /** スマホの幅ではページごとスクロールするので、別の画面に移ったら上から見せる */
@@ -10,6 +11,7 @@ function toTop(changed: boolean) {
 }
 
 export function showTab(tab: TabName) {
+  closePlayer();
   const before = getStudio();
   setStudio({ tab, pane: "work" });
   toTop(before.tab !== tab || before.pane !== "work");
@@ -19,6 +21,7 @@ export function showTab(tab: TabName) {
 }
 
 export function showView(view: ViewName) {
+  closePlayer();
   const before = getStudio();
   setStudio({ view, pane: "play", ...(view === "message" && { unread: false }) });
   toTop(before.view !== view || before.pane !== "play");

@@ -125,6 +125,11 @@
   }
 }
 
+/* 画面いっぱいに遊んでいるあいだのお知らせは、スティックとボタンに重ならない一番下に出す */
+html:has(.player.full) {
+  --toast: calc(12px + env(safe-area-inset-bottom));
+}
+
 /* エンジンの見出しと同じ書体。すでに太いので、太さを 700 として登録する */
 @font-face {
   font-family: "GG Heading";

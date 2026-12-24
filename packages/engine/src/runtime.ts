@@ -44,6 +44,7 @@ export const runtime = {
   takeShot: null as ((into?: HTMLCanvasElement) => HTMLCanvasElement | null) | null,
   /** 状態の書き出し用。今動いているシーンが入れる */
   snapshot: null as (() => unknown) | null,
+  pause: null as ((on: boolean) => void) | null,
   images: new Map<string, HTMLImageElement>(),
   pendingAssets: [] as Promise<void>[],
   /** game.js を読み込む前に起きたエラー（文法エラーなど） */

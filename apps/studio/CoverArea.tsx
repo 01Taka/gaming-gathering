@@ -1,6 +1,8 @@
+import { isTouch } from "../site/touch.ts";
 import { readCoverInput, restoreCover, setCoverAuto, setCoverInput, shootAgain } from "./cover.ts";
 import { backToGame } from "./game.ts";
 import { Button, Heading, InlineLabel } from "./kit.tsx";
+import { openPlayer } from "./player.ts";
 import { useStudio } from "./state.ts";
 import { toast } from "./ui.ts";
 
@@ -10,7 +12,10 @@ export const COVER_LOCKED = "「サムネイルを自動で更新する」をオ
 /** 遊びながら、好きな場面で撮る */
 function playToShoot() {
   backToGame();
-  toast("遊びながら、好きな場面で X キーを押してください", 5000);
+  if (isTouch) {
+    openPlayer();
+    toast("撮りたい場面で「閉じる」を押し、「サムネイルを撮る」を押してください", 5000);
+  } else toast("遊びながら、好きな場面で X キーを押してください", 5000);
 }
 
 /** 今のサムネイルと、自動更新・撮り直し・前のサムネイル */

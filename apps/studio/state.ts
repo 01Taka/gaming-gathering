@@ -102,6 +102,8 @@ export type StudioState = {
   tab: TabName | "";
   /** スマホの幅で出している側（左側の作業か、右側の遊ぶ画面か）。PC では両方出す */
   pane: "work" | "play";
+  /** スマホで、ゲームを画面いっぱいに出している */
+  full: boolean;
   /** 素材の警告の「くわしく」を開いている */
   warningOpen: boolean;
   /** 右側に出しているもの */
@@ -177,6 +179,7 @@ export const useStudio = create<StudioState>()(() => ({
   error: null,
   tab: "",
   pane: "work",
+  full: false,
   warningOpen: false,
   view: "game",
   unread: false,

@@ -37,6 +37,12 @@ export function resumeAudio() {
   if (ctx?.state === "suspended") void ctx.resume();
 }
 
+/** ゲームを止めているあいだ、音も止める */
+export function pauseAudio(on: boolean) {
+  if (!on) resumeAudio();
+  else if (audioCtx?.state === "running") void audioCtx.suspend();
+}
+
 export async function decodeAudioAsset(name: string, dataUrl: string): Promise<void> {
   const ctx = getAudioContext();
   if (!ctx) return;

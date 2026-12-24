@@ -276,202 +276,6 @@ h2 {
   max-width: max(320px, calc((100vh - 110px) * 16 / 9));
   margin: 0 auto;
 }
-.player-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.player-bar strong {
-  font-size: 20px;
-}
-.player-bar > span {
-  color: var(--quiet);
-  font-size: 13px;
-}
-.player-bar button,
-.chip {
-  min-height: 40px;
-  padding: 6px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--panel);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.player-bar button {
-  margin-left: auto;
-}
-
-/* スマホ: 遊ぶ画面を画面いっぱいに出す。スティックとボタンは、エンジンがゲームのまわりに出す（touch-pad.ts） */
-body:has(.player.full) {
-  overflow: hidden;
-}
-/* ブラウザによっては、カメラの切り欠きの横にページの背景が見える */
-html:has(.player.full),
-body:has(.player.full) {
-  background: #10142b;
-}
-.player.full {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  height: 100dvh;
-  max-width: none;
-  display: flex;
-  flex-direction: column;
-  background: #10142b;
-  color: var(--night-ink);
-}
-.player.full .player-bar {
-  flex-wrap: nowrap;
-  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
-}
-.player.full .player-bar strong {
-  overflow: hidden;
-  font-size: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.player.full .player-bar > span {
-  display: none;
-}
-.player.full .player-bar button {
-  flex: none;
-  margin: 0;
-  border-color: #6c749f;
-  background: transparent;
-}
-.player.full .stage {
-  flex: 1;
-  /* 100% のままだと、下の余白の分だけ右にはみ出す */
-  width: auto;
-  min-height: 0;
-  margin: 0;
-  border-radius: 0;
-  aspect-ratio: auto;
-  /* 横に持ったとき、カメラの切り欠きにスティックやボタンが隠れないように */
-  margin-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-}
-.player.full .player-bar .player-settings {
-  margin-left: auto;
-  padding-inline: 10px;
-  font-size: 18px;
-}
-.player-bar button svg {
-  display: block;
-  margin: auto;
-}
-.player.full .player-bar .player-fullscreen {
-  margin-left: auto;
-  padding-inline: 10px;
-  font-size: 18px;
-}
-@media (orientation: portrait) {
-  .player.full .player-bar .player-fullscreen:not([hidden]) + .player-settings {
-    margin-left: 0;
-  }
-}
-.touch-settings {
-  width: min(440px, calc(100vw - 32px));
-  max-height: calc(100dvh - 24px);
-  overflow: auto;
-  padding: 16px 20px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--ink);
-}
-.touch-settings::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-.touch-settings li {
-  margin: 6px 0;
-}
-.touch-settings h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
-}
-.touch-settings fieldset {
-  margin: 0;
-  padding: 0 0 6px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-}
-.touch-settings legend {
-  padding: 0;
-  color: var(--quiet);
-  font-size: 14px;
-}
-.touch-settings label {
-  display: flex;
-  gap: 12px;
-  padding: 10px 0;
-}
-.touch-settings input {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.touch-settings small {
-  display: block;
-  margin-top: 2px;
-  color: var(--quiet);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.touch-settings button {
-  display: block;
-  min-height: 44px;
-  margin: 8px 0 0 auto;
-  padding: 8px 24px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-}
-@media (orientation: landscape) {
-  /* ゲームをできるだけ大きく出すので、上のすみに「閉じる」（左）と「設定」（右）だけを重ねる */
-  .player.full .player-bar {
-    position: absolute;
-    z-index: 1;
-    top: 6px;
-    left: calc(4px + env(safe-area-inset-left));
-    right: calc(4px + env(safe-area-inset-right));
-    padding: 0;
-    pointer-events: none;
-  }
-  .player.full .player-bar button {
-    width: 40px;
-    padding: 0;
-    border-radius: 50%;
-    background: rgb(16 20 43 / 60%);
-    pointer-events: auto;
-  }
-  .player.full #player-close {
-    order: -1;
-  }
-  /* 画面の小さいスマホでもゲームにかからないように、「閉じる」の下に置く */
-  .player.full .player-bar .player-fullscreen {
-    position: absolute;
-    top: 46px;
-    left: 0;
-  }
-  .player.full .player-bar .player-settings {
-    margin-left: auto;
-  }
-  .player.full #player-close span {
-    display: none;
-  }
-  .player.full .player-bar strong {
-    display: none;
-  }
-}
-
 /* ギャラリー: 操作の絞り込み */
 .filter {
   display: flex;
@@ -482,6 +286,16 @@ body:has(.player.full) {
 }
 .filter > span {
   color: var(--quiet);
+}
+.chip {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 .chip[aria-pressed="true"] {
   border-color: var(--accent);

@@ -1,14 +1,25 @@
 // 右側の「ゲーム」
-import { type RefObject, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { controlsText, readMeta } from "../../packages/shared/src/index.ts";
+import {
+  addFullscreenButton,
+  addTouchSettings,
+  enterFullscreen,
+  isTouch,
+  leaveFullscreen,
+  touchParams,
+} from "../site/touch.ts";
 import { COVER_LOCKED } from "./CoverArea.tsx";
-import { attachFrame, focusGame, setDebug, takeShot } from "./game.ts";
+import { ErrorBox } from "./ErrorBox.tsx";
+import { setDebug, takeShot, takeSnapshot } from "./game.ts";
+import { attachFrame, focusGame, gameFrame } from "./game-frame.ts";
 import { ONE_INPUT_TEXT } from "./game-texts.ts";
 import { InputHint } from "./InputHint.tsx";
-import { Box, Button, InlineLabel } from "./kit.tsx";
+import { Box, Button, cx, InlineLabel } from "./kit.tsx";
+import { closePlayer, openPlayer } from "./player.ts";
 import { type DebugMode, setStudio, useStudio } from "./state.ts";
-import { copyText, fresh } from "./ui.ts";
+import { copyText, fresh, useNarrow } from "./ui.ts";
 
 export function GameView() {
   const stage = useRef<HTMLDivElement>(null);
@@ -18,10 +29,10 @@ export function GameView() {
   return (
     <>
       <Tools stage={stage} />
-      <Stage stage={stage} />
+      <Player stage={stage} />
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3">
         <p className="note" id="keys">
-          {controlsText(readMeta(code).controls)}
+          {!isTouch && controlsText(readMeta(code).controls)}
         </p>
         <InputHint />
       </div>
@@ -47,16 +58,21 @@ function Tools({ stage }: StageRef) {
   const coverAuto = useStudio((s) => s.draft.coverAuto);
   return (
     <div className="row">
-      <Button id="fullscreen" onClick={() => stage.current?.requestFullscreen?.().then(focusGame)}>
-        大きく表示
-      </Button>
+      {!isTouch && (
+        <Button
+          id="fullscreen"
+          onClick={() => stage.current?.requestFullscreen?.().then(focusGame)}
+        >
+          大きく表示
+        </Button>
+      )}
       <Button
         id="cover-shot"
         disabled={coverAuto}
         title={coverAuto ? COVER_LOCKED : ""}
         onClick={takeShot}
       >
-        📷 サムネイルを撮る（X）
+        {isTouch ? "📷 サムネイルを撮る" : "📷 サムネイルを撮る（X）"}
       </Button>
       <InlineLabel className="ml-auto">
         当たり判定{" "}
@@ -74,33 +90,129 @@ function Tools({ stage }: StageRef) {
   );
 }
 
-function Stage({ stage }: StageRef) {
+/** ゲームの画面。タッチの端末では、画面いっぱいに出して遊び、閉じているあいだは止めておく */
+function Player({ stage }: StageRef) {
+  const player = useRef<HTMLDivElement>(null);
+  const full = useStudio((s) => s.full);
+  const error = useStudio((s) => s.error);
+  const narrow = useNarrow();
+  const showError = error && (full || narrow);
+  // 開くボタンを押した処理のうちに頼まないと、ブラウザに断られる
+  useLayoutEffect(() => {
+    if (!isTouch) return;
+    if (full) enterFullscreen(player.current!);
+    else leaveFullscreen();
+  }, [full]);
+  return (
+    <div className={cx("player flex-none", full && "full")} id="player" ref={player}>
+      {isTouch && <PlayerBar player={player} />}
+      {showError && (
+        <div className={cx(full && "min-h-0 flex-1 overflow-auto bg-bg p-4 text-ink short:pt-14")}>
+          <ErrorBox error={error} phone />
+        </div>
+      )}
+      <Stage stage={stage} hidden={Boolean(showError)} />
+    </div>
+  );
+}
+
+function PlayerBar({ player }: { player: RefObject<HTMLDivElement | null> }) {
+  const close = useRef<HTMLButtonElement>(null);
+  const title = useStudio((s) => readMeta(s.play?.code ?? "").title);
+  const full = useStudio((s) => s.full);
+  // 「全画面」と「設定」は、ギャラリーと同じものを足す
+  useEffect(() => {
+    addTouchSettings(close.current!, gameFrame);
+    // iPhone で出る「ホーム画面に追加」の案内は、ここでは出さない。保存場所が別になり、作品が消えたように見えるため
+    if (document.fullscreenEnabled)
+      addFullscreenButton(close.current!.previousElementSibling as HTMLElement, player.current!);
+  }, [player]);
+  return (
+    <div className={cx(!full && "hidden")}>
+      <div className="player-bar">
+        <strong>{title}</strong>
+        <button
+          type="button"
+          className="player-bug"
+          id="player-bug"
+          aria-label="この場面のバグを直す"
+          onClick={takeSnapshot}
+        >
+          🐞<span> バグ</span>
+        </button>
+        <button
+          type="button"
+          id="player-close"
+          aria-label="閉じる"
+          ref={close}
+          onClick={closePlayer}
+        >
+          ✕<span> 閉じる</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Stage({ stage, hidden }: StageRef & { hidden: boolean }) {
   const run = useStudio((s) => s.play?.id);
+  const full = useStudio((s) => s.full);
+  const cover = useStudio((s) => s.draft.cover?.image);
   return (
     <div
-      className="relative aspect-video w-full flex-none overflow-hidden rounded-lg bg-black"
+      className={cx(
+        "stage relative aspect-video w-full flex-none overflow-hidden rounded-lg bg-black",
+        hidden && "hidden",
+      )}
       id="stage"
       ref={stage}
     >
       {run ? (
         // 動かすたびに、新しい枠にする。
         // allow-same-origin を付けないので、ゲームのコードは制作ページの下書きなどに触れない
-        <iframe
-          key={run}
-          className="absolute inset-0 size-full"
-          ref={attachFrame}
-          sandbox="allow-scripts allow-pointer-lock"
-          allow="autoplay; gamepad; clipboard-write"
-          title="ゲーム画面"
-          src={fresh("play.html")}
-        />
+        <GameFrame key={run} hidden={isTouch && !full} />
       ) : (
         <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-white/65">
           AIのコードをコピーして「📋 貼り付けて実行」を押すと、ここでゲームが動きます
         </p>
       )}
+      {run && isTouch && !full && (
+        <button
+          type="button"
+          className="absolute inset-0 flex cursor-pointer items-center justify-center bg-linear-to-b from-(--cover-top) to-(--cover-bottom)"
+          id="play-open"
+          onClick={openPlayer}
+        >
+          {cover && <img className="absolute inset-0 size-full object-cover" src={cover} alt="" />}
+          <span className="relative rounded-full bg-star px-8 py-3 text-xl font-bold text-ink shadow-lg">
+            ▶ 遊ぶ
+          </span>
+        </button>
+      )}
     </div>
   );
+}
+
+function GameFrame({ hidden }: { hidden: boolean }) {
+  // 動かしている途中で操作の設定を変えても読み込み直さないように、はじめに1回だけ決める
+  const [src] = useState(playPage);
+  return (
+    <iframe
+      className={cx("absolute inset-0 size-full", hidden && "invisible")}
+      ref={attachFrame}
+      sandbox="allow-scripts allow-pointer-lock"
+      allow="autoplay; gamepad; clipboard-write"
+      title="ゲーム画面"
+      src={src}
+    />
+  );
+}
+
+/** ゲームを動かすページ。スマホでは、スティックとボタンを出す */
+function playPage() {
+  const url = new URL(fresh("play.html"), location.href);
+  for (const [name, value] of Object.entries(touchParams())) url.searchParams.set(name, value);
+  return url.href;
 }
 
 /** マウスとキーの両方を使う作品に、最初の1回だけ出す */

@@ -1,6 +1,6 @@
 // 制作ページを、スマホの大きさの画面で確かめる（npm run test:browser。先に npm run build）
 //   ・画面は1つずつ。下のメニューで切り替える
-//   ・「作る」の下に、コピー・AIを開く・貼り付けて実行がいつもある。貼り付けると「遊ぶ」に移る
+//   ・「作る」の下に、コピー・AIを開く・貼り付けて実行がいつもある。貼り付けると、スティック付きの遊ぶ画面が開く
 //   ・横にはみ出さない
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -62,12 +62,6 @@ try {
     assert.equal(await page.evaluate(() => scrollY), 0, "上から見せる");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.equal(wide, 390, `${name} が横にはみ出している`);
-    if (inside === "#stage") {
-      // 隠れているあいだに始まったゲームも、見せたら枠いっぱいに出る
-      const canvas = page.frameLocator("#stage iframe").locator("canvas");
-      await until(async () => (await canvas.boundingBox())?.width >= 350, "ゲームの大きさ");
-      await page.waitForTimeout(shots ? 800 : 0);
-    }
     await shot(name);
   }
 
@@ -106,19 +100,88 @@ try {
   assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y + menu.height <= before[1][1]);
   await page.tap("h2:visible");
 
-  // 貼り付けると、「遊ぶ」に移って動き出す
+  // 貼り付けると、「遊ぶ」に移り、スティック付きで画面いっぱいに出る
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
   await until(async () => /遊ぶ/.test(await now()), "遊ぶに移る");
   await studio.playing();
   await until(async () => (await studio.code()).includes("this.n = 2"), "コードが入る");
+  const full = () => page.locator("#player.full").isVisible();
+  assert.ok(await full());
+  const inGame = page.frameLocator("#stage iframe");
+  await inGame.locator(".gg-stick").waitFor();
+  const canvas = inGame.locator("canvas");
+  await until(async () => (await canvas.boundingBox())?.width >= 380, "ゲームの大きさ");
+  await page.waitForTimeout(500);
+  await shot("title");
+
+  // タイトルでは「バグ」を押しても移らない。始めてから押すと、場面が「ゲームがバグった」に入る
+  await page.tap("#player-bug");
+  await page.locator("[data-ui=toast]", { hasText: "始まってから" }).waitFor();
+  assert.ok(await full());
+  const frame = await (await page.locator("#stage iframe").elementHandle()).contentFrame();
+  const state = () => frame.evaluate(() => window.GG.snapshot());
+  await canvas.tap();
+  await until(async () => (await state()).phase === "play", "始まる");
+  await page.waitForTimeout(300);
+  await shot("play");
+  await page.setViewportSize({ width: 844, height: 340 });
+  await page.waitForTimeout(500);
+  await shot("play-land");
+  await page.setViewportSize(PHONE.viewport);
+  await page.tap("#player-bug");
+  await until(async () => /作る/.test(await now()), "作るに移る");
+  assert.ok(!(await full()));
+  assert.equal(await page.inputValue("#phone-purpose"), "bug");
+  assert.match(await page.textContent("#prompt-preview"), /残り|時間|画面/);
+
+  // 閉じているあいだは止まり、開くと同じ場面から続く
+  await page.waitForTimeout(200);
+  const stopped = await state();
+  await page.waitForTimeout(600);
+  assert.deepEqual(await state(), stopped);
+  await nav("遊ぶ").tap();
+  await shot("closed");
+  await page.tap("#play-open");
+  assert.ok(await full());
+  await until(async () => JSON.stringify(await state()) !== JSON.stringify(stopped), "続きが動く");
+  assert.equal((await state()).phase, "play");
+
+  // 操作の設定は、ギャラリーと同じもの。画面のまん中に出て、変えても読み込み直さない
+  await page.tap(".player-settings");
+  const box = await page.locator(".touch-settings[open]").boundingBox();
+  assert.ok(Math.abs(box.x + box.width / 2 - 195) < 2 && box.y > 20, JSON.stringify(box));
+  await page.tap('.touch-settings [value="out"]');
+  await shot("settings");
+  await page.tap(".touch-settings[open] button");
+  await page.tap("#player-close");
+  assert.ok(!(await full()));
+  assert.equal((await state()).phase, "play");
+
+  // 閉じて止めた場面を、サムネイルに撮れる
+  await page.tap('[data-view="thumb"]');
+  await page.uncheck("#cover-auto");
+  await page.tap('[data-view="game"]');
+  await page.tap("#cover-shot");
+  await page.locator("[data-ui=toast]", { hasText: "サムネイルを替えました" }).waitFor();
 
   assert.deepEqual(errors, []); // このあとは、わざとエラーを出す
 
-  // エラーで止まったら、「修正依頼をコピー」のある画面に移る
+  // エラーで止まったら、その場で修正依頼をコピーして、貼り付け直せる。「作る」には何も足さない
   await nav("作る").tap();
   await studio.paste(game("新しい題", "k7q2xm4p", " (; "), "#phone-paste");
-  await page.locator("#copy-error").waitFor();
+  await page.locator("#player.full #copy-error").waitFor();
   await shot("error");
+  await page.tap("#player-close");
+  await page.locator("#copy-error").waitFor();
+  await shot("error-closed");
+  await nav("作る").tap();
+  assert.ok(!(await shown("#error-box")));
+  await nav("遊ぶ").tap();
+  await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#error-paste");
+  await studio.playing();
+  assert.ok((await full()) && !(await shown("#error-box")));
+  await page.tap("#player-close");
+  await nav("作る").tap();
 
   // 横に持っても、ボタンとメニューのほかに、中身の見える高さが残る
   await page.setViewportSize({ width: 844, height: 340 });
