@@ -610,7 +610,10 @@ try {
   assert.match(warned, /作品いち/);
   assert.ok(!warned.includes("作品に\n"), "使っていない作品は出さない");
   assert.ok((await codeNow()).includes(jump));
-  assert.match(await mine(jump).innerText(), /ファイルがありません/);
+  await until(
+    async () => /ファイルがありません/.test(await mine(jump).innerText()),
+    "なくなった印",
+  );
 
   // スプライトシート: 追加するときにコマを選ぶ
   const sheet = await page.evaluate(() => {
