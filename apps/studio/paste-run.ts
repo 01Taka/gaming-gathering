@@ -1,6 +1,5 @@
 // 「📋 貼り付けて実行」
 import { dropSetup, parseRequest, parseSetup, readMeta } from "../../packages/shared/src/index.ts";
-import { stopShooting } from "./cover.ts";
 import { runGame, showRequest } from "./game.ts";
 import { madeByStudio, warnPasteMistake } from "./paste.ts";
 import { placePastedCode } from "./place-code.ts";
@@ -12,7 +11,6 @@ import { showTab, showView } from "./views.ts";
 export async function pasteAndRun(text: string) {
   setStudio({ playSeq: null }); // 貼り付けたら最新の版を遊ぶ
   if (!(await takePasted(text))) return;
-  stopShooting();
   showView("game");
   runGame();
 }

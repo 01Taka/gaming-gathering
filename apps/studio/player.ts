@@ -10,7 +10,7 @@ export function openPlayer() {
   postToGame({ type: "pause", on: false });
 }
 
-/** 閉じているあいだは止めておく。そのまま「サムネイルを撮る」などができる */
+/** 閉じているあいだは止めておく */
 export function closePlayer() {
   if (!getStudio().full) return;
   setStudio({ full: false });

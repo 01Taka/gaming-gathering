@@ -19,7 +19,7 @@ import { ownAssets, ownById, refreshOwnAssets } from "./asset-store.ts";
 import { readWishes } from "./asset-work.ts";
 import { BACKUP_MARK, BACKUP_MAX_BYTES } from "./backup.ts";
 import { restoreAll } from "./backup-all.ts";
-import { readCoverInput, readCovers } from "./cover.ts";
+import { readCovers } from "./cover.ts";
 import { type Project, saveOwnAsset } from "./db.ts";
 import { fillAuthor } from "./identity.ts";
 import { absorbAssets, LABEL_MAX, type ZipAsset } from "./own-assets.ts";
@@ -46,7 +46,7 @@ function submissionFiles({ code, cover, memberId, gameId }: Draft) {
 /** 書き出した作品の gg.json に足すもの。読み込んだときに、制作ページの状態を戻す */
 type WorkInfo = Pick<
   Project,
-  "coverAuto" | "coverInput" | "coverPast" | "coverPins" | "wishes" | "submitKey" | "submittedAs"
+  "coverAuto" | "coverPast" | "coverPins" | "wishes" | "submitKey" | "submittedAs"
 > & {
   /** オリジナル素材の名前・ジャンル・フォルダ（ファイルそのものは assets/ に入る） */
   assetLabels: Record<string, string>;
@@ -59,7 +59,6 @@ export function exportWork() {
   const own = ownIdsOf(draft).flatMap((id) => ownById(id) ?? []);
   const info: WorkInfo = {
     coverAuto: draft.coverAuto,
-    coverInput: draft.coverInput,
     coverPast: draft.coverPast,
     coverPins: draft.coverPins,
     wishes: draft.wishes, // まだコードに入っていない素材の変更
@@ -123,7 +122,6 @@ function readInfo(files: ZipFile[]): Partial<WorkInfo> & { id?: string } {
       id: String(info.id ?? ""),
       wishes: readWishes(info.wishes),
       coverAuto: info.coverAuto !== false,
-      coverInput: readCoverInput(info.coverInput),
       coverPast: readCovers(info).coverPast,
       coverPins: readCovers(info).coverPins,
       assetLabels: Object(info.assetLabels),

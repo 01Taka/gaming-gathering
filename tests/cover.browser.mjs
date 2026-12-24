@@ -2,7 +2,7 @@
 //   ・遊び終わる0.5秒前を撮る。最初の1枚はサムネイルになり、2枚目からは候補に足して、タブに印を付ける
 //   ・候補は6枚まで。押すとサムネイルになって青い枠が付き、候補なら先頭に固定する。ピン留めした3枚は消えず、並びも変わらない
 //   ・サムネイルがないあいだは提出できない
-//   ・「自動で撮る」をオフにすると、遊びながら自分で撮るか、裏で適当に遊ばせて撮り直せる
+//   ・「自動で撮る」をオフにすると、遊んでも撮らず、印も付けない。X キーは、いつでも候補に足す
 //   ・スマホでは、途中で閉じたときの場面も撮る
 //   ・オリジナル画像は写さず、代わりの絵で写す
 import assert from "node:assert/strict";
@@ -43,12 +43,6 @@ const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] }
 const context = await browser.newContext({
   viewport: { width: 1280, height: 900 },
   acceptDownloads: true,
-});
-// 見えている枠と裏の枠に渡されたものを覚えておく
-await context.addInitScript(() => {
-  addEventListener("message", (e) => {
-    if (e.data?.type === "run") window.testRun = e.data;
-  });
 });
 const page = await context.newPage();
 page.setDefaultTimeout(15000);
@@ -114,7 +108,6 @@ const choose = (id, n) => page.locator(`${id} [data-ui=cover-choose]`).nth(n).cl
 const openThumb = () => page.click('[data-view="thumb"]');
 const openGame = () => page.click('[data-view="game"]');
 const dot = () => page.isVisible("#thumb-dot");
-const shooting = () => page.locator("iframe[name=cover]").count();
 /** 画像の中の色 [r, g, b]。x, y は 0〜1 */
 const colorAt = (url, x, y) =>
   page.evaluate(
@@ -224,15 +217,12 @@ try {
   // 貼っただけでは撮らず、提出もできない
   await paste(1);
   await page.waitForTimeout(1500);
-  assert.equal(await shooting(), 0, "裏では撮らない");
   await page.click('[data-tab="submit"]');
   assert.match(await page.innerText("#checks-ng"), /サムネイルがありません（作品を一度遊ぶと/);
   assert.ok(await page.isDisabled("#oneclick-submit"));
   await openThumb();
   assert.equal(await cover(), null);
   assert.ok(await page.isVisible("#cover-empty"));
-  for (const id of ["shot", "play", "again"])
-    assert.ok(await page.isDisabled(`#cover-${id}`), "自動のあいだは、自分では撮れない");
   await openGame();
 
   // 最後まで遊ぶと、死ぬ0.5秒前の場面がサムネイルになり、タブに印が付く。開くと消える
@@ -296,70 +286,101 @@ try {
   await page.locator("#play-status").getByText("を実行中").waitFor();
   console.log("候補: OK");
 
-  // オフにすると、遊んでも足さず、X キーで撮った絵がサムネイルになる
+  // オフにすると、遊んでも足さない
   await openThumb();
   await page.uncheck("#cover-auto");
   await openGame();
   await playToEnd();
   assert.ok(!(await dot()));
+  await openThumb();
+  assert.deepEqual(await past(), [first, second]);
+
+  // X キー: オフでも、1回遊ぶあいだに何枚でも候補に足せる。今のサムネイルは替えず、オフなら印も付けない
+  await openGame();
   await page.click("#run");
   await page.locator("#play-status").getByText("を実行中").waitFor();
-  await page.click("#cover-shot");
-  await page.locator("[data-ui=toast]", { hasText: "始まってから" }).waitFor();
+  const told = (text) => page.locator("[data-ui=toast]", { hasText: text });
+  await page.keyboard.press("x");
+  await told("始まってから").waitFor();
   await page.locator("#stage iframe").click({ position: { x: 300, y: 150 } });
   await until(async () => {
     await page.keyboard.press("x");
-    await page.waitForTimeout(500); // 続けて押して、2枚撮らないように
-    return (await cover()) !== first;
+    await page.waitForTimeout(300);
+    return told("候補に足しました").isVisible();
   }, "X キーで撮る");
+  await page.locator("#keys").click(); // ゲームの外を押していても撮れる
+  await page.keyboard.press("x");
+  await shot("cover-key");
+  await page.waitForTimeout(500);
+  assert.ok(!(await dot()));
   await openThumb();
-  const hand = await cover();
-  near(await colorAt(hand, 0.5, 0.5), [0, 255, 0], "自分で撮っても、写るのは代わり");
-  assert.deepEqual(await past(), [hand, first, second]);
+  const keyShots = (await past()).slice(1, -1);
+  assert.ok(keyShots.length >= 2, `${keyShots.length} 枚`);
+  assert.deepEqual([await cover(), (await past())[0]], [first, first]);
+  near(await colorAt(keyShots[0], 0.5, 0.5), [0, 255, 0], "X キーでも、写るのは代わり");
+  await page.check("#cover-auto");
+  console.log("自動をオフ・X キー: OK");
 
-  // 撮り直す: 裏で1回だけ撮る。動きを変えると、押したかどうかが変わる
+  // 何度も遊ぶ代わりに、ゲームの枠から場面を届けて、サムネイルに選ぶ
+  let sentShots = 0;
   const again = async () => {
-    const before = await cover();
-    await page.click("#cover-again");
-    await until(async () => (await cover()) !== before && !(await shooting()), "撮り直す");
-    return colorAt(await cover(), 0.94, 0.9);
+    const frame = await (await page.locator("#stage iframe").elementHandle()).contentFrame();
+    const image = await frame.evaluate((hue) => {
+      const c = document.createElement("canvas");
+      c.width = 640;
+      c.height = 360;
+      const g = c.getContext("2d");
+      g.fillStyle = `hsl(${hue} 80% 50%)`;
+      g.fillRect(0, 0, 640, 360);
+      const image = c.toDataURL("image/jpeg", 0.85);
+      parent.postMessage({ source: "gg", type: "played", image }, "*");
+      return image;
+    }, sentShots++ * 40);
+    await until(async () => (await past()).includes(image), "候補に足す");
+    assert.notEqual(await cover(), image);
+    await choose("#cover-past", 1);
+    assert.equal(await cover(), image);
+    return image;
   };
-  near(await again(), [255, 255, 0], "ランダムなら、キーを押している");
-  await page.selectOption("#cover-input", "none");
-  near(await again(), [0, 0, 255], "何も入力しない");
-  const still = await cover();
+  const hand = await again();
+  await again();
+  const still = await again();
   const row = await past();
-  assert.deepEqual([row[0], ...row.slice(2)], [still, hand, first, second]);
-  console.log("自分で撮る・撮り直す: OK");
+  const older = row[4];
+  assert.deepEqual([row[0], row[2], row[3]], [still, hand, first]);
 
   // ピン留めは3枚まで。候補から外れて、あふれても消えない
   const pinIn = (id, n) => page.locator(`${id} [data-ui=cover-pin]`).nth(n);
   await pinIn("#cover-past", 4).click();
   await pinIn("#cover-past", 3).click();
   await pinIn("#cover-past", 2).click();
-  assert.deepEqual([await pins(), await past()], [[second, first, hand], row.slice(0, 2)]);
+  assert.deepEqual(
+    [await pins(), await past()],
+    [
+      [older, first, hand],
+      [...row.slice(0, 2), row[5]],
+    ],
+  );
   assert.ok(await pinIn("#cover-past", 0).isDisabled(), "4枚目は留められない");
   await pinIn("#cover-past", 0).click({ force: true });
   await until(() => page.getByText("ピン留めは3枚までです").isVisible(), "3枚までの知らせ");
   assert.equal((await pins()).length, 3);
   const shots = [row[1], still];
   for (let i = 0; i < 5; i++) {
-    await again();
-    shots.push(await cover());
+    shots.push(await again());
   }
   assert.deepEqual(await past(), shots.slice(1).reverse(), "候補は新しい6枚");
-  assert.deepEqual(await pins(), [second, first, hand]);
+  assert.deepEqual(await pins(), [older, first, hand]);
 
   // 候補のいちばん古い絵を選ぶと先頭に移り、遊んでも先頭のまま、残りの5枚が入れ替わる
   await choose("#cover-past", 5);
   assert.deepEqual(await past(), [still, ...shots.slice(2).reverse()]);
-  await page.check("#cover-auto");
   await openGame();
   await playToEnd();
   await until(dot, "赤い点");
   await openThumb();
   const added = (await past())[1];
-  assert.ok(![...shots, first, second, hand].includes(added));
+  assert.ok(![...shots, first, older, hand].includes(added));
   assert.deepEqual(await past(), [still, added, ...shots.slice(3).reverse()]);
   assert.deepEqual([await cover(), await marked()], [still, [still]]);
   await page.uncheck("#cover-auto");
@@ -368,19 +389,19 @@ try {
   const line = await past();
   await choose("#cover-pins", 1);
   assert.deepEqual([await cover(), await marked()], [first, [first]]);
-  assert.deepEqual([await pins(), await past()], [[second, first, hand], line]);
+  assert.deepEqual([await pins(), await past()], [[older, first, hand], line]);
   await shot("cover-pins");
   await pinIn("#cover-pins", 1).click();
   assert.deepEqual(
     [await pins(), await past()],
     [
-      [second, hand],
+      [older, hand],
       [first, ...line.slice(0, 5)],
     ],
   );
   assert.deepEqual(await marked(), [first]);
   await pinIn("#cover-pins", 0).click();
-  assert.deepEqual(await past(), [first, second, ...line.slice(0, 4)]);
+  assert.deepEqual(await past(), [first, older, ...line.slice(0, 4)]);
   await choose("#cover-pins", 0);
   assert.deepEqual([await cover(), await marked()], [hand, [hand]]);
   console.log("ピン留め: OK");

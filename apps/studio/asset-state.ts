@@ -204,14 +204,14 @@ export async function warnUnknownAssets(code: string) {
 }
 
 /** ゲーム画面に渡す素材: コードに出てくるライブラリ・オリジナルの素材（代わりも入れる） */
-export async function playAssets(code: string, { own = true } = {}) {
+export async function playAssets(code: string) {
   await libraryReady();
   const assets: Record<string, string> = {};
   for (const id of libraryIdsIn(hideImports(code), lib)) {
     const url = await libDataUrl(id);
     if (url) assets[id] = url;
   }
-  for (const id of own ? ownIdsIn(code) : []) {
+  for (const id of ownIdsIn(code)) {
     const a = ownById(id);
     if (a) assets[id] = a.dataUrl;
   }

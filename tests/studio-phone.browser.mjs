@@ -256,12 +256,15 @@ try {
   await page.waitForTimeout(300);
   assert.ok(!(await shown("#thumb-dot")));
 
-  // 閉じて止めた場面を、サムネイルに撮れる
+  // 「自動で撮る」がオフなら、長く遊んで閉じても足さない
   await page.tap('[data-view="thumb"]');
   await page.uncheck("#cover-auto");
   await page.tap('[data-view="game"]');
-  await page.tap("#cover-shot");
-  await page.locator("[data-ui=toast]", { hasText: "サムネイルを替えました" }).waitFor();
+  await page.tap("#play-open");
+  await page.waitForTimeout(4000);
+  await page.tap("#player-close");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#cover-past li").count(), 2);
 
   assert.deepEqual(errors, []); // このあとは、わざとエラーを出す
 

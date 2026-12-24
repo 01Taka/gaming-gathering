@@ -40,7 +40,7 @@ export function submitChecks({ draft, lastRun } = getStudio()): Check[] {
       "ng",
       coverAuto
         ? "サムネイルがありません（作品を一度遊ぶと、自動でできます）"
-        : "サムネイルがありません（「サムネイル」のタブで撮ってください）",
+        : "サムネイルがありません（「サムネイル」のタブで「自動で撮る」をオンにして、一度遊んでください）",
     );
 
   if (!hasMemberId(memberId)) add("ng", "学籍番号を入れてください（右上のボタンから）");
