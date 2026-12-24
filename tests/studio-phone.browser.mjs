@@ -1,6 +1,6 @@
 // 制作ページを、スマホの大きさの画面で確かめる（npm run test:browser。先に npm run build）
 //   ・画面は1つずつ。下のメニューで切り替える
-//   ・「作る」の下に、コピー・AIを開く・貼り付けて実行がいつもある。貼り付けると、スティック付きの遊ぶ画面が開く
+//   ・「作る」の下に、コピー・AIを開く・貼り付けて実行がいつもある。貼り付けると「遊ぶ」に移り、スティック付きで遊べる
 //   ・横にはみ出さない
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -100,12 +100,14 @@ try {
   assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y + menu.height <= before[1][1]);
   await page.tap("h2:visible");
 
-  // 貼り付けると、「遊ぶ」に移り、スティック付きで画面いっぱいに出る
+  // 貼り付けると「遊ぶ」に移り、「▶ 遊ぶ」で、スティック付きで画面いっぱいに出る
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 2; "), "#phone-paste");
   await until(async () => /遊ぶ/.test(await now()), "遊ぶに移る");
   await studio.playing();
   await until(async () => (await studio.code()).includes("this.n = 2"), "コードが入る");
   const full = () => page.locator("#player.full").isVisible();
+  assert.ok(!(await full()));
+  await page.tap("#play-open");
   assert.ok(await full());
   const inGame = page.frameLocator("#stage iframe");
   await inGame.locator(".gg-stick").waitFor();
@@ -169,6 +171,9 @@ try {
   // エラーで止まったら、その場で修正依頼をコピーして、貼り付け直せる。「作る」には何も足さない
   await nav("作る").tap();
   await studio.paste(game("新しい題", "k7q2xm4p", " (; "), "#phone-paste");
+  await page.locator("#copy-error").waitFor();
+  assert.match(await now(), /遊ぶ/);
+  await page.tap("#run"); // 大きい画面で遊んでいる途中でも、同じものが出る
   await page.locator("#player.full #copy-error").waitFor();
   await shot("error");
   await page.tap("#player-close");
@@ -179,8 +184,7 @@ try {
   await nav("遊ぶ").tap();
   await studio.paste(game("新しい題", "k7q2xm4p", " this.n = 3; "), "#error-paste");
   await studio.playing();
-  assert.ok((await full()) && !(await shown("#error-box")));
-  await page.tap("#player-close");
+  assert.ok((await shown("#play-open")) && !(await shown("#error-box")));
   await nav("作る").tap();
 
   // 横に持っても、ボタンとメニューのほかに、中身の見える高さが残る
