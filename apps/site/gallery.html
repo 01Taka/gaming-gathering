@@ -32,7 +32,7 @@
       <details class="filter" id="filter">
         <summary class="chip" id="filter-open">フィルター</summary>
         <div class="filter-panel">
-          <label id="favorites-only" title="作った人が選んだおすすめ" hidden>
+          <label id="favorites-only" title="作った人が選んだおすすめ">
             <input type="checkbox" />★ 自信作だけ
           </label>
           <fieldset id="filter-keys">
@@ -149,7 +149,6 @@
         $("filter-keys").append(label);
         return box;
       });
-      $("favorites-only").hidden = !games.some((g) => g.favorite);
       const favorites = $("favorites-only").querySelector("input");
       $("filter").addEventListener("change", filter);
       // 外を押すか Esc キーで閉じる

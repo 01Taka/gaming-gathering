@@ -322,29 +322,21 @@ try {
   assert.equal(codes.size, 3);
   console.log("QRコード: OK");
 
-  // 自信作: 印と「自信作だけ」。1つもなければ、ボタンも出さない
-  /** 自信作を、はじめの count 本にする */
-  const setFavorites = (count) =>
-    page.route("**/config.js*", (route) => {
-      const body = readFileSync(join(dist, "config.js"), "utf8");
-      return route.fulfill({
-        contentType: "text/javascript",
-        body: `${body};GG_SITE.games.forEach((g, i) => (g.favorite = i < ${count}));`,
-      });
+  // 自信作: 印と「自信作だけ」。はじめの2本を自信作にして確かめる
+  await page.route("**/config.js*", (route) => {
+    const body = readFileSync(join(dist, "config.js"), "utf8");
+    return route.fulfill({
+      contentType: "text/javascript",
+      body: `${body};GG_SITE.games.forEach((g, i) => (g.favorite = i < 2));`,
     });
-  await setFavorites(0);
-  await page.goto(`${base}/gallery.html`);
-  await page.click("#filter-open");
-  assert.ok(await page.isVisible("#filter-keys"));
-  assert.ok(await page.isHidden("#favorites-only"));
-  await page.unroute("**/config.js*");
-  await setFavorites(2);
+  });
   await page.goto(`${base}/gallery.html`);
   assert.equal(await page.locator(".card .favorite").count(), 2);
   assert.equal(await page.locator("#pickup").getByText("ピックアップ・★ 自信作").count(), 2);
   await coversLoaded();
   await shot("gallery-favorites");
   await page.click("#filter-open");
+  assert.ok(!(await page.isChecked("#favorites-only input")), "はじめはオフ");
   await page.click("#favorites-only");
   assert.equal((await titles()).length, 2);
   assert.match(await page.innerText("#filter-count"), /^自信作: 2 本/);
