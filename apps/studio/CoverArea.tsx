@@ -1,5 +1,5 @@
 import { isTouch } from "../site/touch.ts";
-import { chooseCover, PINS_MAX, readCoverInput, shootAgain, togglePin } from "./cover.ts";
+import { chooseCover, PAST_MAX, PINS_MAX, readCoverInput, shootAgain, togglePin } from "./cover.ts";
 import { backToGame } from "./game.ts";
 import { Button, cx, Heading, InlineLabel } from "./kit.tsx";
 import { openPlayer } from "./player.ts";
@@ -98,7 +98,12 @@ export function CoverArea() {
         images={coverPins}
         pinned
       />
-      <Shots id="cover-past" title="候補（押すとサムネイルになります）" images={coverPast} />
+      <Shots
+        id="cover-past"
+        title={`候補（${coverPast.length}/${PAST_MAX}）`}
+        images={coverPast}
+        note={`押すとサムネイルになります。${PAST_MAX}枚を超えた分は、古いものから自動で削除されます。`}
+      />
     </section>
   );
 }
@@ -122,8 +127,14 @@ const PinIcon = ({ filled }: { filled: boolean }) => (
 );
 
 /** 選べる絵の列。絵を押すとサムネイルになり、右上のピンで留める・外す */
-function Shots(props: { id: string; title: string; images: string[]; pinned?: boolean }) {
-  const { id, title, images, pinned = false } = props;
+function Shots(props: {
+  id: string;
+  title: string;
+  images: string[];
+  pinned?: boolean;
+  note?: string;
+}) {
+  const { id, title, images, pinned = false, note } = props;
   const now = useStudio((s) => s.draft.cover?.image);
   const full = useStudio((s) => !pinned && s.draft.coverPins.length >= PINS_MAX);
   const pinLabel = pinned ? "ピン留めを外す" : "ピン留めする";
@@ -173,6 +184,7 @@ function Shots(props: { id: string; title: string; images: string[]; pinned?: bo
           </li>
         ))}
       </ul>
+      {note && <p className="note mt-1">{note}</p>}
     </div>
   );
 }

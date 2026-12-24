@@ -18,7 +18,7 @@ import { fresh, toast } from "./ui.ts";
 /** 撮り終わらないときに、あきらめるまでの時間 */
 const GIVE_UP_MS = 60 * 1000;
 /** 残しておく候補の数 */
-const PAST_MAX = 6;
+export const PAST_MAX = 6;
 /** ピン留めできる数。候補の数には入れない */
 export const PINS_MAX = 3;
 
