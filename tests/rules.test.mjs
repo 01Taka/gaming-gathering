@@ -1,5 +1,7 @@
 // 作品ID・安全な名前・コードへの書き戻しの決まりを確かめる（npm test）
 import assert from "node:assert/strict";
+import { join } from "node:path";
+
 import {
   checkPackage,
   coverBytes,
@@ -167,6 +169,21 @@ for (const id of ["unstable", "newai"]) {
   const without = buildPrompt(id, { ...promptCtx, codeParses: true }).text;
   assert.ok(withSample.includes("SAMPLE"));
   assert.ok(!without.includes("SAMPLE") && without.includes("MEMO") && without.includes("API"));
+}
+// 新しいAI・不安定: 素材の決まりは、素材を使う作品のときだけ付ける
+for (const id of ["unstable", "newai"]) {
+  const assets = { imports: ["se-coin"], standIns: {}, fixed: [] };
+  assert.ok(!buildPrompt(id, promptCtx).text.includes("## 素材の決まり"));
+  assert.ok(buildPrompt(id, { ...promptCtx, assets }).text.includes("## 素材の決まり"));
+}
+// 新しく作る: 無料版の ChatGPT は1万字を超える貼り付けを添付ファイルにするので、200字のアイデアでも収める
+{
+  const { buildGuide } = await import("../scripts/guide.mjs");
+  const real = buildGuide(join(import.meta.dirname, "..")).guide;
+  assert.ok(!/<!--|\| {2}/.test(real) && real.includes('gameId: "k7q2xm4p", // 作品ID。'));
+  const values = { idea: "あ".repeat(200) };
+  const { text } = buildPrompt("new", { ...promptCtx, guide: real, code: "", values });
+  assert.ok(text.length <= 10000, `「新しく作る」の文章が長すぎます（${text.length}字）`);
 }
 // バグった: 記録があれば付ける。止まっていない・遅れていないなら、時計のことは書かない
 {

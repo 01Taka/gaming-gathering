@@ -20,20 +20,19 @@ import {
   COVER_FILE,
   coverProblem,
   FAVORITE_FILE,
-  hideMeta,
   controlItems,
   readMeta,
   validateCatalog,
   workKeyOf,
 } from "../packages/shared/src/index.ts";
 import { festivalProblems, listGameRefs, readFestival } from "./festival-config.mjs";
+import { buildGuide } from "./guide.mjs";
 import { dataUrl, libraryAssets } from "./library-assets.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const engine = join(dist, "engine", "gg-engine.js");
 const gamesDir = join(root, "games");
-const guideSample = "games/samples/apple-catch";
 const repo = process.env.GITHUB_REPOSITORY || "p-kenn/gaming-gathering";
 // 改善案を送るスプレッドシート（Apps Script のウェブアプリの URL）。リポジトリの変数 GG_FEEDBACK_URL で設定する
 const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
@@ -265,33 +264,10 @@ writeFileSync(
   bust(readFileSync(join(root, "apps", "studio", "play.html"), "utf8")),
 );
 
-// AIへの説明書: 目印のところにお手本の game.js を入れる（名前など、AI に書かせない項目は外す）
-const sampleCode = hideMeta(readFileSync(join(root, guideSample, "game.js"), "utf8"));
-const guide = readFileSync(join(root, "apps", "studio", "guide.md"), "utf8");
 // エンジンのバージョン（packages/engine/src/index.ts の ENGINE_VERSION）。
 // 説明書と制作ページに入れて、古いエンジンのときの「できない」を見分けられるようにする
-const engineSrc = readFileSync(join(root, "packages", "engine", "src", "index.ts"), "utf8");
-const engineVersion = /const ENGINE_VERSION = "([^"]+)"/.exec(engineSrc)?.[1];
-if (!engineVersion) {
-  console.error("packages/engine/src/index.ts に ENGINE_VERSION が見つかりません。");
-  process.exit(1);
-}
-const versionMarker = /<!-- ENGINE_VERSION -->/;
-if (!versionMarker.test(guide)) {
-  console.error("apps/studio/guide.md に <!-- ENGINE_VERSION --> の目印がありません。");
-  process.exit(1);
-}
-const marker = /<!-- SAMPLE_GAME:.*?-->/;
-if (!marker.test(guide)) {
-  console.error("apps/studio/guide.md に <!-- SAMPLE_GAME: ... --> の目印がありません。");
-  process.exit(1);
-}
-writeFileSync(
-  join(studio, "guide.md"),
-  guide
-    .replace(marker, () => "```js\n" + sampleCode.trimEnd() + "\n```")
-    .replace(versionMarker, engineVersion),
-);
+const { guide, engineVersion } = buildGuide(root);
+writeFileSync(join(studio, "guide.md"), guide);
 
 const listed = games.map(({ path, key, ver, group, title, author, controls, cover, favorite }) => ({
   path,
