@@ -19,20 +19,19 @@ export function CommentButton({ gameId, title }: { gameId: string; title: string
   const { list, fresh } = commentsOf(comments, gameId);
   if (!list.length) return null;
   return (
-    <Button
-      size="small"
-      className={cx(
-        "mt-1 block w-fit max-lg:col-span-2 max-lg:row-start-3",
-        fresh > 0 && "border-accent font-bold text-accent",
-      )}
-      data-ui="comments"
-      onClick={(e) => {
-        e.stopPropagation(); // カードを押したことにしない
-        openComments(gameId, title);
-      }}
-    >
-      💬 {fresh ? `新しいコメント ${fresh}` : `コメント ${list.length}`}
-    </Button>
+    <div className="mt-1 max-lg:col-span-2 max-lg:row-start-3">
+      <Button
+        size="small"
+        className={cx(fresh > 0 && "border-accent font-bold text-accent")}
+        data-ui="comments"
+        onClick={(e) => {
+          e.stopPropagation(); // カードを押したことにしない
+          openComments(gameId, title);
+        }}
+      >
+        💬 {fresh ? `新しいコメント ${fresh}` : `コメント ${list.length}`}
+      </Button>
+    </div>
   );
 }
 
