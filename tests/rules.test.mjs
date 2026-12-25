@@ -179,10 +179,39 @@ for (const id of ["unstable", "newai"]) {
   const data = { time: 10, real: 10.1, events, notices: [], objects: [] };
   const record = recordText(data);
   assert.match(record, /- 特になし/);
-  assert.match(record, /…前の 20 件は省略\n2\.00秒 e20\n/);
+  assert.match(record, /…前の 20 行は省略\n2\.00秒 e20\n/);
   assert.match(recordText({ ...data, real: 12 }), /2\.0 秒遅れている/);
   const music = { t: 0, real: 0, text: "BGM", early: true };
   assert.match(recordText({ ...data, music }), /で終わり）\n開始前（カウントダウン中） BGM\n…前の/);
+  // 近い時刻の同じ出来事と、位置だけが違う物は、1行にまとめる
+  {
+    const at = (t, text) => ({ t, real: t, text });
+    const made = (t, x) => at(t, `円 を作った 位置(${x}, 5) layer 20`);
+    const thing = { w: 8, h: 8, vx: 0, vy: 0, layer: 20, visible: true, alpha: 1, notes: [] };
+    const merged = recordText({
+      ...data,
+      events: [
+        made(1, 1),
+        at(1.1, "右を押した"),
+        ...[2, 3, 4].map((x) => made(1.2, x)),
+        made(1.6, 9),
+      ],
+      objects: [
+        { ...thing, no: 1, label: "円", x: 1, y: 5, vx: 7 },
+        { ...thing, no: 2, label: "箱", x: 2, y: 5 },
+        { ...thing, no: 3, label: "円", x: 3, y: 5 },
+      ],
+    });
+    assert.match(
+      merged,
+      /1\.00秒 円 を作った 位置\(1, 5\) \(2, 5\) \(3, 5\) … layer 20（×4）\n1\.10秒 右を押した\n1\.60秒 円 を作った 位置\(9, 5\) layer 20\n/,
+    );
+    assert.match(
+      merged,
+      /#1 円（×2） {2}位置\(1, 5\) 速さ\(7, 0\) 位置\(3, 5\) 大きさ 8×8 .*\n#2 箱 {2}位置\(2, 5\) 大きさ/,
+    );
+    assert.doesNotMatch(record, /（×\d/);
+  }
   const ctx = { ...promptCtx, values: { problem: "敵が見えない" } };
   assert.ok(buildPrompt("bug", { ...ctx, record }).text.includes(record));
   assert.ok(!buildPrompt("bug", ctx).text.includes("記録"));
