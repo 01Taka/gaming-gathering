@@ -44,7 +44,7 @@ export function workFolderName(id: string, slug: unknown): string {
 }
 
 /**
- * フォルダ名の作品ID。なければ空の文字（サンプルと、作品ID のない古い作品）。
+ * フォルダ名の作品ID。なければ空の文字（サンプル）。
  * 安全な名前に数字は入らないので、どこにあっても見分けられる（前の形 <作品ID>-<安全な名前> のリンクも読める）
  */
 export function gameIdOf(folder: string): string {
@@ -53,11 +53,10 @@ export function gameIdOf(folder: string): string {
 
 /**
  * 遊ばれた統計で作品を見分ける印。フォルダ名の作品ID（安全な名前やメンバーID が変わっても同じ）。
- * サンプルは samples/<名前>、作品ID のない古い作品はフォルダ名
+ * サンプルは samples/<名前>
  */
 export function workKeyOf(path: string): string {
   const [group, ...rest] = path.replace(/^games\//, "").split("/");
   const folder = rest.at(-1) ?? "";
-  if (group === "samples") return `samples/${folder}`;
-  return gameIdOf(folder) || folder;
+  return group === "samples" ? `samples/${folder}` : gameIdOf(folder);
 }

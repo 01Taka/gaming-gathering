@@ -37,7 +37,7 @@ export function postedWorks({ projects, draft, favorites }: Source): PostedWork[
   const works = games
     .filter((g) => g.path.split("/")[2] === memberId)
     .map((g): PostedWork => {
-      const gameId = gameIdOf(g.path.split("/")[3]) || g.path; // 作品ID ができる前の作品は、数だけ数える
+      const gameId = gameIdOf(g.path.split("/")[3]);
       return {
         gameId,
         title: g.title,

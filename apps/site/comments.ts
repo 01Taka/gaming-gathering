@@ -1,8 +1,7 @@
 // ギャラリーの「コメント」。遊んだ作品の作者だけに送る（受け口は tools/comments/Code.gs）。
-//   ・一度遊ぶまで押せない。自分の作品・サンプル・作品ID のない古い作品には出さない
+//   ・一度遊ぶまで押せない。自分の作品・サンプルには出さない
 //   ・書けるのは合言葉を知っている部員だけ。制作ページで提出したことがあれば、聞かれない
 //   ・メンバーID は、本人が選んだときだけ送る
-import { GAME_ID_RE } from "../../packages/shared/src/index.ts";
 import { COMMENT_KINDS, COMMENT_MAX, type CommentKind } from "./comment-kinds.ts";
 import { hasPlayed, hex, load, randomId, save, studioSetting } from "./play-stats.ts";
 import { iconButton, isTouch } from "./touch.ts";
@@ -205,7 +204,7 @@ export function addComments(url: string, closeButton: HTMLElement, hold: (on: bo
       button.hidden = true;
       button.disabled = !hasPlayed(work.key);
       button.title = button.disabled ? "遊ぶと押せます" : "";
-      if (!GAME_ID_RE.test(work.key)) return;
+      if (work.key.startsWith("samples/")) return;
       void studioSetting("memberId").then((id) => {
         member = id;
         if (opened === now) button.hidden = author === id;

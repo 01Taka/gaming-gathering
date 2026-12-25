@@ -13,7 +13,6 @@ assert.match(version, /^\d{4}-\d{2}-\d{2}(\.\d+)?$/, "VERSION は日付の形");
 // ---------------- 作品の印 ----------------
 assert.equal(workKeyOf("games/2026/2026-ivory-snail/block-puzzle-fgn386vu"), "fgn386vu");
 assert.equal(workKeyOf("games/2026/2026-ivory-snail/fgn386vu-block-puzzle"), "fgn386vu", "前の形");
-assert.equal(workKeyOf("games/2026/2026-ivory-snail/penki-battle"), "penki-battle");
 assert.equal(workKeyOf("games/samples/apple-catch"), "samples/apple-catch");
 
 // ---------------- にせの Google のサービス ----------------

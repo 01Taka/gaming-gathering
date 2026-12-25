@@ -59,7 +59,7 @@ assert.equal(workFolderName("k7q2xm4p", "Cat Fish"), "cat-fish-k7q2xm4p");
 assert.equal(workFolderName("k7q2xm4p", ""), "game-k7q2xm4p");
 assert.equal(gameIdOf("cat-fish-k7q2xm4p"), "k7q2xm4p");
 assert.equal(gameIdOf("k7q2xm4p-cat-fish"), "k7q2xm4p", "前の形");
-assert.equal(gameIdOf("ink-battle-arena"), "", "作品ID のない古い作品");
+assert.equal(gameIdOf("apple-catch"), "", "サンプル");
 assert.ok(workFolderName("k7q2xm4p", "abcdefghijklmnopqrstuvwxyz").length <= 30);
 
 // コードへの書き戻し: あれば書き換え、なければ足す（gameId は api の下、ほかは gameId の下の meta）。メモの中はさわらない
