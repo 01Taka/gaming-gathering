@@ -10,6 +10,7 @@ import {
 } from "../../packages/shared/src/index.ts";
 import { addHistory, askPersist, type HistoryItem, listHistory, putHistory } from "./db.ts";
 import { sendFeedback } from "./feedback.ts";
+import { parses } from "./parses.ts";
 import { editDraft, getStudio, setStudio } from "./state.ts";
 
 /** 開いている作品の版を読み直す */
@@ -88,6 +89,9 @@ export function playingVersion({ versions, playSeq } = getStudio()): HistoryItem
   return playSeq === null ? undefined : versions.find((h) => h.seq === playSeq);
 }
 
+/** 文法エラーがあって動かない版の印 */
+export const ERROR_MARK = "❌ エラー";
+
 /** 後の版のメモに「この ver のバグを直した」と書かれていれば、その修正の内容を返す */
 export function brokenVersion(h: HistoryItem, versions = getStudio().versions): string {
   if (h.ver === null) return "";
@@ -100,12 +104,33 @@ export function brokenVersion(h: HistoryItem, versions = getStudio().versions): 
   return `ver ${fix.ver ?? "?"} で直したバグ${what ? `: ${what}` : ""}`;
 }
 
-/** 版の一覧に出す名前（⚠ バグあり・🔧 バグを直した版の印つき） */
+/** 版の一覧に出す、変えたことの長さ */
+const CHANGE_MAX = 20;
+
+/** その版で変えたことの1つ目を、短くしたもの。メモがなければ "" */
+function firstChange({ notes }: HistoryItem): string {
+  const text = notes?.changes[0] ?? notes?.bugfixes[0] ?? "";
+  const chars = [
+    ...text
+      .split("\n")[0]
+      .replace(/（意図[:：].*$/, "")
+      .trim(),
+  ];
+  return chars.length > CHANGE_MAX ? `${chars.slice(0, CHANGE_MAX).join("")}…` : chars.join("");
+}
+
+/** 版の一覧に出す名前（❌ 文法エラー・⚠ バグあり・🔧 バグを直した版の印つき） */
 export function versionLabel(h: HistoryItem, versions = getStudio().versions): string {
   const fixed = (h.notes?.bugfixOf ?? null) !== null;
-  const mark = brokenVersion(h, versions) ? `⚠ バグあり　` : fixed ? "🔧 " : "";
+  const mark = !parses(h.code)
+    ? `${ERROR_MARK}　`
+    : brokenVersion(h, versions)
+      ? "⚠ バグあり　"
+      : fixed
+        ? "🔧 "
+        : "";
   const ver = h.ver !== null ? `ver ${h.ver}` : "ver なし";
-  return `${mark}${ver}　${h.title || ""}（${shortTime(h.savedAt)}）`;
+  return `${mark}${ver}　${firstChange(h) || h.title || ""}（${shortTime(h.savedAt)}）`;
 }
 
 /** いちばん大きい ver + 1（前の版に戻って作るときも、ver が重ならないように） */

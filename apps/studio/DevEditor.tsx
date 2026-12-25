@@ -9,6 +9,7 @@ import { playAgain } from "./game.ts";
 import { ImportedAssets } from "./ImportedAssets.tsx";
 import { Button, cx, InlineLabel } from "./kit.tsx";
 import { OpenAi } from "./OpenAi.tsx";
+import { parses } from "./parses.ts";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
 import {
@@ -468,6 +469,7 @@ function versionWarning(
   versions: HistoryItem[],
 ): string {
   const lines = [];
+  if (!parses(chosen.code)) lines.push("❌ この版はコードにエラーがあり、動きません。");
   const broken = brokenVersion(chosen, versions);
   if (broken) lines.push(`⚠ この版にはバグがあります（${broken}）。`);
   if (playing && playing.seq !== chosen.seq)

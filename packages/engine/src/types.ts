@@ -27,6 +27,12 @@ export interface GameDefinition {
 export interface GameResult {
   cleared: boolean;
   stars: number;
+  /** 「クリア！」「ざんねん…」の代わりの文字 */
+  heading?: string;
+  /** 星の下に大きく出す点数（"8001点" など） */
+  score?: string | number;
+  /** 点数の下に出す称号や一言 */
+  message?: string;
 }
 
 export type EngineMode = "studio" | "festival";

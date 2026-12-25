@@ -38,6 +38,11 @@ const INK = "#0d1b2a";
 /** 結果の画面で、最初の星を出すまでと、次の星までの間（秒）。文化祭は2.8秒で次へ進むので、その中に収める */
 const FIRST_STAR_SEC = 0.4;
 const NEXT_STAR_SEC = 0.35;
+/** 結果の画面に出す文字の長さ。文化祭では2.8秒で次へ進むので、その間に読める長さにする */
+const RESULT_TEXT_MAX = { heading: 12, score: 16, message: 24 };
+/** ヒットストップの長さ（秒） */
+const HIT_STOP_SEC = 0.08;
+const HIT_STOP_MAX_SEC = 0.3;
 const CONFETTI_COLORS = [0xffd54f, 0x4fc3f7, 0xf2705a, 0x8bd450, 0xc9a2ff];
 /** 動きを減らす設定の人には、画面の動きを付けない */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -151,6 +156,10 @@ export class GGScene extends Phaser.Scene {
   private pressedNow = {} as Record<ButtonName, boolean>;
   private pointer: PointerState = { x: 0, y: 0, isDown: false, pressed: false };
   private pointerClicked = false;
+  /** ヒットストップの残り（秒） */
+  private hitStopLeft = 0;
+  /** ヒットストップの間に押した操作。動き出したときに作品に渡す */
+  private heldPresses = new Set<ButtonName | "pointer">();
   /**
    * 作品に見せる pointer。マウスを使わない作品では、画面のまん中から動かない。
    * スマホでは指を離している間の位置が分からないので、マウスでも、押していない間は位置を変えない
@@ -165,6 +174,7 @@ export class GGScene extends Phaser.Scene {
   private countdownShown = -1;
   /** 結果の画面で、もう出した星の数 */
   private starsShown = 0;
+  private starsY = 390;
   private api!: ReturnType<GGScene["buildApi"]>;
   private debugView?: DebugView;
   /** 直前の記録（制作ページだけ） */
@@ -183,6 +193,8 @@ export class GGScene extends Phaser.Scene {
     this.objects = [];
     this.timers = [];
     this.elapsed = 0;
+    this.hitStopLeft = 0;
+    this.heldPresses.clear();
     this.log = runtime.log ? new PlayLog() : null;
     this.result = null;
     this.timeUp = false;
@@ -540,10 +552,16 @@ export class GGScene extends Phaser.Scene {
   private updatePlay(dt: number) {
     if (this.phase !== "play") return;
     this.log?.tick(this.elapsed);
+    if (this.hitStopLeft > 0) {
+      this.keepStopped(dt);
+      return;
+    }
+    this.releasePresses();
     this.safely(() => this.def.update?.call(this.def, this.api, dt));
     if (this.phase !== "play") return;
 
-    stepPhysics(this.objects, dt);
+    // update の中でヒットストップが始まったら、物はその場で止める
+    if (this.hitStopLeft <= 0) stepPhysics(this.objects, dt);
     if (this.log) {
       for (const o of this.objects) if (!o.alive) this.log.add(`${o._label()} が消えた`);
     }
@@ -554,14 +572,7 @@ export class GGScene extends Phaser.Scene {
     this.runTimers();
     if (this.phase !== "play") return;
 
-    const left = Math.max(0, this.timeLimit - this.elapsed);
-    if (this.timeBar) {
-      this.timeBar.width = (WIDTH * left) / this.timeLimit;
-      this.timeBar.fillColor = left < 5 ? 0xff5252 : 0x4fc3f7;
-      // 残り5秒は、1秒に2回点滅させる
-      this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
-    }
-    if (left <= 0) {
+    if (this.drawTimeBar() <= 0) {
       this.timeUp = true;
       this.log?.add("制限時間になった");
       if (this.def.onTimeUp) {
@@ -570,6 +581,39 @@ export class GGScene extends Phaser.Scene {
       // onTimeUp で end されなかった場合は失敗扱い
       if (this.phase === "play") this.end({ cleared: false, stars: 0 });
     }
+  }
+
+  /** 残り時間の棒を描き、残りの秒数を返す */
+  private drawTimeBar(): number {
+    const left = Math.max(0, this.timeLimit - this.elapsed);
+    if (this.timeBar) {
+      this.timeBar.width = (WIDTH * left) / this.timeLimit;
+      this.timeBar.fillColor = left < 5 ? 0xff5252 : 0x4fc3f7;
+      // 残り5秒は、1秒に2回点滅させる
+      this.timeBar.alpha = left < 5 && left % 0.5 < 0.2 && !REDUCED_MOTION ? 0.25 : 1;
+    }
+    return left;
+  }
+
+  /**
+   * ヒットストップの間。物・update・g.wait を止める。
+   * 残り時間だけは進める。何度も呼ぶ作品でも、文化祭の1回が制限時間より長くならないように
+   */
+  private keepStopped(dt: number) {
+    for (const name of BUTTON_NAMES) if (this.pressedNow[name]) this.heldPresses.add(name);
+    if (this.pointer.pressed) this.heldPresses.add("pointer");
+    this.hitStopLeft -= dt;
+    this.elapsed += dt;
+    this.drawTimeBar();
+  }
+
+  /** ヒットストップの間に押した操作を、今押したことにする（連打の作品で、押したのに効かないことがないように） */
+  private releasePresses() {
+    for (const name of this.heldPresses) {
+      if (name === "pointer") this.pointer.pressed = true;
+      else this.pressedNow[name] = true;
+    }
+    this.heldPresses.clear();
   }
 
   private runTimers() {
@@ -591,7 +635,13 @@ export class GGScene extends Phaser.Scene {
     const cleared = Boolean(result?.cleared);
     const rawStars = result?.stars ?? (cleared ? 1 : 0);
     const stars = Math.max(0, Math.min(3, Math.round(Number(rawStars) || 0)));
-    this.result = { cleared, stars };
+    this.result = {
+      cleared,
+      stars,
+      heading: resultText(result?.heading, RESULT_TEXT_MAX.heading),
+      score: resultText(result?.score, RESULT_TEXT_MAX.score),
+      message: resultText(result?.message, RESULT_TEXT_MAX.message),
+    };
     stopMusic();
     this.log?.add(`ゲームが終わった（${cleared ? "クリア" : "失敗"}・星${stars}）`);
     this.setPhase("ending");
@@ -604,18 +654,25 @@ export class GGScene extends Phaser.Scene {
     this.setPhase("result");
     playSound(r.cleared ? "clear" : "fail");
     this.uiDim(0.75);
+    // 点数や一言があるときは、上につめて場所をあける
+    const more = Boolean(r.score || r.message);
+    this.starsY = more ? 320 : 390;
     const heading = this.uiHeading(
       WIDTH / 2,
-      220,
-      r.cleared ? "クリア！" : "ざんねん…",
+      more ? 160 : 220,
+      r.heading || (r.cleared ? "クリア！" : "ざんねん…"),
       110,
       r.cleared ? "#ffd54f" : "#90caf9",
     );
+    fitOneLine(heading, 110);
     if (r.cleared) this.popIn(heading, 0.5);
+    if (r.score) fitOneLine(this.uiHeading(WIDTH / 2, 450, String(r.score), 72), 72);
+    if (r.message)
+      fitOneLine(this.uiText(WIDTH / 2, r.score ? 535 : 460, r.message, 40, "#ffe9a8"), 40);
     this.starsShown = 0;
     for (let i = 0; i < 3; i++) this.uiStar(i, "#455a64");
     if (runtime.mode === "studio")
-      this.uiText(WIDTH / 2, 560, `${startAction()}でもう一度`, 32, "#ffffff");
+      this.uiText(WIDTH / 2, more ? 630 : 560, `${startAction()}でもう一度`, 32, "#ffffff");
     runtime.post({
       source: "gg",
       type: "result",
@@ -628,7 +685,7 @@ export class GGScene extends Phaser.Scene {
   }
 
   private uiStar(i: number, color: string) {
-    return this.uiText(WIDTH / 2 + (i - 1) * 140, 390, "★", 120, color);
+    return this.uiText(WIDTH / 2 + (i - 1) * 140, this.starsY, "★", 120, color);
   }
 
   /** 取った星を1つずつ出す。3つそろったら紙吹雪 */
@@ -1030,7 +1087,7 @@ export class GGScene extends Phaser.Scene {
         play(name: string, volume = 1) {
           const sound = hasSound(name) ? name : scene.standIn(name);
           scene.logSound("効果音", name, hasSound(sound) || hasBuiltin(sound));
-          playSound(sound, volume);
+          playSound(sound, volumeOf(volume, 1));
         },
       },
       music: {
@@ -1038,7 +1095,7 @@ export class GGScene extends Phaser.Scene {
           const music = hasSound(name) ? name : scene.standIn(name);
           if (hasSound(music)) scene.log?.startMusic(`BGM「${name}」を鳴らし始めた`);
           else scene.logSound("BGM", name, false);
-          playMusic(music, volume, true);
+          playMusic(music, volumeOf(volume, 0.6), true);
         },
         stop() {
           stopMusic();
@@ -1050,6 +1107,12 @@ export class GGScene extends Phaser.Scene {
       flash(color: string | number = "white") {
         const c = toColorNumber(color);
         scene.cameras.main.flash(150, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+      },
+      hitStop(seconds = HIT_STOP_SEC) {
+        if (scene.phase !== "play") return;
+        const sec = Math.min(HIT_STOP_MAX_SEC, num(seconds, HIT_STOP_SEC));
+        scene.hitStopLeft = Math.max(scene.hitStopLeft, sec);
+        scene.log?.add(`ヒットストップ ${sec}秒`);
       },
       setBackground(color: string | number) {
         scene.cameras.main.setBackgroundColor(toCssColor(color));
@@ -1071,6 +1134,26 @@ export class GGScene extends Phaser.Scene {
     };
     return api;
   }
+}
+
+/** 音の大きさ（0〜1）。会場で急に大きな音が出ないように、1 より大きくはしない */
+function volumeOf(given: unknown, fallback: number): number {
+  const v = typeof given === "number" && Number.isFinite(given) ? given : fallback;
+  return Math.max(0, Math.min(1, v));
+}
+
+/** 結果の画面に出す文字。1行にして、長すぎる分は切る。書いていなければ "" */
+function resultText(given: unknown, max: number): string {
+  if (typeof given !== "string" && typeof given !== "number") return "";
+  const chars = [...String(given).replace(/\s+/g, " ").trim()];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
+}
+
+/** 画面の幅に1行で収まるまで、文字を小さくする */
+function fitOneLine(text: Phaser.GameObjects.Text, size: number) {
+  text.setWordWrapWidth(0);
+  const max = WIDTH - 140;
+  if (text.width > max) text.setFontSize(Math.floor((size * max) / text.width));
 }
 
 function buttonName(given: string): ButtonName {

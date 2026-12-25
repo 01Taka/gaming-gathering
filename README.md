@@ -78,7 +78,7 @@ AIに作れないことを頼むと、AIは game.js のかわりに `#GG-REQUEST
 
 実行したコードはバージョンごとにブラウザに残り、右上の「遊ぶ版」で前の版を試しに遊べます（作品のコードは最新のまま）。前の版から作り直すときは「前のバージョンに戻して作る」を使います。どの版をもとにしたかは制作ページが覚えます。
 
-AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ修正・改善案）を毎回書きます。制作ページはこれを読み、バージョン一覧に「🔧（バグを直した版）」「⚠ バグあり（後の版で直された版）」を付け、⚠ の版に戻すときは警告します。改善案（今のAPIで妥協したところと、ほしい機能）は「AIからの改善案」に作品ごとにまとめて表示します。
+AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ修正・改善案）を毎回書きます。制作ページはこれを読み、バージョン一覧に「🔧（バグを直した版）」「⚠ バグあり（後の版で直された版）」と、変えたことの1つ目を出します。文法エラーのある版は「❌ エラー」です。⚠ や ❌ の版に戻すときは警告します。改善案（今のAPIで妥協したところと、ほしい機能）は「AIからの改善案」に作品ごとにまとめて表示します。
 
 改善案と「できない」答え（#GG-REQUEST の【開発者向け】）は、貼り付けた時点でエンジン担当のスプレッドシートに自動で送られます（コードは送らない。同じ文は二度送らない、1日30件まで、生徒がスイッチで止められる）。受け口の作り方は [tools/feedback-sheet/README.md](tools/feedback-sheet/README.md) にあり、URL をリポジトリの変数 `GG_FEEDBACK_URL` に入れると有効になります。
 
@@ -121,8 +121,8 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 - 壁: `solid` `blocked` を書いた物どうしはエンジンが止める。`obj.touching` `obj.contacts` `obj.contactsOn` `g.touching`
 - 動き: `gravity` `bounce` `drag` `spin` `maxSpeed`（物ごとに書く）
 - 時間: `g.time` `g.timeLeft` `g.wait` `g.every`
-- 音・演出: `g.sound.play` `g.music.play/stop` `g.shake` `g.flash` `g.setBackground`
-- 終了: `g.end({ cleared, stars })`
+- 音・演出: `g.sound.play` `g.music.play/stop` `g.shake` `g.flash` `g.hitStop` `g.setBackground`（音は2つ目に音量 0〜1）
+- 終了: `g.end({ cleared, stars, heading, score, message })`（後ろの3つは結果画面の文字。省ける）
 
 画面は 1280×720 固定、制限時間は最大90秒（推奨30秒）。タイトル・カウントダウン・残り時間バー・結果画面はエンジンが出します。
 

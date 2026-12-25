@@ -25,7 +25,7 @@ import { applyPadOptions, createTouchPad, PAD_PLACES, type PadOptions } from "./
 import type { EngineMode, GameDefinition, StartMessage } from "./types";
 
 const API_VERSION = 1;
-const ENGINE_VERSION = "0.17.0";
+const ENGINE_VERSION = "0.18.0";
 
 // game.js の文法エラーなど、読み込み時のエラーを覚えておく
 window.addEventListener("error", (e) => {

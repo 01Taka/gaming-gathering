@@ -101,8 +101,8 @@ export const PURPOSES: Purpose[] = [
   {
     id: "assets",
     label: "素材に関する依頼",
-    hint: "効果音などを入れてもらう",
-    detail: "効果音などを入れてもらう。書かなければ、AIがゲームに合う素材を選ぶ",
+    hint: "効果音やBGMを入れてもらう",
+    detail: "効果音やBGMを入れてもらう。書かなければ、AIがゲームに合う素材を選ぶ",
     fields: [
       {
         key: "auto",
@@ -250,6 +250,26 @@ export function timelineText(history: Version[], engineVersion?: string): string
     lines.push(`${head}${parts.join("。")}`.slice(0, 600));
   }
   return lines.slice(-30).join("\n");
+}
+
+/**
+ * 版のメモの「改善案」にある、一部だけできずに妥協したこと（古い順。同じものは1回だけ）。
+ * 頼みの中心ができなかったときの答え（requests）と違い、メモにしか残らない
+ */
+export function compromisesText(history: Version[], engineVersion?: string): string {
+  const seen = new Map<string, string>();
+  for (const h of history) {
+    for (const idea of h.notes?.ideas ?? []) {
+      // 「ほしい機能」は開発者に向けたものなので、引きつがない
+      const text = idea
+        .split("\n")
+        .filter((line) => !/^ほしい機能\s*[:：]/.test(line.trim()))
+        .join(" / ");
+      const key = text.replace(/\s/g, "");
+      if (key) seen.set(key, `- ${engineTag(h, engineVersion)}${text}`.slice(0, 200));
+    }
+  }
+  return [...seen.values()].slice(-10).join("\n");
 }
 
 const NO_ASSETS: AssetState = { imports: [], standIns: {}, fixed: [] };
@@ -477,6 +497,22 @@ export function buildPrompt(purposeId: string, ctx: PromptContext): BuiltPrompt 
           ...cannot,
           "",
           ...(hasOld
+            ? [
+                oldEngineNote(ctx.engineVersion, "もの") +
+                  "説明書でできると書いてあることは作ってかまいません。",
+                "",
+              ]
+            : []),
+        );
+      }
+      const compromises = compromisesText(ctx.history, ctx.engineVersion);
+      if (compromises) {
+        out.push(
+          "## これまでに、一部だけできなくて、かわりの作り方にしたこと",
+          "",
+          compromises,
+          "",
+          ...(compromises.includes("［エンジン ")
             ? [
                 oldEngineNote(ctx.engineVersion, "もの") +
                   "説明書でできると書いてあることは作ってかまいません。",

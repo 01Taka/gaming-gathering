@@ -78,9 +78,16 @@ function messageLog({ draft, versions }: Pick<StudioState, "draft" | "versions">
 }
 
 function RequestBox({ request }: { request: AiRequest }) {
+  // 番号の付いた案が書いてあるときだけ、番号での返事をすすめる
+  const hasChoices = /^\s*[1１][.．、)）]/m.test(request.student ?? "");
   return (
     <Box tone="info" id="request-box" className="flex flex-col gap-2">
       <p className="font-bold text-accent">AIの答え: 今のエンジンではできないことがあります</p>
+      {hasChoices && (
+        <p className="font-bold" id="request-how">
+          「かわりにできること」から選んで、AIのチャットに番号を送ってください（例:「1でお願い」）。そのまま作り続けられます。
+        </p>
+      )}
       <pre
         className="rounded-lg bg-panel p-2.5 font-sans text-sm/relaxed whitespace-pre-wrap"
         id="request-student"
@@ -88,11 +95,10 @@ function RequestBox({ request }: { request: AiRequest }) {
         {request.student || request.raw}
       </pre>
       <p className="note">
-        「かわりにできること」の番号を ChatGPT
-        に伝えると、そのまま作り続けられます。どうしても今の形で作りたいときは、部員に相談してください（エンジンに機能を足すか、別のやり方を一緒に考えます）。
+        どうしても今の形で作りたいときは、部員に相談してください（エンジンに機能を足すか、別のやり方を一緒に考えます）。
       </p>
       <div className="row">
-        <Button look="primary" id="request-open" onClick={() => openRequestForm(request)}>
+        <Button id="request-open" onClick={() => openRequestForm(request)}>
           部員に修正を依頼する
         </Button>
         <Button id="request-copy" onClick={() => copyRequest(request)}>

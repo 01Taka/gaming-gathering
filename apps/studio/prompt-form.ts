@@ -3,6 +3,7 @@ import { GAME_ID_RE } from "../../packages/shared/src/index.ts";
 import { codeAssets, hasWishes, importedAssetsText } from "./asset-state.ts";
 import { catalogText } from "./asset-store.ts";
 import type { FormValues } from "./db.ts";
+import { parses } from "./parses.ts";
 import { buildPrompt, type BuiltPrompt, type Purpose, purposeById } from "./prompts.ts";
 import { type CopiedForm, editDraft, getStudio, remember, setStudio } from "./state.ts";
 
@@ -81,22 +82,6 @@ function personalGuide({ draft, guide, pendingId } = getStudio()): string {
     /gameId:\s*"k7q2xm4p",\s*\/\/ 作品ID。.*$/m,
     `gameId: "${id}", // この作品の作品ID（このまま写す。自分で考えない）`,
   );
-}
-
-/** コードに文法エラーがないか（実行はしない。new Function は組み立てるだけで呼ばない） */
-let parsed = { code: "", ok: false };
-function parses(code: string): boolean {
-  if (parsed.code !== code) {
-    let ok = false;
-    try {
-      new Function(code);
-      ok = Boolean(code.trim());
-    } catch {
-      // 文法エラー
-    }
-    parsed = { code, ok };
-  }
-  return parsed.ok;
 }
 
 /** 今の状況と入力から、AI に送る文章を組み立てる */
