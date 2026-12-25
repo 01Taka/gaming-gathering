@@ -34,6 +34,8 @@ jobs:
           GG_SUBMIT_URL: ${{ vars.GG_SUBMIT_URL }}
           # ギャラリーで遊ばれた統計の受け口（tools/play-stats の URL）。空なら何も送らない
           GG_STATS_URL: ${{ vars.GG_STATS_URL }}
+          # 作品へのコメントの受け口（tools/comments の URL）。空ならコメントのボタンは出ない
+          GG_COMMENTS_URL: ${{ vars.GG_COMMENTS_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/site

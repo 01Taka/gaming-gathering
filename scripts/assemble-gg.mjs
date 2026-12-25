@@ -40,10 +40,13 @@ const feedbackUrl = (process.env.GG_FEEDBACK_URL || "").trim();
 const submitUrl = (process.env.GG_SUBMIT_URL || "").trim();
 // 遊ばれた統計の受け口（tools/play-stats。これも別の Apps Script）。リポジトリの変数 GG_STATS_URL で設定する
 const statsUrl = (process.env.GG_STATS_URL || "").trim();
+// 作品へのコメントの受け口（tools/comments。これも別の Apps Script）。リポジトリの変数 GG_COMMENTS_URL で設定する
+const commentsUrl = (process.env.GG_COMMENTS_URL || "").trim();
 for (const [name, url] of [
   ["GG_FEEDBACK_URL", feedbackUrl],
   ["GG_SUBMIT_URL", submitUrl],
   ["GG_STATS_URL", statsUrl],
+  ["GG_COMMENTS_URL", commentsUrl],
 ]) {
   if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
     console.error(
@@ -285,6 +288,7 @@ const config = {
   feedbackUrl,
   submitUrl,
   statsUrl,
+  commentsUrl,
   engineVersion,
   builtAt: Date.now(),
   samples: listed.filter((g) => g.group === "samples"),
@@ -295,11 +299,18 @@ writeFileSync(
   "// ビルド時に自動で作られるファイルです\n" +
     `window.GG_SITE = ${JSON.stringify(config, null, 2)};\n`,
 );
-// 遊ばれた統計の Apps Script が、作品の名前・作者・今の ver を知るために読む
+// 遊ばれた統計とコメントの Apps Script が、作品の名前・作者・今の ver を知るために読む。
+// member は、フォルダから分かる作者のメンバーID（author は game.js に書いてある文字で、違うことがある）
 writeFileSync(
   join(site, "works.json"),
   JSON.stringify({
-    works: games.map(({ key, title, author, ver }) => ({ key, title, author, ver })),
+    works: games.map(({ path, group, key, title, author, ver }) => ({
+      key,
+      title,
+      author,
+      ver,
+      ...(group !== "samples" && { member: path.split("/")[2] }),
+    })),
   }),
 );
 

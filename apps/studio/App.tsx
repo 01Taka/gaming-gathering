@@ -5,6 +5,8 @@ import { readMeta } from "../../packages/shared/src/index.ts";
 import { AssetEditor } from "./AssetEditor.tsx";
 import { BackupRemind } from "./BackupArea.tsx";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
+import { CommentDialog } from "./CommentDialog.tsx";
+import { hasFresh, useComments } from "./comments.ts";
 import { DevEditor } from "./DevEditor.tsx";
 import { FavoriteDialog } from "./FavoriteDialog.tsx";
 import { cx, Tab, TabPanel, Tabs } from "./kit.tsx";
@@ -31,6 +33,7 @@ export function App() {
       <StudentDialog />
       <PasteDialog />
       <FavoriteDialog />
+      <CommentDialog />
       <ChoiceDialog />
       <Picker />
       <OwnAdd />
@@ -77,6 +80,7 @@ const TABS = [
 /** スマホの幅で、画面の下に出すメニュー。右側の画面（ゲームなど）は「遊ぶ」にまとめる */
 function PhoneNav() {
   const { tab, pane, view, unread } = useStudio();
+  const comments = useComments(hasFresh);
   const item = (icon: string, label: string, now: boolean, open: () => void, dot = false) => (
     <button
       key={label}
@@ -96,7 +100,13 @@ function PhoneNav() {
     </button>
   );
   const [works, make, ...rest] = TABS.map(([name, icon, , label]) =>
-    item(icon, label, pane === "work" && tab === name, () => showTab(name)),
+    item(
+      icon,
+      label,
+      pane === "work" && tab === name,
+      () => showTab(name),
+      name === "projects" && comments,
+    ),
   );
   return (
     <nav
@@ -115,9 +125,17 @@ function PhoneNav() {
 /** 左側: 作品一覧・開発エディタ・素材エディタ・保存と提出 */
 function WorkPane({ className }: { className: string }) {
   const now = useStudio((s) => s.tab);
+  const comments = useComments(hasFresh);
   const tab = (name: TabName, label: string) => (
     <Tab key={name} data-tab={name} selected={now === name} onClick={() => showTab(name)}>
       {label}
+      {name === "projects" && comments && (
+        <span
+          className="ml-1.5 inline-block size-2 rounded-full bg-danger align-middle"
+          role="img"
+          aria-label="新しいコメントがあります"
+        />
+      )}
     </Tab>
   );
   // 子を縮めないのは、長い一覧があっても、上の切り替えがつぶれないように

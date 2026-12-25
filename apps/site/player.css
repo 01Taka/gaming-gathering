@@ -25,16 +25,16 @@
 .player-bar button {
   margin-left: auto;
 }
-/* いいね（ギャラリーだけ。働きは play-stats.ts） */
-.player-bar .player-like:not([hidden]) {
+/* いいねとコメント（ギャラリーだけ。働きは play-stats.ts と comments.ts） */
+.player-bar :is(.player-like, .player-comment):not([hidden]) {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.player:not(.full) .player-like:not([hidden]) ~ button {
+.player:not(.full) :is(.player-like, .player-comment):not([hidden]) ~ button {
   margin-left: 0;
 }
-.player-bar .player-like:disabled {
+.player-bar :is(.player-like, .player-comment):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -123,17 +123,17 @@ body:has(.player.full) {
   padding-inline: 10px;
   font-size: 18px;
 }
-.player.full .player-like {
+.player.full :is(.player-like, .player-comment) {
   padding-inline: 10px;
 }
-.player.full .player-like span {
+.player.full :is(.player-like, .player-comment) span {
   display: none;
 }
 @media (orientation: portrait) {
-  .player.full .player-bar .player-like {
+  .player.full .player-bar :is(.player-like, .player-comment) {
     margin-left: auto;
   }
-  .player.full .player-bar .player-like:not([hidden]) ~ button {
+  .player.full .player-bar :is(.player-like, .player-comment):not([hidden]) ~ button {
     margin-left: 0;
   }
   .player.full .player-bar .player-fullscreen:not([hidden]) + .player-settings {
@@ -213,6 +213,63 @@ body:has(.player.full) {
   color: var(--accent-ink);
   font: inherit;
 }
+/* コメントの入力（ギャラリーだけ。働きは comments.ts） */
+.comment-dialog [hidden] {
+  display: none;
+}
+.comment-dialog fieldset {
+  border: 0;
+}
+.comment-dialog label {
+  align-items: center;
+  padding: 6px 0;
+}
+.comment-dialog textarea,
+.comment-dialog .comment-passphrase input {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: inherit;
+  /* 16px より小さいと、iPhone が画面を拡大する */
+  font: 16px/1.5 var(--font);
+  resize: vertical;
+}
+.comment-dialog .comment-passphrase {
+  display: block;
+}
+.comment-dialog .comment-passphrase[hidden] {
+  display: none;
+}
+.comment-dialog .comment-count {
+  text-align: right;
+}
+.comment-dialog .comment-problem {
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+.comment-dialog .comment-problem:empty {
+  display: none;
+}
+.comment-dialog .comment-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.comment-dialog .comment-buttons button {
+  margin-left: 0;
+}
+.comment-dialog button:disabled {
+  opacity: 0.5;
+}
+.comment-dialog button.plain {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+}
 @media (orientation: landscape) {
   /* ゲームをできるだけ大きく出すので、上のすみに「閉じる」（左）と「設定」（右）だけを重ねる */
   .player.full .player-bar {
@@ -253,6 +310,11 @@ body:has(.player.full) {
   .player.full .player-bar .player-like {
     position: absolute;
     top: 46px;
+    right: 0;
+  }
+  .player.full .player-bar .player-comment {
+    position: absolute;
+    top: 92px;
     right: 0;
   }
   .player.full .player-make span,
