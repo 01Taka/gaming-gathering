@@ -2,7 +2,8 @@
 import { create } from "zustand";
 
 import type { Genre } from "../../packages/shared/src/index.ts";
-import { describeAsset, lib, libUrl, refreshOwnAssets } from "./asset-store.ts";
+import { describeAsset, lib, refreshOwnAssets } from "./asset-store.ts";
+import { stopSound } from "./play-item.ts";
 
 /** import: この作品に取り込む / swap: 使っている素材と入れ替える / standin: オリジナル素材の代わりを選ぶ */
 export type PickMode = "import" | "swap" | "standin";
@@ -27,8 +28,6 @@ type PickerState = {
   editing: string;
   /** ランダムで選んだ素材。「ピックしなおす」まで同じものを見せる */
   picks: Partial<Record<Genre, string[]>>;
-  /** 順番に再生しているところ */
-  playing: { group: string; id: string } | null;
 };
 
 export const usePicker = create<PickerState>()(() => ({
@@ -39,10 +38,9 @@ export const usePicker = create<PickerState>()(() => ({
   open: {},
   editing: "",
   picks: {},
-  playing: null,
 }));
 
-const { getState, setState } = usePicker;
+const { setState } = usePicker;
 
 export function openPicker(mode: PickMode, { id = "", value = null as string | null } = {}) {
   setState((old) => ({
@@ -57,17 +55,14 @@ export function openPicker(mode: PickMode, { id = "", value = null as string | n
 }
 
 export function closePicker() {
-  stopPlaying();
   setState({ target: null });
 }
 
 export function showSource(source: PickerState["source"]) {
-  stopPlaying();
   setState({ source });
 }
 
 export function showGenre(genre: Genre) {
-  stopPlaying();
   setState({ genre });
 }
 
@@ -95,39 +90,6 @@ function pickRandom(genre: Genre): string[] {
 }
 
 export function repick(genre: Genre) {
-  stopPlaying();
+  stopSound();
   setState(({ picks }) => ({ picks: { ...picks, [genre]: pickRandom(genre) } }));
-}
-
-// ---------------- 効果音を順番に再生 ----------------
-
-let audio: HTMLAudioElement | null = null;
-
-export function stopPlaying() {
-  audio?.pause();
-  audio = null;
-  if (getState().playing) setState({ playing: null });
-}
-
-/** 効果音を1つずつ、間を少しあけて順番に鳴らす */
-export async function playInOrder(group: string, ids: string[]) {
-  stopPlaying();
-  for (const id of ids) {
-    const a = lib.byId.get(id);
-    if (!a) continue;
-    const current = new Audio(libUrl(a));
-    audio = current;
-    setState({ playing: { group, id } });
-    await new Promise<void>((resolve) => {
-      const done = () => resolve();
-      current.addEventListener("ended", done);
-      current.addEventListener("error", done);
-      setTimeout(done, 5000); // 長い音でも5秒で次へ
-      current.play().catch(done);
-    });
-    current.pause();
-    await new Promise((r) => setTimeout(r, 400));
-    if (audio !== current) return; // 止めたか、ほかの欄を鳴らしはじめた
-  }
-  stopPlaying();
 }

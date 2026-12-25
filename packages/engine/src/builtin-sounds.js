@@ -42,10 +42,12 @@ export const hasBuiltin = (name) => Object.hasOwn(BUILTIN, name);
  * @param {AudioNode} out つなぐ先
  * @param {string} name
  * @param {number} volume
+ * @returns {number} 鳴り終わるまでの秒数
  */
 export function playBuiltin(ctx, out, name, volume = 1) {
-  if (!hasBuiltin(name)) return;
+  if (!hasBuiltin(name)) return 0;
   const now = ctx.currentTime;
+  let length = 0;
   for (const tone of BUILTIN[name]) {
     const start = now + (tone.delay ?? 0);
     const osc = ctx.createOscillator();
@@ -57,6 +59,9 @@ export function playBuiltin(ctx, out, name, volume = 1) {
     gain.gain.exponentialRampToValueAtTime(0.0001, start + tone.duration);
     osc.connect(gain).connect(out);
     osc.start(start);
-    osc.stop(start + tone.duration + 0.02);
+    const end = start + tone.duration + 0.02;
+    osc.stop(end);
+    length = Math.max(length, end - now);
   }
+  return length;
 }

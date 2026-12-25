@@ -1,14 +1,15 @@
 // 素材1つを見せる部品（素材の絵・試し聞き・名前・ボタン）。素材エディタ・素材を選ぶ画面・開発エディタで共通に使う
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect } from "react";
 
 import type { AssetItem } from "./asset-store.ts";
 import { Button, cx } from "./kit.tsx";
-import { playItem } from "./play-item.ts";
+import { playItem, stopSound, useSound } from "./play-item.ts";
 import { copyText } from "./ui.ts";
 
 /** 線の絵（24×24）の中身 */
 const ICONS = {
   play: <path d="M7 4v16l13-8z" fill="currentColor" stroke="none" />,
+  stop: <path d="M6 6h12v12H6z" fill="currentColor" stroke="none" />,
   swap: <path d="M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3" />,
   remove: <path d="M6 6l12 12M18 6 6 18" />,
   copy: (
@@ -128,6 +129,27 @@ function Picture({ item, pick }: { item: AssetItem; pick?: Pick }) {
   );
 }
 
+/** 試し聞きのボタン。鳴っているあいだは、止めるボタンになる */
+function PlayButton({ item }: { item: AssetItem }) {
+  const { id } = item;
+  const playing = useSound((s) => s.id === id);
+  // 行が消えると止められなくなるので、いっしょに止める
+  useEffect(
+    () => () => {
+      if (useSound.getState().id === id) stopSound();
+    },
+    [id],
+  );
+  return (
+    <IconButton
+      name={playing ? "stop" : "play"}
+      title={playing ? "止める" : "聞いてみる"}
+      label={`${item.name} を${playing ? "止める" : "聞いてみる"}`}
+      onClick={() => (playing ? stopSound() : playItem(item))}
+    />
+  );
+}
+
 /** meta は名前の下に出す小さな文字、lead は左に出す言葉、children は行の右に並べるボタン */
 export function AssetLine(props: {
   item: AssetItem;
@@ -152,14 +174,7 @@ export function AssetLine(props: {
       {lead}
       <div className={cx("flex min-w-0 flex-1 items-center gap-2", off && "opacity-40 grayscale")}>
         <Picture item={item} pick={pick} />
-        {item.kind === "sound" && !missing && (
-          <IconButton
-            name="play"
-            title="聞いてみる"
-            label={`${item.name} を聞いてみる`}
-            onClick={() => playItem(item)}
-          />
-        )}
+        {item.kind === "sound" && !missing && <PlayButton item={item} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="wrap-anywhere" data-ui="asset-name">
             {missing ? `${item.id}（ファイルがありません）` : item.name}
