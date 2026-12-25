@@ -176,6 +176,20 @@ for (const id of ["unstable", "newai"]) {
   assert.ok(!buildPrompt(id, promptCtx).text.includes("## 素材の決まり"));
   assert.ok(buildPrompt(id, { ...promptCtx, assets }).text.includes("## 素材の決まり"));
 }
+// 新しいAI・不安定: 一部だけ断られたこと（メモの改善案）も引きつぐ。開発者向けの行と、くり返しは入れない
+for (const id of ["unstable", "newai"]) {
+  const idea = "やりたいこと: 敵が向きを変える\n妥協した点: 左右だけ\nほしい機能: obj.lookAt";
+  const version = (ver, ideas, engine) => ({
+    ver,
+    engine,
+    notes: { prev: ver - 1, changes: [], bugfixes: [], ideas },
+  });
+  const history = [version(1, [idea], "0.1.0"), version(2, [idea], "0.2.0")];
+  const { text } = buildPrompt(id, { ...promptCtx, history, engineVersion: "0.2.0" });
+  assert.ok(text.includes("\n- やりたいこと: 敵が向きを変える / 妥協した点: 左右だけ\n"), id);
+  assert.ok(!text.includes("lookAt") && text.split("妥協した点: 左右だけ").length === 2, id);
+  assert.ok(!buildPrompt(id, promptCtx).text.includes("かわりの作り方にした"), id);
+}
 // 新しく作る: 無料版の ChatGPT は1万字を超える貼り付けを添付ファイルにするので、200字のアイデアでも収める
 {
   const { buildGuide } = await import("../scripts/guide.mjs");

@@ -206,6 +206,21 @@ const scenes = [
       await page.innerText("#message-log"),
       /AIからのメッセージ・ver 3[\s\S]*遊んでみてね/,
     );
+
+    // 変えたことが一覧に出る。文法エラーのある版には印が付く
+    await s.paste(
+      notes.replace("変更点:", "変更点:\n- 弾を足した（意図: 楽しく）") + game("x", A, 4) + "}",
+    );
+    await until(async () => (await versions.count()) === 4, "壊れた版");
+    assert.equal(await versions.first().innerText(), "最新（ver 4・❌ エラー）");
+    assert.match((await versions.allInnerTexts())[1], /ver 3\u3000敵を増やした（/);
+    await s.paste(game("x", A, 5));
+    await placed(5);
+    assert.match((await versions.allInnerTexts())[1], /^❌ エラー\u3000ver 4\u3000弾を足した（/);
+    await page.selectOption("#play-version", { index: 1 });
+    assert.match(await page.innerText("#history-notes"), /コードにエラーがあり、動きません/);
+    await page.click("#play-latest");
+    await s.playing();
   }),
 
   scene("できない答え", { projects: works(), settings }, async (s) => {
@@ -213,10 +228,11 @@ const scenes = [
     await s.playing();
     const before = await s.code();
     await s.paste(
-      "#GG-REQUEST\n【生徒向け】\n通信はできません。\n【開発者向け】\nできないこと: オンライン対戦\n",
+      "#GG-REQUEST\n【生徒向け】\n通信はできません。\nかわりにできること:\n1. ひとり用にする\n【開発者向け】\nできないこと: オンライン対戦\n",
     );
     await page.locator("#request-box").waitFor();
     assert.match(await page.innerText("#request-student"), /通信はできません/);
+    assert.match(await page.innerText("#request-how"), /AIのチャットに番号/);
     assert.match(await page.innerText("#message-log"), /できない[\s\S]*通信はできません/);
     assert.equal(await s.code(), before);
     await until(async () => (await s.saved()).some((p) => p.requests?.length === 1), "残る");

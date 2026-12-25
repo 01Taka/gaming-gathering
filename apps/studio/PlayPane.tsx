@@ -8,13 +8,14 @@ import { backToGame, runGame } from "./game.ts";
 import { GameView } from "./GameView.tsx";
 import { Box, Button, cx, InlineLabel, Tab, TabPanel, Tabs } from "./kit.tsx";
 import { Messages } from "./Messages.tsx";
+import { parses } from "./parses.ts";
 import { readPasted } from "./paste.ts";
 import { pasteAndRun } from "./paste-run.ts";
 import { openPlayer } from "./player.ts";
 import { setStudio, useStudio, type ViewName } from "./state.ts";
 import { ThumbTab } from "./ThumbTab.tsx";
 import { useNarrow } from "./ui.ts";
-import { brokenVersion, playingVersion, versionLabel } from "./versions.ts";
+import { brokenVersion, ERROR_MARK, playingVersion, versionLabel } from "./versions.ts";
 import { showView } from "./views.ts";
 
 function restart() {
@@ -42,6 +43,8 @@ export function PlayPane({ className }: { className: string }) {
 function PlayBar() {
   const { draft, versions, playSeq, playStatus, error, view } = useStudio();
   const { ver } = readMeta(draft.code);
+  const failing = Boolean(draft.code.trim()) && !parses(draft.code);
+  const latest = [ver !== null && `ver ${ver}`, failing && ERROR_MARK].filter(Boolean).join("・");
   // エラーの所にも「貼り付けて実行」が出るので、どちらを押すか迷わないように、こちらは押せなくする
   const narrow = useNarrow();
   const atError = narrow && Boolean(error) && view === "game";
@@ -66,14 +69,16 @@ function PlayBar() {
           value={playSeq ?? ""}
           onChange={(e) => playVersion(e.target.value === "" ? null : Number(e.target.value))}
         >
-          <option value="">最新{ver !== null && `（ver ${ver}）`}</option>
+          <option value="">最新{latest && `（${latest}）`}</option>
           {versions
             .filter((h) => h.code !== draft.code) // 最新と同じものは「最新」として出す
             .map((h) => (
               <option
                 key={h.seq}
                 value={h.seq}
-                className={brokenVersion(h, versions) ? "text-danger" : undefined}
+                className={
+                  !parses(h.code) || brokenVersion(h, versions) ? "text-danger" : undefined
+                }
               >
                 {versionLabel(h, versions)}
               </option>
@@ -111,10 +116,14 @@ function VersionNotes({ version }: { version: HistoryItem }) {
   const broken = useStudio((s) => brokenVersion(version, s.versions));
   const { ver, notes } = version;
   const { changes = [], bugfixes = [], bugfixOf, prev = null } = notes ?? {};
-  if (!broken && !changes.length && !bugfixes.length) return null;
+  const failing = !parses(version.code);
+  if (!failing && !broken && !changes.length && !bugfixes.length) return null;
   const now = `ver ${ver ?? "なし"}`;
   return (
     <div className="border-l-3 border-accent pl-3" id="history-notes">
+      {failing && (
+        <p className="font-bold text-danger">❌ この版はコードにエラーがあり、動きません</p>
+      )}
       {broken && <p className="font-bold text-danger">⚠ この版にはバグがあります（{broken}）</p>}
       {bugfixes.length > 0 && (
         <NoteList title={`🔧 ver ${bugfixOf ?? "?"} のバグ修正:`} items={bugfixes} />

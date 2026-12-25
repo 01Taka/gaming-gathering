@@ -1,6 +1,7 @@
 // 「ゲームがバグった」に付く、直前10秒の記録を確かめる（npm run test:browser。先に npm run build）
 //   ・隠れている敵・ない名前の音・処理の遅れに気づく
 //   ・ゲームの外を押した瞬間の記録が残り、離れたあとに進んだ分では替わらない
+//   ・ヒットストップと、結果画面の文字（ゲームの状態を見る仕組みが同じなので、ここで確かめる）
 //   ・戻って遊ぶと、次に離れた瞬間の記録に替わる。動かし直すと消える
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -36,6 +37,23 @@ const SLOW =
   game(`setup(g) { g.music.play("se-interface-back-1"); g.every(0.5, () => g.sound.play("click")); },
   update(g) { const t = performance.now(); while (performance.now() - t < 80) {} },`);
 const SHORT = game(`setup(g) { g.wait(1, () => g.end({ cleared: true, stars: 2 })); },`);
+// ヒットストップを続けて呼んでも、時間切れで終わる。止まっている間に押したキーも数える
+const STOPS = game(
+  `setup(g) {
+    this.presses = 0;
+    this.box = g.add.box({ x: 100, y: 200, w: 40, h: 40, layer: 20 });
+    this.box.vx = 1000;
+    this.count = g.add.text({ x: 640, y: 500, text: "0", layer: 50 });
+  },
+  update(g) {
+    if (g.input.pressed("space")) this.count.text = String(++this.presses);
+    g.hitStop(0.3);
+  },
+  onTimeUp(g) {
+    g.end({ cleared: true, stars: 3, heading: "合格！", score: "8001点", message: "峠の王者" });
+  },`,
+  8,
+);
 
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -136,6 +154,30 @@ async function slow() {
   console.log("処理の遅れ: OK");
 }
 
+async function stops() {
+  const s = await open(STOPS);
+  const { page } = s;
+  await s.start();
+  await s.time(1);
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press("Space", { delay: 100 });
+    await page.waitForTimeout(400);
+  }
+  const { objects } = await s.state();
+  assert.ok(
+    objects.some((o) => /「5」/.test(o.label)),
+    JSON.stringify(objects),
+  );
+  const box = objects.find((o) => /四角/.test(o.label));
+  assert.ok(box.x < 200, `止まっている（${box.x}）`);
+  await until(async () => (await s.state()).phase === "result", "時間切れで終わる", 40000);
+  await page.waitForTimeout(1800);
+  if (shots) await page.locator("#stage iframe").screenshot({ path: join(shots, "result.png") });
+  assert.deepEqual(s.errors, []);
+  await s.close();
+  console.log("ヒットストップ・結果画面の文字: OK");
+}
+
 async function short() {
   const s = await open(SHORT);
   await s.start();
@@ -150,6 +192,7 @@ try {
   await hidden();
   await slow();
   await short();
+  await stops();
 } finally {
   await browser.close();
 }
