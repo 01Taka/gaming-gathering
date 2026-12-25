@@ -73,7 +73,7 @@ export function clearSentForm({ key, created }: { key: string; created: boolean 
 
 // ---------------- 送る文章 ----------------
 
-/** 説明書の「game.js の形」に、この作品の作品ID を入れる */
+/** 説明書のお手本に、この作品の作品ID を入れる */
 function personalGuide({ draft, guide, pendingId } = getStudio()): string {
   const id = draft.code.trim() ? draft.gameId : pendingId;
   if (!GAME_ID_RE.test(id)) return guide;
