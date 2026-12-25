@@ -101,8 +101,8 @@ export const PURPOSES: Purpose[] = [
   {
     id: "assets",
     label: "素材に関する依頼",
-    hint: "効果音などを入れてもらう",
-    detail: "効果音などを入れてもらう。書かなければ、AIがゲームに合う素材を選ぶ",
+    hint: "効果音やBGMを入れてもらう",
+    detail: "効果音やBGMを入れてもらう。書かなければ、AIがゲームに合う素材を選ぶ",
     fields: [
       {
         key: "auto",

@@ -32,9 +32,8 @@ const HIDDEN = game(`setup(g) {
   update(g) {
     for (const e of this.enemies) if (g.hit(e, this.cat)) { g.sound.play("damage"); e.destroy(); }
   },`);
-// ライブラリに BGM はまだないので、効果音を曲として鳴らす
 const SLOW =
-  game(`setup(g) { g.music.play("se-interface-back-1"); g.every(0.5, () => g.sound.play("click")); },
+  game(`setup(g) { g.music.play("bgm-chiptune-stage-1"); g.every(0.5, () => g.sound.play("click")); },
   update(g) { const t = performance.now(); while (performance.now() - t < 80) {} },`);
 const SHORT = game(`setup(g) { g.wait(1, () => g.end({ cleared: true, stars: 2 })); },`);
 // ヒットストップを続けて呼んでも、時間切れで終わる。止まっている間に押したキーも数える
@@ -147,7 +146,7 @@ async function slow() {
   const text = await s.prompt();
   assert.match(text, /ゲームの時計.*実際の時間より [\d.]+ 秒遅れている/);
   assert.match(text, /\d秒（実際は [\d.]+秒） 効果音「click」を鳴らした/);
-  assert.match(text, /開始前（カウントダウン中） BGM「se-interface-back-1」を鳴らし始めた/);
+  assert.match(text, /開始前（カウントダウン中） BGM「bgm-chiptune-stage-1」を鳴らし始めた/);
   assert.ok(!text.includes("鳴っていません"));
   assert.deepEqual(s.errors, []);
   await s.close();

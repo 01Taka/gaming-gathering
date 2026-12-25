@@ -1,6 +1,7 @@
 {
   "groups": {
-    "se": ["インターフェース", "衝撃・足音", "RPG", "UI"]
+    "se": ["インターフェース", "衝撃・足音", "RPG", "UI"],
+    "bgm": ["JRPG（穏やか）", "チップチューン（冒険）"]
   },
   "assets": [
     {
@@ -3985,6 +3986,42 @@
       "tags": ["switch38"],
       "source": "https://kenney.nl/assets/ui-audio",
       "author": "Kenney",
+      "license": "CC0"
+    },
+    {
+      "id": "bgm-calm-a-place-i-call-home",
+      "name": "わが家と呼べる場所",
+      "genre": "bgm",
+      "group": "JRPG（穏やか）",
+      "kind": "sound",
+      "file": "bgm/jrpg-calm/calm1-a-place-i-call-home.ogg",
+      "tags": ["Calm1 - A Place I Call Home"],
+      "source": "https://opengameart.org/content/jrpg-pack-4-calm",
+      "author": "Juhani Junkala",
+      "license": "CC0"
+    },
+    {
+      "id": "bgm-chiptune-stage-1",
+      "name": "ステージ 1",
+      "genre": "bgm",
+      "group": "チップチューン（冒険）",
+      "kind": "sound",
+      "file": "bgm/chiptune-adventures/stage-1.ogg",
+      "tags": ["Stage 1"],
+      "source": "https://opengameart.org/content/4-chiptunes-adventure",
+      "author": "Juhani Junkala",
+      "license": "CC0"
+    },
+    {
+      "id": "bgm-chiptune-boss-fight",
+      "name": "ボス戦",
+      "genre": "bgm",
+      "group": "チップチューン（冒険）",
+      "kind": "sound",
+      "file": "bgm/chiptune-adventures/boss-fight.ogg",
+      "tags": ["Boss Fight"],
+      "source": "https://opengameart.org/content/4-chiptunes-adventure",
+      "author": "Juhani Junkala",
       "license": "CC0"
     }
   ]
