@@ -282,6 +282,9 @@ function assetRules({ imports, standIns, fixed } = NO_ASSETS) {
   ];
 }
 
+const usesAssets = ({ imports, standIns } = NO_ASSETS) =>
+  imports.length > 0 || Object.keys(standIns).length > 0;
+
 const showAsset = ({ id, name }: NamedAsset) => `"${id}"（${name}）`;
 
 /** 入れ替えを頼む文章。何度送っても同じ結果になる書き方にする。なければ "" */
@@ -453,6 +456,8 @@ export function buildPrompt(purposeId: string, ctx: PromptContext): BuiltPrompt 
           : "別のチャットで作っていたゲームの続きを、ここから作ります。これまでの流れと今のコードを渡します。",
         "",
         ...(ctx.assetsText ? [ctx.assetsText, ""] : []),
+        // 素材の決まりは説明書にないので、素材を使う作品のときだけ付ける
+        ...(usesAssets(ctx.assets) ? [...assetRules(ctx.assets), ""] : []),
       );
       if (timeline) {
         out.push(
