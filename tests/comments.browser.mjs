@@ -129,6 +129,12 @@ const pressUntil = (page, wanted) =>
     return false;
   }, wanted.join("か"));
 
+/** 読み終わって、はじめのタブが決まってから、作品一覧に移る（早いと、そのあとで別のタブになる） */
+async function toWorks(page) {
+  await page.locator("[data-tab][aria-selected=true]").waitFor();
+  await page.click('[data-tab="projects"]');
+}
+
 let studio;
 try {
   {
@@ -263,7 +269,7 @@ try {
       site: { commentsUrl: COMMENTS },
     });
     await page.getByRole("img", { name: "新しいコメントがあります" }).waitFor();
-    await page.click('[data-tab="projects"]');
+    await toWorks(page);
     const button = page.locator("[data-ui=comments]");
     await button.getByText("新しいコメント 3").waitFor();
     assert.equal(await button.count(), 1, "提出していない作品には出ない");
@@ -295,7 +301,7 @@ try {
     assert.ok(!(await button.innerText()).includes("新しい"), "見たら、新しくなくなる");
     assert.equal(await page.getByRole("img", { name: "新しいコメントがあります" }).count(), 0);
     await page.reload();
-    await page.click('[data-tab="projects"]');
+    await toWorks(page);
     await button.waitFor();
     assert.ok(!(await button.innerText()).includes("新しい"), "開き直しても覚えている");
     assert.deepEqual(errors, []);
@@ -310,6 +316,7 @@ try {
       site: { commentsUrl: COMMENTS },
       device,
     });
+    await phone.page.locator("#phone-nav [aria-current]").waitFor();
     await phone.page.locator("#phone-nav").getByRole("button", { name: "作品" }).tap();
     await phone.page.locator("[data-ui=comments]").waitFor();
     await shot(phone.page, "comment-list-phone");
@@ -328,7 +335,7 @@ try {
         settings,
         site: { commentsUrl: url },
       });
-      await s.page.click('[data-tab="projects"]');
+      await toWorks(s.page);
       await s.page.locator("#project-list li").waitFor();
       await s.page.waitForTimeout(500);
       assert.equal(await s.page.locator("[data-ui=comments]").count(), 0);
