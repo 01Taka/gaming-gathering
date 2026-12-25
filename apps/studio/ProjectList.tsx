@@ -1,10 +1,11 @@
 import { readMeta } from "../../packages/shared/src/index.ts";
 import { ownIdsOf } from "./asset-state.ts";
+import { CommentButton } from "./CommentDialog.tsx";
 import type { Project } from "./db.ts";
 import { FavoriteButton } from "./FavoriteDialog.tsx";
 import { postedWorks } from "./favorites.ts";
 import { Button, cx, Heading } from "./kit.tsx";
-import { isMine, ownerOf } from "./owner.ts";
+import { isMine, ownerOf, submittedOwner } from "./owner.ts";
 import { openWork, removeProject, startNewDraft } from "./projects.ts";
 import { getStudio, useStudio } from "./state.ts";
 import { isMoving } from "./submit.ts";
@@ -145,6 +146,9 @@ function ProjectCard(props: {
           <span className="note max-lg:col-span-2 max-lg:row-start-2">
             {facts.filter(Boolean).join("・")}
           </span>
+          {!other && submittedOwner(project) && (
+            <CommentButton gameId={project.gameId} title={title} />
+          )}
         </div>
         <div className="flex flex-none gap-1.5 max-lg:contents">
           <Button

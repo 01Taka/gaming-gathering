@@ -56,8 +56,8 @@ jobs:
             tests: studio-code studio-phone
           - name: 記録・マージ前（ブラウザ）
             tests: play-record playtest
-          - name: 統計（ブラウザ）
-            tests: play-stats
+          - name: 統計・コメント（ブラウザ）
+            tests: play-stats comments
           - name: 文化祭 1/3（ブラウザ）
             tests: festival:1/3
           - name: 文化祭 2/3（ブラウザ）

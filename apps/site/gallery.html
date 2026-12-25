@@ -49,6 +49,7 @@
     <script vite-ignore src="config.js"></script>
     <script type="module">
       import { CONTROL_KINDS, controlKinds, workKeyOf } from "../../packages/shared/src/index.ts";
+      import { addComments } from "./comments.ts";
       import { showPickup } from "./pickup.ts";
       import { watchPlays } from "./play-stats.ts";
       import {
@@ -62,14 +63,21 @@
       import { el, fromToday, keysOf, workCard } from "./works.ts";
 
       const $ = (id) => document.getElementById(id);
-      const { games = [], samples = [], statsUrl = "" } = window.GG_SITE ?? {};
+      const { games = [], samples = [], statsUrl = "", commentsUrl = "" } = window.GG_SITE ?? {};
       const stats = watchPlays(statsUrl, $("player-close"));
+      // 書いているあいだは、ゲームを止める（studio/play.html が受け取る）
+      const comments = addComments(commentsUrl, $("player-close"), (on) => {
+        stats.hold(on);
+        const frame = $("stage").querySelector("iframe");
+        frame?.contentWindow?.postMessage({ source: "gg-studio", type: "pause", on }, "*");
+      });
       $("stats-note").hidden = !statsUrl;
       const entries = []; // { work, card, section }
       let opener = null; // 遊ぶ画面を開いたボタン。閉じたら、そこへ戻る
 
       // ---------------- 遊ぶ画面（作品を選んだときだけ開く） ----------------
       function play(work, from) {
+        comments.close();
         stats.close(); // 別の作品を遊んでいる途中で選んだとき
         const frame = document.createElement("iframe");
         // 作品のコードがこのサイトの下書きなどに触れないよう、sandbox の中で動かす
@@ -84,6 +92,7 @@
         $("pickup").hidden = true;
         $("stage").replaceChildren(frame);
         stats.open(work, frame);
+        comments.open(work, frame);
         $("player-title").textContent = work.title;
         $("player-info").textContent = [work.author && `作: ${work.author}`, keysOf(work)]
           .filter(Boolean)
@@ -96,6 +105,7 @@
       }
 
       function close() {
+        comments.close();
         stats.close();
         $("stage").replaceChildren();
         $("player").hidden = true;

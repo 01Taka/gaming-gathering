@@ -79,6 +79,12 @@
             .then(function () {
               GG.boot();
             });
+          // ギャラリーでコメントを書いているあいだは止める
+          window.addEventListener("message", function (e) {
+            var msg = e.data;
+            if (e.source === parent && msg && msg.source === "gg-studio" && msg.type === "pause")
+              GG.pause(msg.on === true);
+          });
           return;
         }
 

@@ -102,6 +102,7 @@ AI は game.js の先頭に `/* #GG-NOTES … */` のメモ（変更点・バグ
 2. Settings → Actions → General → Workflow permissions で「Allow GitHub Actions to create and approve pull requests」をオンにする（提出から PR を作るため）。
 3. ワンクリック提出を使うときは、[tools/submit-relay/README.md](tools/submit-relay/README.md) の準備をする（改善案とは別のスプレッドシート、GitHub App、変数 `GG_SUBMIT_URL`、シークレット `GG_RELAY_SECRET`）。
 4. ギャラリーで遊ばれた統計を取るときは、[tools/play-stats/README.md](tools/play-stats/README.md) の準備をする（これも別のスプレッドシート、変数 `GG_STATS_URL`）。
+5. 作品へのコメントを使うときは、[tools/comments/README.md](tools/comments/README.md) の準備をする（管理者だけが開ける別のスプレッドシート、変数 `GG_COMMENTS_URL`）。
 
 ## 文化祭プレイヤー
 

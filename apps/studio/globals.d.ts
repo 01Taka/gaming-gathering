@@ -8,6 +8,8 @@ interface Window {
     feedbackUrl?: string;
     /** ワンクリック提出の送り先（なければ、ZIP と GitHub で提出する） */
     submitUrl?: string;
+    /** 作品へのコメントの受け口（なければ、コメントを出さない） */
+    commentsUrl?: string;
     /** このサイトを作った時刻 */
     builtAt?: number;
     /** 公開されている作品 */

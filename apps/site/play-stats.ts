@@ -61,14 +61,14 @@ const MAX_SEND = 20;
 /** カウントダウンだけで1.8秒かかる。作品のコードが「始まった」を続けて送っても、数えない */
 const MIN_GAP_MS = 1500;
 
-function load<T>(name: string, fallback: T): T {
+export function load<T>(name: string, fallback: T): T {
   try {
     return (JSON.parse(localStorage.getItem(name) ?? "null") as T | null) ?? fallback;
   } catch {
     return fallback;
   }
 }
-function save(name: string, value: unknown) {
+export function save(name: string, value: unknown) {
   try {
     localStorage.setItem(name, JSON.stringify(value));
   } catch {
@@ -76,8 +76,9 @@ function save(name: string, value: unknown) {
   }
 }
 
-const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-const randomId = () => hex(crypto.getRandomValues(new Uint8Array(8)));
+export const hex = (bytes: Uint8Array) =>
+  [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const randomId = () => hex(crypto.getRandomValues(new Uint8Array(8)));
 
 const device = load(DEVICE, { id: "", plays: {} as Record<string, number> });
 if (!device.id) device.id = randomId();
@@ -88,8 +89,11 @@ async function markOf(key: string) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", text)).slice(0, 8));
 }
 
-/** 制作ページが覚えているメンバーID。制作ページを使ったことがなければ空（保存場所は作らない） */
-function studioMemberId(): Promise<string> {
+/** この端末で、その作品を遊んだことがあるか */
+export const hasPlayed = (key: string) => Boolean(device.plays[key]);
+
+/** 制作ページが覚えている設定（メンバーIDなど）。制作ページを使ったことがなければ空（保存場所は作らない） */
+export function studioSetting(name: string): Promise<string> {
   return new Promise((resolve) => {
     try {
       const open = indexedDB.open("gg-studio");
@@ -98,7 +102,7 @@ function studioMemberId(): Promise<string> {
       open.onsuccess = () => {
         const db = open.result;
         try {
-          const get = db.transaction("drafts").objectStore("drafts").get("setting:memberId");
+          const get = db.transaction("drafts").objectStore("drafts").get(`setting:${name}`);
           get.onsuccess = () => resolve(String(get.result ?? ""));
           get.onerror = () => resolve("");
         } catch {
@@ -115,7 +119,7 @@ function studioMemberId(): Promise<string> {
 /** 遊ばれた記録を取り、「閉じる」の前にいいねボタンを足す。url が空なら何もしない */
 export function watchPlays(url: string, closeButton: HTMLElement) {
   let opened: Opened | null = null;
-  if (!url) return { open() {}, close() {} };
+  if (!url) return { open() {}, close() {}, hold() {} };
 
   async function send(records: StatsRecord[]) {
     if (!records.length) return;
@@ -283,9 +287,10 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
     if (opened && round && pause(round)) report(opened, round, "quit");
     reportLike();
   };
+  let held = false;
   const show = () => {
     const round = opened?.round;
-    if (round && round.since === null && !document.hidden) round.since = performance.now();
+    if (round && round.since === null && !document.hidden && !held) round.since = performance.now();
   };
   document.addEventListener("visibilitychange", () => (document.hidden ? hide() : show()));
   window.addEventListener("pagehide", hide);
@@ -301,11 +306,17 @@ export function watchPlays(url: string, closeButton: HTMLElement) {
       heart.hidden = true;
       heart.classList.remove("is-calling");
       // タイトル画面とカウントダウンの間に終わる
-      void Promise.all([markOf(work.key), studioMemberId()]).then(([mark, member]) => {
+      void Promise.all([markOf(work.key), studioSetting("memberId")]).then(([mark, member]) => {
         now.own = member !== "" && work.path.split("/")[2] === member;
         now.mark = mark;
         if (opened === now) showLike();
       });
+    },
+    /** コメントを書いているあいだは、ゲームも時計も止める */
+    hold(on: boolean) {
+      held = on;
+      if (!on) show();
+      else if (opened?.round) pause(opened.round);
     },
     /** 作品を閉じた。遊んでいる途中なら「途中でやめた」 */
     close() {
