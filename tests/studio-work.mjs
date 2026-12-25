@@ -36,6 +36,7 @@ export const base = `http://127.0.0.1:${server.address().port}`;
 
 const catalog = JSON.parse(readFileSync(join(root, "library", "catalog.json"), "utf8"));
 export const [first, second, third] = catalog.assets.filter((a) => a.genre === "se");
+export const songs = catalog.assets.filter((a) => a.genre === "bgm");
 export const audio = (a) => readFileSync(join(root, "library", a.file));
 export const game = (title, id, body) =>
   `GG.defineGame({ api: 1, gameId: "${id}", meta: { title: "${title}", slug: "test", ver: 1, author: "2026-maple-otter" }, controls: { space: "x" }, timeLimit: 30, setup(g) { ${body} } });`;

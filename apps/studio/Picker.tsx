@@ -28,15 +28,14 @@ import { OwnList } from "./OwnList.tsx";
 import {
   closePicker,
   type PickTarget,
-  playInOrder,
   RANDOM_COUNT,
   repick,
   setSearch,
   showGenre,
   showSource,
-  stopPlaying,
   usePicker,
 } from "./picker-state.ts";
+import { playInOrder, stopSound, useSound } from "./play-item.ts";
 import { useStudio } from "./state.ts";
 import { toast, useNarrow } from "./ui.ts";
 import { importAsset, setStandIn, stopImport, swapAsset } from "./wishes.ts";
@@ -410,7 +409,7 @@ function LibrarySection(props: {
   atFirst?: boolean;
 }) {
   const { genre, group, title, rows, action, atFirst } = props;
-  const playing = usePicker((s) => (s.playing?.group === group ? s.playing.id : null));
+  const playing = useSound((s) => (s.group === group ? s.id : ""));
   const canPlay = genre === "se" && rows.length > 0 && group !== "builtin";
   return (
     <Group
@@ -426,10 +425,10 @@ function LibrarySection(props: {
                 data-ui="autoplay"
                 onClick={() =>
                   playing
-                    ? stopPlaying()
+                    ? stopSound()
                     : playInOrder(
                         group,
-                        rows.map((a) => a.id),
+                        rows.map((a) => describeAsset(a.id)),
                       )
                 }
               >

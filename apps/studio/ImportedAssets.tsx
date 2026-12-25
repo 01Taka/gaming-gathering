@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { importedAssets } from "./asset-state.ts";
 import { type AssetItem, standInOf } from "./asset-store.ts";
 import { AssetLine, CopyName, StandInLine } from "./AssetLine.tsx";
+import { stopSound } from "./play-item.ts";
 import { useStudio } from "./state.ts";
 
 /** ID を出さない（素材の名前だけを見せる） */
@@ -46,7 +47,11 @@ export function ImportedAssets() {
   const { genres, standIns } = importedAssets();
   const count = genres.reduce((n, { items }) => n + items.length, 0);
   return (
-    <details className="mt-2 rounded-lg border border-line [--pic:28px]" id="imported">
+    <details
+      className="mt-2 rounded-lg border border-line [--pic:28px]"
+      id="imported"
+      onToggle={(e) => e.currentTarget.open || stopSound()}
+    >
       <summary className="px-2.5 py-2" id="imported-title">
         取り込んだ素材（{count} 個）
       </summary>

@@ -2,6 +2,7 @@
 //   ・全作品のバックアップを、別のブラウザで読み込む。しばらく保存していないとお知らせが出る
 //   ・オリジナル素材: 追加 → 取り込む → AI のコード → 代わりを変える → 入れ替え → ZIP → 削除。
 //     変更は、貼り付けたコードが合うまで目立たせておく
+//   ・試し聞き: 同じボタンで止まり、いつも1つだけ鳴る
 //   ・ファイルがないオリジナル素材は、代わりの素材になる（エンジン）
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -23,6 +24,7 @@ import {
   run,
   second,
   shot,
+  songs,
   stored,
   third,
   until,
@@ -168,6 +170,71 @@ await run("studio", async () => {
   await page.click("#asset-discard");
   await choose(page, "変更をすべてやめる");
   assert.ok((await bar.isHidden()) && !(await mine(second.id).count()));
+
+  // 試し聞きは、同じボタンで止められる。いつも1つだけ鳴り、止めるボタンが消えると止まる
+  {
+    await page.evaluate(() => {
+      const { play } = HTMLMediaElement.prototype;
+      window.testAudios = [];
+      HTMLMediaElement.prototype.play = function () {
+        window.testAudios.push(this);
+        return play.call(this);
+      };
+    });
+    const sounding = () =>
+      page.evaluate(() =>
+        window.testAudios.filter((a) => !a.paused).map((a) => decodeURI(new URL(a.src).pathname)),
+      );
+    const soundIs = async (assets, what) => {
+      const files = assets.map((a) => `/library/${a.file}`);
+      await until(async () => JSON.stringify(await sounding()) === JSON.stringify(files), what);
+    };
+    const [song, song2] = songs;
+    const card = (a) => page.locator(`#lib-list li[data-id="${a.id}"]`).first();
+    const listen = (a) => card(a).getByLabel(`${a.name} を聞いてみる`).click();
+    const stop = (a) => card(a).getByLabel(`${a.name} を止める`);
+    await page.click("#open-picker");
+    await page.click('[data-genre="bgm"]');
+    await listen(song);
+    await soundIs([song], "曲が鳴る");
+    await shot("sound-playing");
+    await stop(song).click();
+    await soundIs([], "同じボタンで止まる");
+    await listen(song);
+    await listen(song2);
+    await soundIs([song2], "別の曲を鳴らすと、前の曲は止まる");
+    assert.equal(await stop(song).count(), 0);
+    await page.click('[data-genre="se"]');
+    await soundIs([], "ジャンルを替えると止まる");
+    await page.click('[data-genre="bgm"]');
+    await listen(song);
+    await close();
+    await soundIs([], "選ぶ画面を閉じると止まる");
+    await mine(first.id).getByLabel(`${first.name} を聞いてみる`).click();
+    await page.evaluate(() => (window.testAudios.at(-1).loop = true)); // 短い音なので、鳴り続けるようにする
+    await soundIs([first], "トップ画面でも鳴る");
+    await page.evaluate(() => document.querySelector("#stage iframe").focus());
+    await soundIs([], "ゲームに戻ると止まる");
+    await page.click("#open-picker");
+    // 順番に再生しているあいだに別の音を鳴らすと、順番のほうは続かない
+    await page.click('[data-genre="se"]');
+    const random = page.locator('#lib-list [data-group="random"]');
+    await random.getByText("▶ 順番に再生").click();
+    await random.getByText("■ 止める").waitFor();
+    await page.fill("#lib-search", first.id);
+    await listen(first);
+    await stop(first).waitFor({ state: "detached" }); // 鳴り終わると、聞くボタンに戻る
+    const played = () => page.evaluate(() => window.testAudios.length);
+    const before = await played();
+    await page.waitForTimeout(600);
+    assert.equal(await played(), before);
+    await page.fill("#lib-search", "");
+    await close();
+  }
+  // 内蔵の音も、鳴り終わると戻る
+  await mine("coin").getByLabel("コイン を聞いてみる").click();
+  await mine("coin").getByLabel("コイン を止める").waitFor();
+  await mine("coin").getByLabel("コイン を聞いてみる").waitFor();
 
   // 文章には、差分ではなく理想の状態を全部書く。何度コピーしても同じ
   await openOwn();
